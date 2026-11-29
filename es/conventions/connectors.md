@@ -80,7 +80,7 @@ In chat, `--token-env` is honored only on the terminal (`tui`) transport. A toke
 
 ## Tools and the tool count
 
-Each person can turn tools on and off, one by one, from the drawer on the web page or with `tools` in the terminal. Tools are listed alphabetically. When the total on exceeds `toolWarning`, the page warns that the model may choose worse. An admin's `tools` override sets the ceiling for everyone. A tool that is off, over the ceiling or not connected is refused when the model calls it, not only hidden from it.
+Each person can turn tools on and off from the drawer on the web page or with `tools` in the terminal. The drawer groups the tools by the word before the first underscore (`issue_create` is in `issue`), shows how many of each group are on, and has a switch for the whole group, All on, All off, Expand all, Collapse all and a search. A list of more than 20 tools starts with its groups closed, and a search opens the groups that match. A group switch is one request (`tools` and `on`), and turning a group on leaves alone a tool the admin turned off. When the total on exceeds `toolWarning`, the page warns that the model may choose worse. An admin's `tools` override sets the ceiling for everyone. A tool that is off, over the ceiling or not connected is refused when the model calls it, not only hidden from it.
 
 ## Scheduled runs
 
