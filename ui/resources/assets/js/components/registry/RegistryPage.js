@@ -1,28 +1,12 @@
 import { keepInAddress } from "../../utils/address.js";
+import { groupTools } from "../../utils/toolGroups.js";
+
+export { groupTools };
 
 /**
  * The Registry page: the tools (GET /tools, grouped by the word before the first underscore), the skills (GET /skills,
  * with a reader: GET /skills/read) and the volumes (GET /volumes). The tab comes from the address (data-tab).
  */
-
-/**
- * @param {Array<{ name: string, description?: string }>} tools The tools
- * @param {string} query A search
- * @returns {Array<{ key: string, tools: Array<object> }>} The tools that match, grouped ("note_remember" is in "note"),
- *          groups by name with "other" last
- */
-export function groupTools( tools, query ) {
-	const term = String( query || "" ).trim().toLowerCase();
-	const groups = {};
-	tools.filter( t => !term || ( t.name + " " + ( t.description || "" ) ).toLowerCase().includes( term ) ).forEach( t => {
-		const cut = t.name.indexOf( "_" );
-		const key = cut > 0 ? t.name.slice( 0, cut ) : "other";
-		( groups[ key ] = groups[ key ] || [] ).push( t );
-	} );
-	return Object.keys( groups )
-		.sort( ( a, b ) => a === "other" ? 1 : b === "other" ? -1 : a < b ? -1 : 1 )
-		.map( key => ( { key, tools: groups[ key ] } ) );
-}
 
 /**
  * @param {string} name A tool's name

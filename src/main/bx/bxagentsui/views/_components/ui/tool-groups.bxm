@@ -1,0 +1,61 @@
+<!--- Tool Groups Component
+    A long list of tools in groups (the word before the first underscore) with a search, a switch per group, a switch per tool
+    and bulk buttons. For a component built with withToolPicker() (utils/toolGroups.js), which gives toolQuery, toolGroups,
+    toolsOnCount, groupOpen, flipGroup, openAllGroups and switchGroup; the screen gives toolItems ({ name, description, on, locked,
+    readOnly, destructive, gone }), setTools( names, on ) and setAllTools( on ).
+
+    Usage:
+        #view( view = "_components/ui/tool-groups", module = "bxagentsui", args = { label : "Search the tools", idPrefix : "ct" } )#
+
+    Args:
+        label    : string - the search box's name (default: "Search the tools")
+        idPrefix : string - makes the control ids unique on a page that shows more than one list (default: "tg")
+--->
+<bx:param name="args.label" default="Search the tools"/>
+<bx:param name="args.idPrefix" default="tg"/>
+<bx:output>
+<div class="tool-groups">
+	<div class="pg-actions tool-groups-bar">
+		#view( view = "_components/ui/search", module = "bxagentsui", args = { label : args.label, model : "toolQuery" } )#
+		<button type="button" class="btn" @click="setAllTools( true )">#view( view = "_components/ui/icon", module = "bxagentsui", args = { name : "check" } )# All on</button>
+		<button type="button" class="btn" @click="setAllTools( false )">#view( view = "_components/ui/icon", module = "bxagentsui", args = { name : "prohibit" } )# All off</button>
+		<button type="button" class="btn" @click="openAllGroups( true )">Expand all</button>
+		<button type="button" class="btn" @click="openAllGroups( false )">Collapse all</button>
+		<span class="pg-note" role="status" aria-live="polite" x-text="toolsOnCount + ' of ' + toolItems.length + ' on'"></span>
+	</div>
+	<p class="pg-note" x-show="!toolGroups.length" x-text="toolQuery.trim() ? 'No tool matches that.' : 'There are no tools.'"></p>
+	<template x-for="group in toolGroups" :key="group.key">
+		<section class="tool-group" :aria-label="group.key + ' tools'">
+			<div class="tool-group-head">
+				<button type="button" class="tool-group-toggle" :aria-expanded="groupOpen( group )" :aria-controls="'#args.idPrefix#-' + group.key" @click="flipGroup( group )">
+					<span class="tool-group-caret" aria-hidden="true" x-text="groupOpen( group ) ? '▾' : '▸'"></span>
+					<strong x-text="group.key"></strong>
+					<span class="chip" x-text="group.count.on + ' of ' + group.count.total + ' on'"></span>
+				</button>
+				<span class="switch">
+					<input type="checkbox" role="switch" :aria-label="'Turn every ' + group.key + ' tool ' + ( group.count.state === 'all' ? 'off' : 'on' )"
+						:checked="group.count.state === 'all'" :indeterminate.prop="group.count.state === 'some'"
+						:disabled="group.count.state !== 'all' && !group.count.free"
+						@change="switchGroup( group, $event.target.checked )">
+					<span class="switch-track" aria-hidden="true"></span>
+				</span>
+			</div>
+			<ul class="conn-tools" :id="'#args.idPrefix#-' + group.key" x-show="groupOpen( group )">
+				<template x-for="t in group.tools" :key="t.name">
+					<li class="conn-tool">
+						<div class="conn-tool-text">
+							<label :for="'#args.idPrefix#-t-' + t.name"><code x-text="t.name"></code></label>
+							<span class="pg-note" x-show="t.description" x-text="t.description"></span>
+							<span class="pg-note" x-show="t.locked">#view( view = "_components/ui/icon", module = "bxagentsui", args = { name : "lock-key" } )# Turned off by your admin</span>
+						</div>
+						<span class="chip warn" x-show="t.gone">not on the agent any more</span>
+						<span class="chip warn" x-show="t.destructive === true">#view( view = "_components/ui/icon", module = "bxagentsui", args = { name : "warning" } )# Can delete</span>
+						<span class="chip ok" x-show="t.readOnly === true">Reads only</span>
+						<span class="switch"><input type="checkbox" :id="'#args.idPrefix#-t-' + t.name" :checked="!!t.on" :disabled="!!t.locked" @change="setTools( [ t.name ], $event.target.checked )"><span class="switch-track" aria-hidden="true"></span></span>
+					</li>
+				</template>
+			</ul>
+		</section>
+	</template>
+</div>
+</bx:output>

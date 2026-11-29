@@ -62,7 +62,7 @@ class {
 	 *
 	 * @id The connector
 	 * @person The person
-	 * @change { tool, on } for one tool, { all : true | false } for every tool, or { readonly : true } to keep only the tools the server says only read
+	 * @change { tool, on } for one tool, { tools : [ names ], on } for several in one go (a locked tool is left alone when turning on), { all : true | false } for every tool, or { readonly : true } to keep only the tools the server says only read
 	 *
 	 * @return The tools as tools() gives them after the change
 	 *
@@ -87,6 +87,24 @@ class {
 			if ( ( arguments.change.on ?: true ) != true ) {
 				off.append( name )
 			}
+		} else if ( arguments.change.keyExists( "tools" ) ) {
+			if ( !isArray( arguments.change.tools ) ) {
+				throw( type = "BxAgents.BadConnectRequest", message = "tools is a list of tool names." )
+			}
+			var wanted = arguments.change.tools.map( n => toString( n ) )
+			var unknown = wanted.filter( n => !names.find( n ) )
+			if ( unknown.len() ) {
+				throw( type = "BxAgents.BadConnectRequest", message = "[#unknown.toList( ", " )#] #unknown.len() == 1 ? "is not a tool" : "are not tools"# of #variables.service.get( arguments.id, arguments.person ).name#." )
+			}
+			var turnOn = ( arguments.change.on ?: true ) == true
+			var lockedNames = current.filter( t => t.locked ).map( t => t.name )
+			off = off.filter( n => !wanted.find( n ) )
+			if ( !turnOn ) {
+				wanted.each( n => off.append( n ) )
+			} else {
+				// A locked tool stays off: the admin's ceiling is not the caller's to lift, and one locked tool in a group must not fail the other nineteen.
+				wanted.filter( n => lockedNames.find( n ) ).each( n => off.append( n ) )
+			}
 		} else if ( arguments.change.keyExists( "all" ) ) {
 			off = arguments.change.all == true ? [] : names
 		} else if ( arguments.change.keyExists( "readonly" ) && arguments.change.readonly == true ) {
@@ -95,7 +113,7 @@ class {
 			}
 			off = current.filter( t => isNull( t.readOnly ) || t.readOnly != true ).map( t => t.name )
 		} else {
-			throw( type = "BxAgents.BadConnectRequest", message = "Say what to change: tool and on, or all, or readonly." )
+			throw( type = "BxAgents.BadConnectRequest", message = "Say what to change: tool and on, or tools and on, or all, or readonly." )
 		}
 		variables.settings.set( arguments.person, arguments.id, "tools", { off : off.filter( n => names.findNoCase( n ) ) } )
 		return tools( arguments.id, arguments.person )

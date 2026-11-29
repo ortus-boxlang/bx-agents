@@ -187,6 +187,31 @@ class extends="testbox.system.BaseSpec" {
 				expect( tools.set( "github", "ada", { all : true } ).every( t => t.on ) ).toBeTrue();
 			} );
 
+			it( "turns a list of tools off or on in one change, and changes nothing else", function() {
+				var off = tools.set( "github", "ada", { tools : [ "create_issue", "delete_file" ], on : false } );
+
+				expect( off.filter( t => t.on ).map( t => t.name ) ).toBe( [ "search_repositories" ] );
+				expect( settings.get( "ada", "github", "tools" ).off.sort( "text" ) ).toBe( [ "create_issue", "delete_file" ] );
+
+				var back = tools.set( "github", "ada", { tools : [ "delete_file" ], on : true } );
+				expect( back.filter( t => t.on ).map( t => t.name ) ).toBe( [ "delete_file", "search_repositories" ] );
+			} );
+
+			it( "refuses a list with a tool the connector does not have, and applies none of it", function() {
+				expect( () => tools.set( "github", "ada", { tools : [ "create_issue", "nope" ], on : false } ) ).toThrow( "BxAgents.BadConnectRequest" );
+				expect( () => tools.set( "github", "ada", { tools : "create_issue", on : false } ) ).toThrow( "BxAgents.BadConnectRequest" );
+				expect( tools.tools( "github", "ada" ).every( t => t.on ) ).toBeTrue();
+			} );
+
+			it( "leaves a locked tool alone in a list turned on, instead of failing the rest", function() {
+				connectBoth( { connectors : { override : { github : { tools : [ "search_repositories", "create_issue" ] } } } } );
+				tools.set( "github", "ada", { all : false } );
+
+				var after = tools.set( "github", "ada", { tools : [ "create_issue", "delete_file" ], on : true } );
+
+				expect( after.filter( t => t.on ).map( t => t.name ) ).toBe( [ "create_issue" ] );
+			} );
+
 			it( "keeps only the tools the server says only read for read only", function() {
 				var after = tools.set( "github", "ada", { readonly : true } );
 

@@ -283,7 +283,7 @@ The [built-in connectors](../conventions/connectors.md). Every route answers for
 | `POST /connectors/disconnect` | Caller | Disconnects one. The caller's tool switches and options are kept. |
 | `POST /connectors/options` | Caller | Changes the caller's option values for one connector. |
 | `GET /connectors/tools` | Caller | The tools a connected connector brings and which the caller has on. |
-| `POST /connectors/tools` | Caller | Switches tools: one, all of them, or only the ones that read. |
+| `POST /connectors/tools` | Caller | Switches tools: one (`tool`, `on`), several in one request (`tools`, a list of names, and `on`; a tool the admin turned off stays off when turning on), all of them, or only the ones that read. |
 
 ### Notes
 
