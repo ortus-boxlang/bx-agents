@@ -132,7 +132,7 @@ test.describe( "The Embeds page", () => {
 		await expect( page.locator( "#embedIcon-chat" ) ).toBeChecked();
 		await page.locator( "label.icon-opt", { has: page.locator( "#embedIcon-headset" ) } ).click();
 		await expect( page.locator( "#embedIcon-headset" ) ).toBeChecked();
-		await page.locator( "label.check" ).first().locator( "input" ).check();
+		await page.locator( ".tool-groups" ).getByRole( "button", { name: "All on" } ).click();
 
 		// the preview is the real widget, drawn from the form as it is typed
 		const preview = page.locator( "bx-agent[mode=preview]" );
@@ -190,6 +190,20 @@ test.describe( "The Embeds page", () => {
 		const item = page.locator( "tbody tr" ).filter( { hasText: name } );
 		await expect( item ).toContainText( "Off" );
 		await page.request.post( API + "/embeds/delete", { headers: JSON_HEADERS, data: { id } } );
+		expect( errors ).toEqual( [] );
+	} );
+
+	test( "the tools are in groups with All on, All off and a search", async( { page, errors } ) => {
+		await page.goto( "/chat/embeds/new" );
+		const tools = page.locator( ".tool-groups" );
+		await expect( tools.locator( ".tool-group" ).first() ).toBeVisible();
+		await tools.getByRole( "button", { name: "All off" } ).click();
+		await expect( tools.getByRole( "status" ) ).toHaveText( new RegExp( "^0 of \\d+ on$" ) );
+		await tools.getByRole( "button", { name: "All on" } ).click();
+		await expect( tools.getByRole( "status" ) ).not.toHaveText( /^0 of/ );
+
+		await tools.getByRole( "searchbox", { name: "Search the tools" } ).fill( "zz-no-tool-zz" );
+		await expect( tools.getByText( "No tool matches that." ) ).toBeVisible();
 		expect( errors ).toEqual( [] );
 	} );
 

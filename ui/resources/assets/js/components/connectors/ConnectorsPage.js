@@ -1,4 +1,5 @@
 import { keepInAddress } from "../../utils/address.js";
+import { withToolPicker } from "../../utils/toolGroups.js";
 
 /**
  * The Connectors page: the services the agent can use for a person. The catalog connectors (GET /connectors) and the
@@ -135,7 +136,7 @@ export function connectorGroups( rows, order ) {
  * @returns {object} Alpine component state and actions
  */
 export function connectorsPage() {
-	return {
+	return withToolPicker( {
 		/** @type {string} all | connected | attention | agent */
 		tab     : "all",
 		/** @type {string} A search */
@@ -157,7 +158,7 @@ export function connectorsPage() {
 		/** @type {object} The connect dialog */
 		connect : { open: false, row: null, method: "", ways: [], token: "", options: [], values: {}, confirmed: false, error: "", busy: false, waiting: "" },
 		/** @type {object} The tools drawer */
-		toolsOf : { open: false, row: null, tools: [], query: "", error: "", loading: false, summary: {} },
+		toolsOf : { open: false, row: null, tools: [], error: "", loading: false, summary: {} },
 
 		/** @returns {Array<object>} Every catalog connector */
 		get rows() {
@@ -219,10 +220,9 @@ export function connectorsPage() {
 			return ( this.data && this.data.summary ) || {};
 		},
 
-		/** @returns {Array<object>} The tools of the drawer that match its search, by name */
-		get shownTools() {
-			const term = this.toolsOf.query.trim().toLowerCase();
-			return this.toolsOf.tools.filter( t => !term || ( t.name + " " + ( t.description || "" ) ).toLowerCase().includes( term ) );
+		/** @returns {Array<object>} The drawer's tools, for the grouped list */
+		get toolItems() {
+			return this.toolsOf.tools;
 		},
 
 		/** @returns {boolean} True when the server says which tools only read */
@@ -455,7 +455,9 @@ export function connectorsPage() {
 		 * @param {object} row The connector
 		 */
 		async openTools( row ) {
-			this.toolsOf = { open: true, row, tools: [], query: "", error: "", loading: true, summary: this.summary };
+			this.toolsOf = { open: true, row, tools: [], error: "", loading: true, summary: this.summary };
+			this.toolQuery = "";
+			this.toolOpenMap = {};
 			const result = await this.$api.get( "/connectors/tools?id=" + encodeURIComponent( row.id ) );
 			this.toolsOf.loading = false;
 			if ( !result.ok ) {
@@ -474,16 +476,31 @@ export function connectorsPage() {
 			this.toolsOf.summary = answer.summary || this.toolsOf.summary;
 		},
 
-		/** @returns {string} "Choose what the agent may use. 3 of 12 on." */
+		/** @returns {string} What the drawer is for (the count is in the list's bar) */
 		get toolsIntro() {
-			const on = this.toolsOf.tools.filter( t => t.on ).length;
-			return "Choose what the agent may use. " + on + " of " + this.toolsOf.tools.length + " on. Your choice is kept for you.";
+			return "Choose what the agent may use. Your choice is kept for you.";
+		},
+
+
+		/**
+		 * The grouped list's change: some tools on or off, in one request.
+		 *
+		 * @param {string[]} names The tools
+		 * @param {boolean} on True to turn them on
+		 */
+		setTools( names, on ) {
+			return this.changeTools( { tools: names, on } );
+		},
+
+		/** @param {boolean} on True to turn every tool on, false to turn them all off */
+		setAllTools( on ) {
+			return this.changeTools( { all: on } );
 		},
 
 		/**
 		 * Changes the tools that are on.
 		 *
-		 * @param {object} change { tool, on } | { all } | { readonly }
+		 * @param {object} change { tools, on } | { all } | { readonly }
 		 */
 		async changeTools( change ) {
 			this.toolsOf.error = "";
@@ -533,5 +550,5 @@ export function connectorsPage() {
 			}
 			await this.load();
 		}
-	};
+	} );
 }

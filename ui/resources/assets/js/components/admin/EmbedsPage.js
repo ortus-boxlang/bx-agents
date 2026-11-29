@@ -1,4 +1,5 @@
 import { keepInAddress } from "../../utils/address.js";
+import { withToolPicker } from "../../utils/toolGroups.js";
 
 /**
  * The Embeds pages (admin): the agent on other websites, for anonymous visitors. Two pages, each with its own handler action and
@@ -365,7 +366,7 @@ export function embedsPage() {
  * @returns {object} Alpine component state and actions
  */
 export function embedEditPage( embedId = "" ) {
-	return {
+	return withToolPicker( {
 		/** @type {Array<{ name: string, label: string, svg: string }>} The launcher glyphs to pick from */
 		icons           : ICONS,
 		/** @type {string} The embed being edited; empty for a new one until it is saved */
@@ -576,16 +577,28 @@ export function embedEditPage( embedId = "" ) {
 			this.form.look.suggestions.splice( index, 1 );
 		},
 
+		/** @returns {Array<{ name: string, on: boolean, gone: boolean }>} The tools to list, with whether each is ticked */
+		get toolItems() {
+			return this.toolChoices.map( name => ( { name, on: this.form.tools.includes( name ), gone: this.toolGone( name ) } ) );
+		},
+
 		/**
-		 * @param {string} name A tool
+		 * The tool list's change: ticks or unticks tools.
+		 *
+		 * @param {string[]} names The tools
+		 * @param {boolean} on True to tick them
 		 */
-		toggleTool( name ) {
-			const at = this.form.tools.indexOf( name );
-			if ( at < 0 ) {
-				this.form.tools.push( name );
-			} else {
-				this.form.tools.splice( at, 1 );
-			}
+		setTools( names, on ) {
+			const rest = this.form.tools.filter( t => !names.includes( t ) );
+			this.form.tools = on ? [
+				...rest,
+				...names
+			] : rest;
+		},
+
+		/** @param {boolean} on True to tick every tool the agent has, false to untick all of them */
+		setAllTools( on ) {
+			this.form.tools = on ? [ ...this.tools ] : [];
 		},
 
 		/**
@@ -763,5 +776,5 @@ export function embedEditPage( embedId = "" ) {
 		},
 
 		noVisits
-	};
+	} );
 }
