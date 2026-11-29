@@ -412,6 +412,26 @@ bxAgents new my-agent --forgebox=some-package-slug
 <li><code>--name</code>/<code>--description</code> are ignored (with a warning in the output) when <code>--repo</code>/<code>--forgebox</code> is used - the cloned/installed project defines its own.</li>
 <li>The <code>box install</code> convenience step (and <code>--skipInstall</code>) only ever apply to <code>--template</code> mode - a cloned/installed project's own <code>box.json</code> (if it has one at all) is left untouched.</li>
 </ul>
+<!-- cli:new -->
+<p><strong>Usage:</strong> <code>bxAgents new &lt;directory&gt; [options]</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--model=&lt;provider/model&gt;</code></td><td>Model to use; omit to open the wizard.</td></tr>
+<tr><td><code>--template=&lt;name&gt;</code></td><td>Starter template. Default: minimal.</td></tr>
+<tr><td><code>--name=&lt;name&gt;</code></td><td>Agent name. Defaults to the directory name.</td></tr>
+<tr><td><code>--description=&lt;text&gt;</code></td><td>What the agent does.</td></tr>
+<tr><td><code>--repo=&lt;owner/repo&gt;</code></td><td>Start from a GitHub repository.</td></tr>
+<tr><td><code>--forgebox=&lt;slug&gt;</code></td><td>Start from a ForgeBox package.</td></tr>
+<tr><td><code>--class</code></td><td>Use Agent.bx instead of Agent.yml.</td></tr>
+<tr><td><code>--skipInstall</code></td><td>Skip fetching TestBox with CommandBox.</td></tr>
+<tr><td><code>--no-tui</code></td><td>Use plain terminal prompts.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents new my-agent</code>, <code>bxAgents new my-agent --model=mock/mock-model</code></p>
+<!-- /cli:new -->
 <h3 id="add"><a href="#add" id="add" name="add" class="anchor"></a><code>add</code></h3>
 <p>Add one thing to a project that already exists, asking the same questions <code>new</code> asks. Today that is a <code>tool</code>, an <code>interceptor</code>, a <code>schedule</code>, an <code>mcp</code> server, a <code>gateway</code>, a <code>subagent</code>, a <code>skill</code>, a <code>profile</code>, a <code>provider</code>, a <code>capability</code> or an <code>extension</code>.</p>
 <pre><code class="language-bash">bxAgents add                        # pick what to add
@@ -427,6 +447,23 @@ bxAgents add tool Pinger --dry-run              # show the file, write nothing
 <li><strong>Nothing is overwritten.</strong> If a file already exists none are written and the error names it; <code>--force</code> replaces it. At a terminal the review offers to replace instead.</li>
 <li><code>--dry-run</code> prints each file with its text and writes nothing.</li>
 </ul>
+<!-- cli:add -->
+<p><strong>Usage:</strong> <code>bxAgents add [kind] [name] [options]</code></p>
+<p><strong>Kinds:</strong> <code>tool</code>, <code>skill</code>, <code>gateway</code>, <code>subagent</code>, <code>schedule</code>, <code>mcp</code>, <code>interceptor</code>, <code>profile</code>, <code>provider</code>, <code>capability</code>, <code>extension</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--agent=&lt;name&gt;</code></td><td>Add to a subagent rather than the root agent.</td></tr>
+<tr><td><code>--dry-run</code></td><td>Preview files without writing them.</td></tr>
+<tr><td><code>--force</code></td><td>Allow replacing an existing file.</td></tr>
+<tr><td><code>--yes</code></td><td>Use defaults without prompting.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents add</code>, <code>bxAgents add tool Greeter --dry-run</code>, <code>bxAgents add gateway web</code></p>
+<p>Each kind has its own settings; see the full reference below.</p>
+<!-- /cli:add -->
 <h4 id="add-tool"><a href="#add-tool" id="add-tool" name="add-tool" class="anchor"></a><code>add tool</code></h4>
 <p>Creates <code>tools/&lt;Name&gt;.bx</code> with one <code>@AITool</code> function in the shape <a href="/next/conventions/tools/index.html">bx-ai documents</a>: a docblock describing each argument, the annotation carrying the description the model reads, and typed <code>required</code> arguments from which bx-ai builds the tool's schema.</p>
 <div class="bxsites-table-wrap"><table class="table">
@@ -687,6 +724,23 @@ bxAgents skills remove &lt;name&gt;
 </tbody>
 </table></div>
 <p><code>--registry=&lt;url&gt;</code> (or the <code>BXAGENTS_SKILLS_URL</code> environment variable) points at another registry.</p>
+<!-- cli:skills -->
+<p><strong>Usage:</strong> <code>bxAgents skills &lt;action&gt; [name-or-source] [options]</code></p>
+<p><strong>Actions:</strong> <code>find</code>, <code>install</code>, <code>list</code>, <code>show</code>, <code>update</code>, <code>remove</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--registry=&lt;url&gt;</code></td><td>Use another skill registry.</td></tr>
+<tr><td><code>--limit=&lt;number&gt;</code></td><td>Limit search results.</td></tr>
+<tr><td><code>--dry-run</code></td><td>Preview changes without applying them.</td></tr>
+<tr><td><code>--json</code></td><td>Print results as JSON.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents skills find release</code>, <code>bxAgents skills list</code>, <code>bxAgents skills install</code></p>
+<p>install without a source restores the skills listed in the project's lock file.</p>
+<!-- /cli:skills -->
 <h4 id="where-things-live"><a href="#where-things-live" id="where-things-live" name="where-things-live" class="anchor"></a>Where things live</h4>
 <div class="bxsites-table-wrap"><table class="table">
 <thead>
@@ -724,6 +778,21 @@ bxAgents skills remove &lt;name&gt;
 <p><code>--generatorVersion</code> overrides the string stamped into <code>manifest.json</code>'s <code>generator.version</code> (see <a href="/next/manifest/index.html">The Manifest</a>) - defaults to <code>&quot;dev&quot;</code> when omitted. Exists for tooling that builds against a specific released version of this module and wants that recorded in the manifest, rather than the local dev default.</p>
 </li>
 </ul>
+<!-- cli:build -->
+<p><strong>Usage:</strong> <code>bxAgents build [options]</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--environment=&lt;name&gt;</code></td><td>Apply the named environment override.</td></tr>
+<tr><td><code>--verbose</code></td><td>Show build phases as they run.</td></tr>
+<tr><td><code>--generatorVersion=&lt;version&gt;</code></td><td>Override the generator version in the manifest.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents build</code>, <code>bxAgents build --environment=production</code></p>
+<p>Writes the application into .build/. Rebuild after changing project source.</p>
+<!-- /cli:build -->
 <h3 id="test"><a href="#test" id="test" name="test" class="anchor"></a><code>test</code></h3>
 <p>Run your project's own <a href="/next/conventions/testing/index.html"><code>tests/specs</code></a> via TestBox.</p>
 <pre><code class="language-bash">bxAgents test
@@ -733,6 +802,11 @@ bxAgents skills remove &lt;name&gt;
 <li>Builds your agent against the <code>mock</code> provider by default (the <code>test</code> environment override in <code>Agent.yml</code>, or <code>test()</code> in a class-based <code>Agent.bx</code>) - no API key or network access needed.</li>
 <li>Prints pass/fail/error/skipped counts plus one line per failure, and exits non-zero if anything failed.</li>
 </ul>
+<!-- cli:test -->
+<p><strong>Usage:</strong> <code>bxAgents test [options]</code></p>
+<p><strong>Examples:</strong> <code>bxAgents test</code></p>
+<p>Runs tests/specs with TestBox against a temporary build. Install TestBox with box install first.</p>
+<!-- /cli:test -->
 <h3 id="serve"><a href="#serve" id="serve" name="serve" class="anchor"></a><code>serve</code></h3>
 <p>Launch a real <a href="https://boxlang.ortusbooks.com/getting-started/running-boxlang/miniserver"><code>boxlang-miniserver</code></a> process serving <code>.build/public</code>.</p>
 <pre><code class="language-bash">bxAgents serve [--port=8080] [--host=127.0.0.1]
@@ -751,6 +825,20 @@ bxAgents skills remove &lt;name&gt;
 <li>A project (or an unpacked app) under a path with a <strong>space</strong> does not start: the <code>boxlang-miniserver</code> launcher script does not quote <code>BOXLANG_HOME</code>.</li>
 <li><strong>The scaffolded <code>.env</code> does not set <code>BOXLANG_HOME</code>.</strong> Each project gets its own runtime home when bxAgents serves or runs it, so a project that runs under <code>boxlang module:bxagents ...</code> from its own root keeps working: the <code>boxlang</code> launcher reads the project <code>.env</code>, and a relative <code>BOXLANG_HOME</code> there points the launcher at an empty folder. <code>build</code>, <code>doctor</code>, <code>inspect</code> and the default <code>invoke</code> run inside the bxAgents process you started, and a runtime home cannot change mid-process, so they use your own home. Default <code>chat</code> starts an isolated BoxLang process with <code>.build/runtime/boxlang.json</code> and <code>.build/runtime</code> as its home. Per-project runtime state is kept in <code>.build/</code>; BoxLang's compiled-class cache in your home is named after each source file's full path, so two projects do not overwrite each other. <code>bxAgents doctor</code> warns when an older project's <code>.env</code> still has a relative <code>BOXLANG_HOME</code> line; delete it.</li>
 </ul>
+<!-- cli:serve -->
+<p><strong>Usage:</strong> <code>bxAgents serve [options]</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--port=&lt;number&gt;</code></td><td>Listening port, 1-65535. Default: 8080.</td></tr>
+<tr><td><code>--host=&lt;address&gt;</code></td><td>Bind address. Default: 127.0.0.1.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents serve</code>, <code>bxAgents serve --port=9000</code></p>
+<p>Requires a prior build and boxlang-miniserver on PATH. Use --host=0.0.0.0 deliberately to expose the server beyond this machine.</p>
+<!-- /cli:serve -->
 <h3 id="chat"><a href="#chat" id="chat" name="chat" class="anchor"></a><code>chat</code></h3>
 <p><picture><source type="image/webp" srcset="/next/assets/tui/chat-answer-400w.8c457086.webp 400w, /next/assets/tui/chat-answer-800w.8c457086.webp 800w, /next/assets/tui/chat-answer-1200w.8c457086.webp 1200w, /next/assets/tui/chat-answer-1228w.8c457086.webp 1228w" sizes="(min-width: 800px) 800px, 100vw"><img src="/next/assets/tui/chat-answer.png" srcset="/next/assets/tui/chat-answer-400w.8c457086.png 400w, /next/assets/tui/chat-answer-800w.8c457086.png 800w, /next/assets/tui/chat-answer-1200w.8c457086.png 1200w" sizes="(min-width: 800px) 800px, 100vw"  alt="The terminal chat" /></picture></p>
 <p>New to it? Start with <a href="/next/guides/terminal-ui/index.html">the terminal UI</a>, the <a href="/next/guides/chat-walkthrough/index.html">walkthroughs</a> and the <a href="/next/guides/slash-commands/index.html">slash command list</a>. This section is the reference.</p>
@@ -782,6 +870,30 @@ bxAgents chat --session=2                      # open one by its number in /sess
 </tbody>
 </table></div>
 <p>Type <code>/</code> for the commands: <code>/help</code>, <code>/new</code> (a fresh conversation), <code>/tools</code>, <code>/volumes</code> (the folders the agent may use), <code>/agent</code> (pick a sub-agent to talk to), <code>/skills</code> (the skills the agent can load, and from which level), <code>/copy</code> (the last answer to the clipboard, using the OSC 52 escape most terminals honor), <code>/export [file]</code> (the conversation as Markdown or HTML), <code>/name</code> and <code>/fork</code> (see below), <code>/keys</code> (which key does what), <code>/prompt</code> (how the message box looks, see below), <code>/sessions</code>, <code>/resume</code>, <code>/clear</code>, <code>/compact</code> and <code>/info</code> (see below), <code>/model</code>, <code>/profile</code> and <code>/default</code> (see below), <code>/remember &lt;text&gt;</code> and <code>/notes</code> (see below), <code>/record [file]</code> and <code>/record stop</code> (see below) and <code>/exit</code>.</p>
+<!-- cli:chat -->
+<p><strong>Usage:</strong> <code>bxAgents chat [options]</code></p>
+<div class="bxsites-table-wrap" x-data="{ q: '' }"><input type="search" class="bxsites-table-filter" x-model="q" placeholder="Filter table..." aria-label="Filter table"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>--server</code></td><td>Start a temporary server for the full application.</td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>--connect=&lt;url&gt;</code></td><td>Chat with an already-running server.</td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>--token=&lt;token&gt;</code></td><td>API access token for a protected server.</td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>--api-path=&lt;path&gt;</code></td><td>Custom API path. Default: /__bxagents.</td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>--port=&lt;number&gt;</code></td><td>Port for the temporary server.</td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>--agent=&lt;name&gt;</code></td><td>Chat with a named agent.</td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>--user=&lt;name&gt;</code></td><td>Conversation owner. Default: local.</td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>--continue</code></td><td>Resume the most recent conversation.</td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>--session=&lt;number-or-id&gt;</code></td><td>Resume a particular conversation.</td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>--record[=&lt;file&gt;]</code></td><td>Record the terminal session.</td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>--inline / --fullscreen</code></td><td>Choose the terminal layout.</td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>--no-tui</code></td><td>Use the plain line-by-line chat.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents chat</code>, <code>bxAgents chat --server</code>, <code>bxAgents chat --connect=http://127.0.0.1:8080</code></p>
+<p>Requires a prior build. Type / inside chat to discover slash commands.</p>
+<!-- /cli:chat -->
 <h4 id="the-same-commands-in-the-web-page-and-in-gateways"><a href="#the-same-commands-in-the-web-page-and-in-gateways" id="the-same-commands-in-the-web-page-and-in-gateways" name="the-same-commands-in-the-web-page-and-in-gateways" class="anchor"></a>The same commands in the web page and in gateways</h4>
 <p>Each slash command is written once, as a small class that answers with data (text, a table, a list to pick from), and the terminal, the web page and the chat platforms each draw that answer their own way. So <code>/help</code>, <code>/new</code>, <code>/tools</code>, <code>/volumes</code>, <code>/sessions</code>, <code>/resume</code>, <code>/clear</code>, <code>/compact</code>, <code>/model</code>, <code>/ping</code>, <code>/info</code>, <code>/remember</code> and <code>/notes</code> work in all three:</p>
 <div class="bxsites-table-wrap"><table class="table">
@@ -973,6 +1085,22 @@ bxAgents invoke --message=&quot;...&quot; --server [--port=&lt;port&gt;]
 <li><strong><code>--server</code></strong>: launches a real, throwaway <code>boxlang-miniserver</code> process (same as <code>serve</code>, so it needs the binary on <code>PATH</code>), sends the message as a real HTTP request to the project's <a href="/next/conventions/agent-bx/index.html#the-always-on-agent-route">always-on <code>/__bxagents</code> route</a>, then shuts the server back down. Exercises the actual served path (ColdBox routing, interceptors, gateways) rather than the in-process shortcut. Needs no <code>gateways/*</code> entry of any kind - the reserved route is emitted on every build, so a freshly scaffolded project that exposes nothing publicly still works. <code>--port</code> defaults to a free ephemeral port so it never collides with an already-running <code>serve</code>.</li>
 <li><code>--json</code> prints <code>{&quot;response&quot;: &quot;...&quot;}</code> instead of the plain-text response.</li>
 </ul>
+<!-- cli:invoke -->
+<p><strong>Usage:</strong> <code>bxAgents invoke --message=&lt;text&gt; [options]</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--message=&lt;text&gt;</code></td><td>Message to send. Required.</td></tr>
+<tr><td><code>--json</code></td><td>Print the result as JSON.</td></tr>
+<tr><td><code>--server</code></td><td>Invoke through a temporary HTTP server.</td></tr>
+<tr><td><code>--port=&lt;number&gt;</code></td><td>Port for the temporary server.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents invoke --message=hello</code>, <code>bxAgents invoke --message=hello --server --json</code></p>
+<p>Requires a prior build.</p>
+<!-- /cli:invoke -->
 <h3 id="package"><a href="#package" id="package" name="package" class="anchor"></a><code>package</code></h3>
 <p>Package a built project into a <code>.bxa</code>.</p>
 <pre><code class="language-bash">bxAgents package [--version=1.0.0]
@@ -982,6 +1110,19 @@ bxAgents invoke --message=&quot;...&quot; --server [--port=&lt;port&gt;]
 <li><code>--version</code> defaults to <code>1.0.0</code>.</li>
 <li>Writes <code>dist/{agentName}-{version}.bxa</code> (the <code>app</code>, <code>lib</code>, <code>public</code>, <code>runtime</code>, <code>boxlang_modules</code> folders and <code>miniserver.json</code> of <code>.build</code>), a sibling <code>.sha256</code>, and a redacted <code>manifest.json</code> copy. See <a href="/next/deployment-and-secrets/index.html">Deployment &amp; Secrets</a>.</li>
 </ul>
+<!-- cli:package -->
+<p><strong>Usage:</strong> <code>bxAgents package [options]</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--version=&lt;version&gt;</code></td><td>Version of the packaged application.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents package --version=1.0.0</code></p>
+<p>Requires a prior build. Writes a portable .bxa archive and checksum into dist/.</p>
+<!-- /cli:package -->
 <h3 id="deploy"><a href="#deploy" id="deploy" name="deploy" class="anchor"></a><code>deploy</code></h3>
 <p>Ship a built/packaged project to a real deployment target via the pluggable <a href="/next/conventions/deploy/index.html"><code>deploy/</code></a> convention.</p>
 <pre><code class="language-bash">bxAgents deploy --name=production
@@ -994,6 +1135,21 @@ bxAgents deploy --destination=/path/to/somewhere [--target=local]
 <li><code>local</code>/<code>ssh</code>/<code>ftp</code>/<code>sftp</code> require a prior <code>package</code>; <code>docker</code>/<code>digitalocean</code> require a prior <code>build</code> (they build straight from <code>.build</code>; the Docker recipe is <a href="/next/conventions/deploy/index.html#docker">unverified</a>).</li>
 <li><code>ftp</code>/<code>sftp</code> use the <a href="https://github.com/ortus-boxlang/bx-ftp"><code>bx-ftp</code></a> module, which BxAgents bundles.</li>
 </ul>
+<!-- cli:deploy -->
+<p><strong>Usage:</strong> <code>bxAgents deploy [options]</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--name=&lt;name&gt;</code></td><td>Use the named deploy/ configuration.</td></tr>
+<tr><td><code>--target=&lt;type&gt;</code></td><td>Deployment target. Default: local.</td></tr>
+<tr><td><code>--destination=&lt;path&gt;</code></td><td>Destination for an ad-hoc deployment.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents deploy --name=production</code>, <code>bxAgents deploy --destination=/srv/my-agent</code></p>
+<p>Local and file-transfer targets use a packaged .bxa; Docker and DigitalOcean use the built application.</p>
+<!-- /cli:deploy -->
 <h3 id="hash-password"><a href="#hash-password" id="hash-password" name="hash-password" class="anchor"></a><code>hash-password</code></h3>
 <p>Turn a plaintext password into the <code>passwordHash</code> value a <code>webui</code> entry's <a href="/next/conventions/web-ui/index.html"><code>users</code></a> block accepts.</p>
 <pre><code class="language-bash">bxAgents hash-password --password=&quot;&lt;your-password&gt;&quot;
@@ -1003,6 +1159,19 @@ bxAgents deploy --destination=/path/to/somewhere [--target=local]
 <li>Prints the hash to stdout - <code>pbkdf2&#x24;&lt;iterations&gt;&#x24;&lt;salt&gt;$&lt;derivedKey&gt;</code>, PBKDF2-HMAC-SHA256, salted per call. Safe to commit: it's one-way, and hashing the same password twice yields two different (both valid) hashes.</li>
 <li>Kept deliberately identical to the hasher the generated web UI itself uses to verify a sign-in - a hash produced here always verifies there.</li>
 </ul>
+<!-- cli:hash-password -->
+<p><strong>Usage:</strong> <code>bxAgents hash-password --password=&lt;value&gt;</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--password=&lt;value&gt;</code></td><td>Password to hash. Required.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents hash-password --password=&lt;value&gt;</code></p>
+<p>Prints a hash for a web sign-in account. Shell arguments can appear in history and process listings.</p>
+<!-- /cli:hash-password -->
 <h3 id="token"><a href="#token" id="token" name="token" class="anchor"></a><code>token</code></h3>
 <p>The access tokens of a deployed agent, kept in the project's <a href="/next/conventions/web-ui/index.html#the-sqlite-store">shared chat database</a> (<code>chat.db</code> in the <a href="/next/conventions/data/index.html">data home</a>, or the file named by <code>BXAGENTS_DB</code>). The agent accepts them when its <a href="/next/conventions/agent-bx/index.html#access-tokens-for-a-deployed-agent"><code>agentApi</code></a> has <code>tokens: true</code>.</p>
 <pre><code class="language-bash">bxAgents token create --name=laptop [--scope=chat|admin] [--expires=90d]
@@ -1015,6 +1184,22 @@ bxAgents token revoke --name=laptop
 <li><code>revoke</code> stops a token working at once. The name stays taken, so it cannot be reused by accident.</li>
 <li>Run it where the database is: on the server, or in the project before you pack it. On a deployed server, point <code>BXAGENTS_DB</code> at the file the app uses.</li>
 </ul>
+<!-- cli:token -->
+<p><strong>Usage:</strong> <code>bxAgents token &lt;action&gt; [options]</code></p>
+<p><strong>Actions:</strong> <code>create</code>, <code>list</code>, <code>revoke</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--name=&lt;name&gt;</code></td><td>Token to create or revoke.</td></tr>
+<tr><td><code>--scope=&lt;chat\|admin&gt;</code></td><td>Access granted by the token.</td></tr>
+<tr><td><code>--expires=&lt;duration&gt;</code></td><td>Token lifetime, such as 90d.</td></tr>
+<tr><td><code>--json</code></td><td>Print results as JSON.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents token create --name=laptop</code>, <code>bxAgents token list</code>, <code>bxAgents token revoke --name=laptop</code></p>
+<!-- /cli:token -->
 <h3 id="embed"><a href="#embed" id="embed" name="embed" class="anchor"></a><code>embed</code></h3>
 <p>The embeds of a deployed agent (the agent on another website, for anonymous visitors), kept in the project's <a href="/next/conventions/web-ui/index.html#the-sqlite-store">shared chat database</a> like the access tokens. See <a href="/next/conventions/embeds/index.html">Embeds</a>.</p>
 <pre><code class="language-bash">bxAgents embed create --name=&quot;Docs helper&quot; --origin=https://docs.example.com[,https://other.example.com] [--tools=docs_search,...]
@@ -1029,6 +1214,26 @@ bxAgents embed rotate --id=emb_...
 <li><code>disable</code> turns the embed off: visitors are answered as if it did not exist. <code>rotate</code> gives it a new signing key and every open visitor session stops working. The signing key is never printed.</li>
 <li>Run it where the database is, like <a href="#token"><code>token</code></a>.</li>
 </ul>
+<!-- cli:embed -->
+<p><strong>Usage:</strong> <code>bxAgents embed &lt;action&gt; [options]</code></p>
+<p><strong>Actions:</strong> <code>create</code>, <code>list</code>, <code>show</code>, <code>disable</code>, <code>rotate</code>, <code>delete</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--name=&lt;text&gt;</code></td><td>What to call the embed (create).</td></tr>
+<tr><td><code>--id=&lt;emb_...&gt;</code></td><td>The embed to show, disable, rotate or delete.</td></tr>
+<tr><td><code>--origin=&lt;urls&gt;</code></td><td>Websites that may show it, comma separated: scheme, host, optional port.</td></tr>
+<tr><td><code>--tools=&lt;names&gt;</code></td><td>Tools a visitor's turn may use, comma separated.</td></tr>
+<tr><td><code>--per-minute=&lt;n&gt;</code></td><td>Messages per visitor per minute (default 10).</td></tr>
+<tr><td><code>--daily=&lt;n&gt;</code></td><td>Messages per day for the embed (default 200).</td></tr>
+<tr><td><code>--max-chars=&lt;n&gt;</code></td><td>Longest message (default 2000).</td></tr>
+<tr><td><code>--json</code></td><td>Print results as JSON.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents embed create --name=&quot;Docs helper&quot; --origin=https://docs.example.com</code>, <code>bxAgents embed list</code>, <code>bxAgents embed rotate --id=emb_...</code>, <code>bxAgents embed delete --id=emb_...</code></p>
+<!-- /cli:embed -->
 <h3 id="users"><a href="#users" id="users" name="users" class="anchor"></a><code>users</code></h3>
 <p>The sign-in accounts of the web page, as the project's <a href="/next/conventions/web-ui/index.html#the-sqlite-store">shared chat database</a> keeps them, and who among them is an admin.</p>
 <pre><code class="language-bash">bxAgents users list [--json]
@@ -1041,6 +1246,20 @@ bxAgents users member --name=ada
 <li>The roster itself comes from the <code>users</code> of the web gateway at every boot. This verb only changes the admin flag, which the database keeps from then on. See <a href="/next/conventions/web-ui/index.html#admins-and-members">Admins and members</a>.</li>
 <li>Run it where the database is, like <a href="#token"><code>token</code></a>.</li>
 </ul>
+<!-- cli:users -->
+<p><strong>Usage:</strong> <code>bxAgents users &lt;action&gt; [options]</code></p>
+<p><strong>Actions:</strong> <code>list</code>, <code>admin</code>, <code>member</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--name=&lt;name&gt;</code></td><td>User whose role to change.</td></tr>
+<tr><td><code>--json</code></td><td>Print users as JSON.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents users list</code>, <code>bxAgents users admin --name=ada</code></p>
+<!-- /cli:users -->
 <h3 id="notes"><a href="#notes" id="notes" name="notes" class="anchor"></a><code>notes</code></h3>
 <p>The notes an agent keeps, read from the project's <a href="/next/conventions/web-ui/index.html#the-sqlite-store">shared chat database</a> (<code>chat.db</code> in the <a href="/next/conventions/data/index.html">data home</a>, or the file named by <code>BXAGENTS_DB</code>). Limits come from the <a href="/next/conventions/agent-yaml/index.html#notes"><code>notes</code></a> block of <code>Agent.yml</code>.</p>
 <pre><code class="language-bash">bxAgents notes list [--scope=user|agent] [--user=NAME] [--json]
@@ -1057,6 +1276,24 @@ bxAgents notes import --file=notes.json
 <li><code>export</code> writes the notes as JSON, to <code>--file</code> or to the screen. <code>import</code> adds the notes of such a file; a note already there is not added twice and one that does not fit the limit is reported (the command then exits <code>1</code>).</li>
 <li>Run it where the database is: in the project, or on a server with <code>BXAGENTS_DB</code> set.</li>
 </ul>
+<!-- cli:notes -->
+<p><strong>Usage:</strong> <code>bxAgents notes &lt;action&gt; [options]</code></p>
+<p><strong>Actions:</strong> <code>list</code>, <code>add</code>, <code>edit</code>, <code>remove</code>, <code>clear</code>, <code>stats</code>, <code>export</code>, <code>import</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--text=&lt;text&gt;</code></td><td>Note text for add or edit.</td></tr>
+<tr><td><code>--id=&lt;id&gt;</code></td><td>Note to edit or remove.</td></tr>
+<tr><td><code>--scope=&lt;user\|agent&gt;</code></td><td>Which notes to manage.</td></tr>
+<tr><td><code>--user=&lt;name&gt;</code></td><td>User whose notes to manage.</td></tr>
+<tr><td><code>--file=&lt;path&gt;</code></td><td>File to export or import.</td></tr>
+<tr><td><code>--json</code></td><td>Print results as JSON.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents notes list</code>, <code>bxAgents notes export --file=notes.json</code></p>
+<!-- /cli:notes -->
 <h3 id="vault"><a href="#vault" id="vault" name="vault" class="anchor"></a><code>vault</code></h3>
 <p>The secrets an agent uses at run time, sealed in the project's <a href="/next/conventions/web-ui/index.html#the-sqlite-store">shared chat database</a> (<code>chat.db</code> in the <a href="/next/conventions/data/index.html">data home</a>, or the file named by <code>BXAGENTS_DB</code>). See <a href="/next/conventions/vault/index.html">the vault</a>.</p>
 <pre><code class="language-bash">bxAgents vault list [--scope=agent|user|all] [--user=NAME] [--json]
@@ -1074,6 +1311,29 @@ bxAgents vault key
 <li><code>status</code> says where the key comes from and warns when it is the key file beside the database. <code>audit</code> lists who added, used, was refused and removed what, without values.</li>
 <li><code>key</code> prints a new random key to put in <code>BXAGENTS_VAULT_KEY</code>. It does not touch the database.</li>
 </ul>
+<!-- cli:vault -->
+<p><strong>Usage:</strong> <code>bxAgents vault &lt;action&gt; [options]</code></p>
+<p><strong>Actions:</strong> <code>list</code>, <code>add</code>, <code>edit</code>, <code>remove</code>, <code>status</code>, <code>audit</code>, <code>key</code></p>
+<div class="bxsites-table-wrap" x-data="{ q: '' }"><input type="search" class="bxsites-table-filter" x-model="q" placeholder="Filter table..." aria-label="Filter table"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>--name=&lt;name&gt;</code></td><td>Secret to add, edit, or remove.</td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>--scope=&lt;agent\|user\|all&gt;</code></td><td>Which secrets to list.</td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>--user=&lt;name&gt;</code></td><td>Owner of a user-scoped secret.</td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>--description=&lt;text&gt;</code></td><td>What the secret is for.</td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>--hosts=&lt;patterns&gt;</code></td><td>Allowed hosts, comma separated.</td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>--stdin</code></td><td>Read the secret value from standard input.</td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>--value</code></td><td>Replace a secret's value while editing.</td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>--yes</code></td><td>Confirm removal.</td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>--limit=&lt;number&gt;</code></td><td>Limit audit entries.</td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>--json</code></td><td>Print results as JSON.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents vault list</code>, <code>bxAgents vault add --name=API_KEY</code>, <code>bxAgents vault status</code></p>
+<p>Secret values are entered hidden or piped with --stdin, never passed as flags.</p>
+<!-- /cli:vault -->
 <h3 id="data-backup-and-restore"><a href="#data-backup-and-restore" id="data-backup-and-restore" name="data-backup-and-restore" class="anchor"></a><code>data</code>, <code>backup</code> and <code>restore</code></h3>
 <p>Where the agent keeps everything, and backups of it. See <a href="/next/conventions/data/index.html">data and volumes</a>.</p>
 <pre><code class="language-bash">bxAgents data [--json]
@@ -1085,6 +1345,45 @@ bxAgents restore FILE [--home=DIR] [--force]
 <li><code>backup</code> zips the chat database (copied whole, so it is safe while a server runs), <code>files/</code> and <code>skills/</code>. Without <code>--to</code> the zip goes in the home's <code>backups/</code> folder. Volumes are not included.</li>
 <li><code>restore</code> puts a backup back and keeps what was there as <code>&lt;name&gt;.before-restore</code>. It stops when the database looks to be in use unless <code>--force</code> is given. <code>--home</code> restores into another data home.</li>
 </ul>
+<!-- cli:data -->
+<p><strong>Usage:</strong> <code>bxAgents data [options]</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--json</code></td><td>Print data-home details as JSON.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents data</code></p>
+<!-- /cli:data -->
+<!-- cli:backup -->
+<p><strong>Usage:</strong> <code>bxAgents backup [options]</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--to=&lt;file&gt;</code></td><td>Write the backup ZIP to this path.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents backup</code>, <code>bxAgents backup --to=agent-backup.zip</code></p>
+<p>Includes the chat database, files, and skills. Mounted volumes are not included.</p>
+<!-- /cli:backup -->
+<!-- cli:restore -->
+<p><strong>Usage:</strong> <code>bxAgents restore &lt;file&gt; [options]</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--home=&lt;directory&gt;</code></td><td>Restore into a different data home.</td></tr>
+<tr><td><code>--force</code></td><td>Allow replacing an existing data home.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents restore agent-backup.zip</code></p>
+<p>Existing data is kept as .before-restore.</p>
+<!-- /cli:restore -->
 <h3 id="connect"><a href="#connect" id="connect" name="connect" class="anchor"></a><code>connect</code></h3>
 <p>Connect the built-in <a href="/next/conventions/connectors/index.html">connectors</a> (GitHub, Stripe, Notion, Atlassian, Cloudflare, Supabase, Git) and sign in to the services of a project that ask each person to sign in (an <code>mcpServers</code> entry with an <code>oauth</code> key, see <a href="/next/conventions/connect/index.html">connect</a>).</p>
 <pre><code class="language-bash">bxAgents connect
@@ -1105,6 +1404,27 @@ bxAgents connect github options repository=/path/to/repo      # connectors that 
 <li><code>--remove</code> forgets your sign in. <code>--user</code> is whose: <code>local</code> by default, the one user an open server has.</li>
 <li>Tokens are sealed in the project's chat database. Run it where the database is: in the project, or on a server with <code>BXAGENTS_DB</code> set.</li>
 </ul>
+<!-- cli:connect -->
+<p><strong>Usage:</strong> <code>bxAgents connect [id] [tools|off|options] [options]</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--token-env=&lt;NAME&gt;</code></td><td>Environment variable holding a connector token.</td></tr>
+<tr><td><code>--stdin</code></td><td>Read a token from standard input.</td></tr>
+<tr><td><code>--confirm</code></td><td>Approve the connector's stated capabilities.</td></tr>
+<tr><td><code>--remove</code></td><td>Forget a saved sign-in.</td></tr>
+<tr><td><code>--port=&lt;number&gt;</code></td><td>Local OAuth callback port; otherwise a free port.</td></tr>
+<tr><td><code>--no-open</code></td><td>Print the sign-in URL without opening a browser.</td></tr>
+<tr><td><code>--timeout=&lt;seconds&gt;</code></td><td>Sign-in wait time. Default: 120.</td></tr>
+<tr><td><code>--user=&lt;name&gt;</code></td><td>Whose connection to use. Default: local.</td></tr>
+<tr><td><code>--json</code></td><td>Print connection status as JSON.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents connect</code>, <code>bxAgents connect github --token-env=GITHUB_TOKEN --confirm</code></p>
+<p>Without an id, lists available services and connection status. Secrets are sealed in the chat database.</p>
+<!-- /cli:connect -->
 <h3 id="connectors"><a href="#connectors" id="connectors" name="connectors" class="anchor"></a><code>connectors</code></h3>
 <p>The catalog of known connectors that ships with BX Agents: the remote MCP servers and local programs an agent can use, written as one YAML file each. This verb only reads those files; it never connects to anything. Signing in to one is <a href="#connect"><code>connect</code></a>.</p>
 <pre><code class="language-bash">bxAgents connectors
@@ -1121,6 +1441,20 @@ git          Git                               no sign in          medium  2026-
 <li><code>show &lt;id&gt;</code> prints one connector: its address or command, risk, each way in with the environment variable a token goes in, and its options.</li>
 <li><code>check</code> reads every file and names each mistake with its file and field. It exits <code>1</code> when one is wrong, so a script or CI can use it. <code>--dir</code> checks a folder of files instead of the shipped catalog, which is how a contributor checks a new file before a pull request.</li>
 </ul>
+<!-- cli:connectors -->
+<p><strong>Usage:</strong> <code>bxAgents connectors [list|show &lt;id&gt;|check] [options]</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--dir=&lt;path&gt;</code></td><td>Check a custom connector catalog directory.</td></tr>
+<tr><td><code>--json</code></td><td>Print catalog entries as JSON.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents connectors</code>, <code>bxAgents connectors show github</code>, <code>bxAgents connectors check</code></p>
+<p>Only reads the catalog; use connect to sign in.</p>
+<!-- /cli:connectors -->
 <h3 id="logs"><a href="#logs" id="logs" name="logs" class="anchor"></a><code>logs</code></h3>
 <p>The agent's logs, kept in the <code>logs/</code> folder of the <a href="/next/conventions/data/index.html">data home</a>. See <a href="/next/conventions/logs/index.html">logs</a>.</p>
 <pre><code class="language-bash">bxAgents logs [area] [--tail=N] [--level=warn] [--grep=TEXT] [--json]
@@ -1138,6 +1472,28 @@ bxAgents logs [area] [--follow | --ui] --connect=URL [--token=TOKEN] [--api-path
 <li>In the web app an admin has the same logs on the <a href="/next/conventions/web-ui/index.html#logs">Logs page</a>, with a <strong>Live</strong> switch that follows new lines.</li>
 <li>Secrets are never in a log, and neither is what a person said.</li>
 </ul>
+<!-- cli:logs -->
+<p><strong>Usage:</strong> <code>bxAgents logs [area] [options]</code></p>
+<p><strong>Areas:</strong> <code>agent</code>, <code>gateways</code>, <code>routines</code>, <code>heartbeat</code>, <code>api</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--tail=&lt;number&gt;</code></td><td>Lines to show. Default: 100, or 20 with --follow.</td></tr>
+<tr><td><code>--level=&lt;level&gt;</code></td><td>Minimum severity, such as warn or error.</td></tr>
+<tr><td><code>--grep=&lt;text&gt;</code></td><td>Show only matching lines.</td></tr>
+<tr><td><code>--follow</code></td><td>Keep printing new log lines.</td></tr>
+<tr><td><code>--ui</code></td><td>Open the full-screen log viewer.</td></tr>
+<tr><td><code>--connect=&lt;url&gt;</code></td><td>Read logs from a served agent.</td></tr>
+<tr><td><code>--token=&lt;token&gt;</code></td><td>Admin API token for a remote agent.</td></tr>
+<tr><td><code>--api-path=&lt;path&gt;</code></td><td>Custom remote API path.</td></tr>
+<tr><td><code>--json</code></td><td>Print results as JSON.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents logs</code>, <code>bxAgents logs gateways --follow</code>, <code>bxAgents logs --ui</code></p>
+<p>Without an area, lists the available log files.</p>
+<!-- /cli:logs -->
 <h3 id="models"><a href="#models" id="models" name="models" class="anchor"></a><code>models</code></h3>
 <p>The models of a built project, and whether they answer.</p>
 <pre><code class="language-bash">bxAgents models list [--json]
@@ -1152,6 +1508,22 @@ planner       claude/claude-opus-4            context ?  images ?  key MISSING
 <li><code>test</code> sends each model one tiny question through bx-ai and reports <code>ok</code> with the time, or <code>FAILED</code> with the provider's own message. It tests the default model, one profile with <code>--profile</code>, or all of them with <code>--all</code>, and exits <code>1</code> when any does not answer, so it can gate a deploy. It spends a few tokens per model.</li>
 <li>It uses the models the project was last built with: run <code>bxAgents build</code> first.</li>
 </ul>
+<!-- cli:models -->
+<p><strong>Usage:</strong> <code>bxAgents models &lt;action&gt; [options]</code></p>
+<p><strong>Actions:</strong> <code>list</code>, <code>test</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--profile=&lt;name&gt;</code></td><td>Test one named model profile.</td></tr>
+<tr><td><code>--all</code></td><td>Test the default model and every profile.</td></tr>
+<tr><td><code>--json</code></td><td>Print results as JSON.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents models list</code>, <code>bxAgents models test --all</code></p>
+<p>Uses the last build. Testing models makes real provider calls.</p>
+<!-- /cli:models -->
 <h3 id="routines"><a href="#routines" id="routines" name="routines" class="anchor"></a><code>routines</code></h3>
 <p>The scheduled <a href="/next/conventions/routines/index.html">routines</a> of a project, as the local operator (admin scope, so <code>--all</code> lists every owner's). It works on the project's chat database and data home, and needs <code>routines.enabled: true</code>.</p>
 <pre><code class="language-bash">bxAgents routines list [--all] [--json]
@@ -1169,6 +1541,28 @@ bxAgents routines clean &lt;name&gt; [--older-than=30d | --all] [--yes]
 <li><code>run</code> marks a routine due. It starts at the next minute of a served app, and the command says so.</li>
 <li><code>delete</code> asks for <code>--yes</code> and keeps the routine's reports. <code>clean</code> only lists what it would remove unless you add <code>--yes</code>.</li>
 </ul>
+<!-- cli:routines -->
+<p><strong>Usage:</strong> <code>bxAgents routines &lt;action&gt; [name] [options]</code></p>
+<p><strong>Actions:</strong> <code>list</code>, <code>show</code>, <code>add</code>, <code>edit</code>, <code>pause</code>, <code>resume</code>, <code>run</code>, <code>delete</code>, <code>reports</code>, <code>report</code>, <code>clean</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--name=&lt;name&gt;</code></td><td>Name of a new routine.</td></tr>
+<tr><td><code>--schedule=&lt;cron-or-interval&gt;</code></td><td>When the routine runs.</td></tr>
+<tr><td><code>--prompt=&lt;text&gt;</code></td><td>Message to send to the agent.</td></tr>
+<tr><td><code>--destination=&lt;target&gt;</code></td><td>routine or gateway:<name>.</td></tr>
+<tr><td><code>--chat=&lt;id&gt;</code></td><td>Gateway chat to deliver to.</td></tr>
+<tr><td><code>--older-than=&lt;age&gt;</code></td><td>Report age for clean, such as 30d.</td></tr>
+<tr><td><code>--all</code></td><td>List every owner's routines, or clean all reports.</td></tr>
+<tr><td><code>--yes</code></td><td>Confirm deleting a routine or cleaning reports.</td></tr>
+<tr><td><code>--json</code></td><td>Print results as JSON.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents routines list</code>, <code>bxAgents routines show daily</code>, <code>bxAgents routines clean daily --older-than=30d</code></p>
+<p>Requires routines.enabled: true. clean previews removals unless --yes is given.</p>
+<!-- /cli:routines -->
 <h3 id="sessions"><a href="#sessions" id="sessions" name="sessions" class="anchor"></a><code>sessions</code></h3>
 <p>The conversations in the project's <a href="/next/conventions/web-ui/index.html#the-sqlite-store">shared chat database</a> (<code>chat.db</code> in the <a href="/next/conventions/data/index.html">data home</a>, or the file named by <code>BXAGENTS_DB</code>), the same list <code>chat</code> and the web page show.</p>
 <pre><code class="language-bash">bxAgents sessions list [--user=NAME] [--json]
@@ -1186,6 +1580,25 @@ bxAgents sessions import --file=chat.json [--name=&quot;New name&quot;] [--user=
 <li><code>import</code> reads such a file and adds it to the user's list as a <strong>new</strong> conversation (a new id, never replacing one), with <code>--name</code> to retitle it. A file it does not recognise is refused before anything is written: it must be an exported conversation of a version this BxAgents reads, with at most 20,000 messages whose roles are <code>user</code>, <code>assistant</code>, <code>system</code> or <code>tool</code>. If it was exported from another agent, the message says so.</li>
 <li>Both read and write the agent's memory, so they need a built project and a memory that outlives the process (<code>file</code> or <code>jdbc</code>; see the <a href="/next/conventions/agent-yaml/index.html#settings">memory</a> setting). With <code>cache</code> the memory is empty once the program has stopped, and <code>export</code> says so.</li>
 </ul>
+<!-- cli:sessions -->
+<p><strong>Usage:</strong> <code>bxAgents sessions &lt;action&gt; [options]</code></p>
+<p><strong>Actions:</strong> <code>list</code>, <code>rename</code>, <code>fork</code>, <code>delete</code>, <code>clear</code>, <code>export</code>, <code>import</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--session=&lt;number-or-id&gt;</code></td><td>Conversation to act on.</td></tr>
+<tr><td><code>--name=&lt;name&gt;</code></td><td>New conversation title.</td></tr>
+<tr><td><code>--user=&lt;name&gt;</code></td><td>Conversation owner. Default: local.</td></tr>
+<tr><td><code>--file=&lt;path&gt;</code></td><td>Transcript file to export or import.</td></tr>
+<tr><td><code>--md</code></td><td>Export a Markdown transcript instead of JSON.</td></tr>
+<tr><td><code>--force</code></td><td>Allow replacing an export file.</td></tr>
+<tr><td><code>--json</code></td><td>Print results as JSON.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents sessions list</code>, <code>bxAgents sessions export --session=1 --file=chat.json</code></p>
+<!-- /cli:sessions -->
 <h3 id="stats"><a href="#stats" id="stats" name="stats" class="anchor"></a><code>stats</code></h3>
 <p>What the project's model calls used, from the record the app keeps in the <a href="/next/conventions/web-ui/index.html#the-sqlite-store">shared chat database</a> (<code>chat.db</code> in the <a href="/next/conventions/data/index.html">data home</a>, or the file named by <code>BXAGENTS_DB</code>).</p>
 <pre><code class="language-bash">bxAgents stats [--days=30] [--by=model|provider|day|user] [--user=NAME] [--json]
@@ -1207,6 +1620,23 @@ Counts only the calls whose provider reported usage.
 <li>It only reads the database, so it needs no build. Run it where the database is: in the project, or on a server with <code>BXAGENTS_DB</code> set.</li>
 <li>Cost is not worked out. Prices change too often to ship a table.</li>
 </ul>
+<!-- cli:stats -->
+<p><strong>Usage:</strong> <code>bxAgents stats [options]</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--days=&lt;number&gt;</code></td><td>How many days to report. Default: 30.</td></tr>
+<tr><td><code>--by=&lt;group&gt;</code></td><td>Group by model, provider, day, or user.</td></tr>
+<tr><td><code>--user=&lt;name&gt;</code></td><td>Limit the report to one user.</td></tr>
+<tr><td><code>--enable</code></td><td>Enable usage recording in Agent.yml.</td></tr>
+<tr><td><code>--json</code></td><td>Print the report as JSON.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents stats</code>, <code>bxAgents stats --by=provider --days=7</code></p>
+<p>Recording is off by default. After --enable, rebuild and restart the served app.</p>
+<!-- /cli:stats -->
 <h3 id="inspect"><a href="#inspect" id="inspect" name="inspect" class="anchor"></a><code>inspect</code></h3>
 <p>A report of how the agent is composed: the agents and subagents with their models, tools, skills and MCP servers, what the project is exposed through, its schedule, and the environment variables it needs. It reads your project's <strong>source</strong>, the same discovery, resolve and validate phases <code>build</code> and <code>doctor</code> run, so it works before you have ever run <code>build</code> and it generates nothing.</p>
 <pre><code class="language-bash">bxAgents inspect                        # the report
@@ -1263,6 +1693,23 @@ bxAgents inspect --environment=production
 <li><code>--md=FILE</code> is the only thing <code>inspect</code> ever writes. A relative file is created inside the project.</li>
 <li>A folder with no <code>Agent.yml</code> or <code>Agent.bx</code> is an error.</li>
 </ul>
+<!-- cli:inspect -->
+<p><strong>Usage:</strong> <code>bxAgents inspect [options]</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--section=&lt;names&gt;</code></td><td>Show selected sections, comma separated.</td></tr>
+<tr><td><code>--environment=&lt;name&gt;</code></td><td>Inspect an environment override.</td></tr>
+<tr><td><code>--json</code></td><td>Print the full report as JSON.</td></tr>
+<tr><td><code>--md[=&lt;file&gt;]</code></td><td>Print Markdown, or write it to a file.</td></tr>
+<tr><td><code>--ascii</code></td><td>Use plain characters instead of symbols.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents inspect</code>, <code>bxAgents inspect --section=tools,env</code></p>
+<p>Reads project source; no build is needed.</p>
+<!-- /cli:inspect -->
 <h3 id="extensions"><a href="#extensions" id="extensions" name="extensions" class="anchor"></a><code>extensions</code></h3>
 <p>List the <a href="/next/conventions/extensions/index.html">extensions</a> the terminal chat would load for this project: the project's <code>extensions/</code>, your own <code>~/.bxagents/extensions/</code>, and the <code>extensions/</code> of installed modules. It loads them the way <code>chat</code> does, so an extension that fails to load shows up here with the reason. It never needs a built project.</p>
 <pre><code class="language-bash">bxAgents extensions [--json]
@@ -1280,6 +1727,25 @@ bxAgents extensions remove &lt;name&gt; [--force] [--system]
 bxAgents extensions link &lt;folder-or-.bx&gt; [--name=&lt;name&gt;] [--force]   # for you, in ~/.bxagents/extensions
 bxAgents extensions unlink &lt;name&gt;
 </code></pre>
+<!-- cli:extensions -->
+<p><strong>Usage:</strong> <code>bxAgents extensions [action] [source-or-name] [options]</code></p>
+<p><strong>Actions:</strong> <code>list</code>, <code>install</code>, <code>update</code>, <code>remove</code>, <code>link</code>, <code>unlink</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--name=&lt;name&gt;</code></td><td>Name for an installed or linked extension.</td></tr>
+<tr><td><code>--installed</code></td><td>List installed extension packages.</td></tr>
+<tr><td><code>--system</code></td><td>Manage system-wide extension packages.</td></tr>
+<tr><td><code>--force</code></td><td>Allow replacement or removal when needed.</td></tr>
+<tr><td><code>--yes</code></td><td>Approve installation or update without prompting.</td></tr>
+<tr><td><code>--json</code></td><td>Print results as JSON.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents extensions</code>, <code>bxAgents extensions list --installed</code>, <code>bxAgents extensions link ./my-extension</code></p>
+<p>Sources can be a folder, ZIP, GitHub repository, URL, or ForgeBox slug.</p>
+<!-- /cli:extensions -->
 <h3 id="clean"><a href="#clean" id="clean" name="clean" class="anchor"></a><code>clean</code></h3>
 <p>Remove a project's <code>.build/</code> and <code>dist/</code> output.</p>
 <pre><code class="language-bash">bxAgents clean [--force]
@@ -1290,6 +1756,19 @@ bxAgents extensions unlink &lt;name&gt;
 <li>Prints the absolute path of each directory before removing it.</li>
 <li>Reports &quot;Nothing to clean&quot; if neither directory exists.</li>
 </ul>
+<!-- cli:clean -->
+<p><strong>Usage:</strong> <code>bxAgents clean [options]</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--force</code></td><td>Skip the check that this is a BxAgents project.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents clean</code></p>
+<p>Deletes only .build/ and dist/. Project source is kept.</p>
+<!-- /cli:clean -->
 <h3 id="doctor"><a href="#doctor" id="doctor" name="doctor" class="anchor"></a><code>doctor</code></h3>
 <p><img src="/next/assets/cli-doctor.svg"  alt="bxAgents doctor output: BoxLang and bx-ai versions OK, agent definition found, project structure validates cleanly, ending with 0 problems and 0 warnings" /></p>
 <p>Diagnose the runtime and your project - read-only, never builds or writes anything.</p>
@@ -1306,6 +1785,19 @@ bxAgents extensions unlink &lt;name&gt;
 <li><code>--json</code> prints the raw findings as a JSON array (<code>[{ status, message }, ...]</code>) instead of the human-readable report - useful for scripting.</li>
 <li>Exits <code>1</code> if any check failed, <code>0</code> otherwise - warnings alone don't fail it.</li>
 </ul>
+<!-- cli:doctor -->
+<p><strong>Usage:</strong> <code>bxAgents doctor [options]</code></p>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--json</code></td><td>Print checks as JSON.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Examples:</strong> <code>bxAgents doctor</code>, <code>bxAgents doctor --json</code></p>
+<p>Read-only: checks the runtime, project, and required environment variables.</p>
+<!-- /cli:doctor -->
 
 	
 
