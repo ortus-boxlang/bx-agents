@@ -48,6 +48,15 @@ class extends="testbox.system.BaseSpec" {
 				expect( verb.run( { projectRoot : root, _positional : "show", id : "emb_0000000000" } ).exitCode ).toBe( 1 );
 			} );
 
+			it( "takes starter questions separated by | and an icon", function() {
+				if ( !usesDefaultPath ) { return; }
+
+				var made = verb.run( { projectRoot : root, _positional : "create", name : "Help", origin : "http://localhost:9100", icon : "chat", suggestions : "What does ERR-1 mean? | Who is overdue, and why?||" } );
+				var shown = jsonDeserialize( verb.run( { projectRoot : root, _positional : "show", id : made.id } ).message );
+				expect( shown.look.suggestions ).toBe( [ "What does ERR-1 mean?", "Who is overdue, and why?" ] );
+				expect( shown.look.icon ).toBe( "chat" );
+			} );
+
 			it( "turns an embed off and rotates its key", function() {
 				if ( !usesDefaultPath ) { return; }
 				var made = verb.run( { projectRoot : root, _positional : "create", name : "Docs", origin : "https://docs.example.com" } );

@@ -4,7 +4,8 @@
  *
  *   bxAgents embed create --name="Docs helper" --origin=https://docs.example.com[,https://other.example.com] [--tools=docs_search,...]
  *                         [--agent=<name>] [--profile=<name>] [--title=...] [--welcome=...] [--placeholder=...] [--color=##2563eb]
- *                         [--position=bottom-right|bottom-left] [--theme=light|dark|auto]
+ *                         [--position=bottom-right|bottom-left] [--theme=light|dark|auto] [--icon=chat]
+ *                         [--suggestions="First question|Second question"]
  *                         [--per-minute=10] [--daily=200] [--max-chars=2000]
  *   bxAgents embed list [--json]
  *   bxAgents embed show --id=emb_... [--json]
@@ -44,7 +45,9 @@ class extends="BaseVerb" {
 				{ name : "placeholder", takesValue : true, hidden : true },
 				{ name : "color", takesValue : true, hidden : true },
 				{ name : "position", takesValue : true, hidden : true },
-				{ name : "theme", takesValue : true, hidden : true }
+				{ name : "theme", takesValue : true, hidden : true },
+				{ name : "icon", takesValue : true, hidden : true },
+				{ name : "suggestions", takesValue : true, hidden : true }
 			],
 			examples : [ "embed create --name=""Docs helper"" --origin=https://docs.example.com", "embed list", "embed rotate --id=emb_...", "embed delete --id=emb_..." ],
 			subcommand : true
@@ -60,10 +63,14 @@ class extends="BaseVerb" {
 			look   : {},
 			limits : { allowedOrigins : commaList( option( "origin" ) ) }
 		}
-		for ( var key in [ "title", "welcome", "placeholder", "color", "position", "theme" ] ) {
+		for ( var key in [ "title", "welcome", "placeholder", "color", "position", "theme", "icon" ] ) {
 			if ( len( option( key ) ) ) {
 				fields.look[ key ] = option( key )
 			}
+		}
+		// starter questions: separated by | because a question can hold a comma
+		if ( len( option( "suggestions" ) ) ) {
+			fields.look[ "suggestions" ] = listToArray( option( "suggestions" ), "|" ).map( item => trim( item ) ).filter( item => len( item ) )
 		}
 		for ( var pair in [ { flag : "per-minute", field : "perVisitorPerMinute" }, { flag : "daily", field : "dailyMessages" }, { flag : "max-chars", field : "maxMessageChars" } ] ) {
 			if ( len( option( pair.flag ) ) ) {
