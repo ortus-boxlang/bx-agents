@@ -158,6 +158,7 @@ Register-ArgumentCompleter -Native -CommandName 'bxAgents', 'bxagents' -ScriptBl
 			@{ Name = 'agent'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'color'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'daily'; Value = $true; Choices = @(); Dir = $false }
+			@{ Name = 'icon'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'id'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'max-chars'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'name'; Value = $true; Choices = @(); Dir = $false }
@@ -167,6 +168,7 @@ Register-ArgumentCompleter -Native -CommandName 'bxAgents', 'bxagents' -ScriptBl
 			@{ Name = 'position'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'profile'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'projectRoot'; Value = $true; Choices = @(); Dir = $true }
+			@{ Name = 'suggestions'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'theme'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'title'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'tools'; Value = $true; Choices = @(); Dir = $false }

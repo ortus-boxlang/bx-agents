@@ -149,6 +149,7 @@ for cmd in bxAgents bxagents
     complete -c $cmd -n '__bxagents_using_verb embed' -l agent -x
     complete -c $cmd -n '__bxagents_using_verb embed' -l color -x
     complete -c $cmd -n '__bxagents_using_verb embed' -l daily -x
+    complete -c $cmd -n '__bxagents_using_verb embed' -l icon -x
     complete -c $cmd -n '__bxagents_using_verb embed' -l id -x
     complete -c $cmd -n '__bxagents_using_verb embed' -l max-chars -x
     complete -c $cmd -n '__bxagents_using_verb embed' -l name -x
@@ -158,6 +159,7 @@ for cmd in bxAgents bxagents
     complete -c $cmd -n '__bxagents_using_verb embed' -l position -x
     complete -c $cmd -n '__bxagents_using_verb embed' -l profile -x
     complete -c $cmd -n '__bxagents_using_verb embed' -l projectRoot -x -a '(__fish_complete_directories)'
+    complete -c $cmd -n '__bxagents_using_verb embed' -l suggestions -x
     complete -c $cmd -n '__bxagents_using_verb embed' -l theme -x
     complete -c $cmd -n '__bxagents_using_verb embed' -l title -x
     complete -c $cmd -n '__bxagents_using_verb embed' -l tools -x
