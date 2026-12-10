@@ -85,7 +85,12 @@ class {
 		}
 		options[ "threadId" ] = scoped( arguments.caller, threadId )
 
-		var input = arguments.request.input ?: ""
+		// `message` is taken as another name for `input`: a client that sent it used to get a turn with empty text, which the
+		// model answered as if nothing was asked
+		var input = arguments.request.input ?: ( arguments.request.message ?: "" )
+		if ( !isSimpleValue( input ) ) {
+			return Outcome::failed( "bad_request", "input must be text" )
+		}
 		var conversationId = arguments.request.conversationId ?: ""
 		if ( len( conversationId ) ) {
 			options[ "conversationId" ] = conversationId
@@ -104,6 +109,9 @@ class {
 			for ( var a in attachments ) {
 				images.append( { name : a.name ?: "", mime : a.mime ?: "", base64 : a.data ?: "" } )
 			}
+		}
+		if ( !len( trim( input ) ) && !images.len() ) {
+			return Outcome::failed( "bad_request", "input is required (the text of the turn)" )
 		}
 		if ( images.len() ) {
 			var facts = new "models.runtime.ModelFacts@bxagents"().of( len( options.profile ?: "" ) ? options.profile : ( variables.agent.getConfig().profile ?: "" ) )

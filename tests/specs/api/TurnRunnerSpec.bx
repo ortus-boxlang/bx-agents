@@ -181,6 +181,19 @@ class extends="testbox.system.BaseSpec" {
 				expect( len( outcome.data().threadId ) ).toBeGT( 0 );
 			} );
 
+			it( "takes message as another name for input", function() {
+				var outcome = runner().run( caller, { message : "hi" } );
+
+				expect( outcome.data().output ).toBe( "answer to hi" );
+			} );
+
+			it( "refuses a turn with no text and no attachments, before the agent is called", function() {
+				expect( runner().run( caller, {} ).code() ).toBe( "bad_request" );
+				expect( runner().run( caller, { input : "   " } ).code() ).toBe( "bad_request" );
+				expect( runner().run( caller, { input : { text : "hi" } } ).code() ).toBe( "bad_request" );
+				expect( agent.seen() ).toBe( {} );
+			} );
+
 			it( "runs a batch, one thread for all", function() {
 				var outcome = runner().batch( caller, { inputs : [ "a", "b" ] } );
 
