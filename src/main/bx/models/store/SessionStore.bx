@@ -281,6 +281,41 @@ class {
 	}
 
 	/**
+	 * The title a conversation has until its first turn is kept in memory: never made from what a person typed, because
+	 * middleware may change that before it is kept (a privacy guard that removes an SSN).
+	 *
+	 * @conversationId The conversation
+	 *
+	 * @return `New conversation - <id>`, cut like any title
+	 */
+	string function placeholderTitle( required string conversationId ) {
+		return titleOf( "New conversation - " & arguments.conversationId )
+	}
+
+	/**
+	 * Gives a conversation that still has its placeholder title the title of the first user message memory kept. Any
+	 * other title, one a person chose included, is left alone.
+	 *
+	 * @userId Whose conversation
+	 * @conversationId The conversation
+	 * @messages What memory holds for the conversation
+	 *
+	 * @return Whether the title was changed
+	 */
+	boolean function settleTitle( required string userId, required string conversationId, required array messages ) {
+		var row = byId( arguments.userId, arguments.conversationId )
+		if ( row.isEmpty() || ( row.title ?: "" ) != placeholderTitle( arguments.conversationId ) ) {
+			return false
+		}
+		for ( var m in arguments.messages ) {
+			if ( isStruct( m ) && ( m.role ?: "" ) == "user" && isSimpleValue( m.content ?: "" ) && len( trim( m.content ?: "" ) ) ) {
+				return rename( arguments.userId, arguments.conversationId, titleOf( m.content ) )
+			}
+		}
+		return false
+	}
+
+	/**
 	 * A title is a label, not a preview: one line, cut at 60 characters.
 	 */
 	string function titleOf( required string message ) {
