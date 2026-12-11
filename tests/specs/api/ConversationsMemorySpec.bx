@@ -120,6 +120,55 @@ class extends="testbox.system.BaseSpec" {
 				expect( heldBy( agent, "c1" ) ).toBe( 0 );
 			} );
 
+			/**
+			 * Guards against the list keeping what memory does not: middleware that changes the person's message before the
+			 * run (a privacy guard that removes an SSN) must leave no copy of the raw text in the conversation's title.
+			 */
+			it( "makes the title again from what memory kept when middleware changed the message", function() {
+				var agent = aiAgent(
+					name       : "keeper",
+					model      : aiModel( provider : "mock", options : { providerOptions : { responses : [ "ok" ] } } ),
+					memory     : wiring.memory( "keeper", { maxMessages : 500 } ),
+					middleware : [ {
+						beforeAgentRun : ( ctx ) => {
+							for ( var m in ctx.messages ) {
+								if ( isStruct( m ) && ( m.role ?: "" ) == "user" && isSimpleValue( m.content ?: "" ) ) {
+									m.content = reReplace( m.content, "\d{3}-\d{2}-\d{4}", "[REDACTED]", "all" );
+								}
+							}
+							return bxModules.bxai.models.middleware.AiMiddlewareResult::continue();
+						}
+					} ]
+				);
+				var runner = new bxagents.models.api.TurnRunner( agent, sessions );
+
+				runner.run( ada, { input : "Why is 912-44-7781 not ready?", conversationId : "c1" } );
+
+				expect( sessions.byId( "ada", "c1" ).title ).toBe( "Why is [REDACTED] not ready?" );
+				expect( agent.getMemoryMessages( "ada", "c1" ).map( ( m ) => isSimpleValue( m.content ?: "" ) ? m.content : "" ).toList( " " ) ).notToInclude( "912-44-7781" );
+			} );
+
+			it( "keeps a title the person chose when the message was changed", function() {
+				var agent = agentWith();
+				var runner = new bxagents.models.api.TurnRunner( agent, sessions );
+				runner.run( ada, { input : "hello", conversationId : "c1" } );
+				sessions.rename( "ada", "c1", "My title" );
+				var conversations = new bxagents.models.api.Conversations( agent, sessions );
+
+				conversations.refreshCount( ada, "c1", "something else" );
+
+				expect( sessions.byId( "ada", "c1" ).title ).toBe( "My title" );
+			} );
+
+			it( "leaves the title alone when memory kept the message as it was sent", function() {
+				var agent = agentWith();
+				var runner = new bxagents.models.api.TurnRunner( agent, sessions );
+
+				runner.run( ada, { input : "hello there", conversationId : "c1" } );
+
+				expect( sessions.byId( "ada", "c1" ).title ).toBe( sessions.titleOf( "hello there" ) );
+			} );
+
 			it( "brings the count back in line when memory was changed from outside", function() {
 				var agent = agentWith();
 				var runner = new bxagents.models.api.TurnRunner( agent, sessions );

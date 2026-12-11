@@ -95,7 +95,7 @@ _bxagents_complete() {
 			data) flags="--projectRoot=" ;;
 			deploy) flags="--destination= --name= --projectRoot= --target=" ;;
 			doctor) flags="--json --projectRoot=" ;;
-			embed) flags="--agent= --color= --daily= --id= --max-chars= --name= --origin= --per-minute= --placeholder= --position= --profile= --projectRoot= --theme= --title= --tools= --welcome=" ;;
+			embed) flags="--agent= --color= --daily= --icon= --id= --max-chars= --name= --origin= --per-minute= --placeholder= --position= --profile= --projectRoot= --suggestions= --theme= --title= --tools= --welcome=" ;;
 			extensions) flags="--force --installed --json --name= --projectRoot= --system --yes" ;;
 			hash-password) flags="--password= --projectRoot=" ;;
 			inspect) flags="--ascii --environment= --json --md --no-color --projectRoot= --section=" ;;
