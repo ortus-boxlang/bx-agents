@@ -66,6 +66,34 @@ class extends="testbox.system.BaseSpec" {
 				expect( new bxagents.models.store.SessionStore( store ).list( "mock:bob", 10 ) ).toBeEmpty();
 			} );
 
+			/**
+			 * The list's title of a chat comes from what memory kept, so a privacy guard that removes an SSN before the run
+			 * leaves no copy of it in the list.
+			 */
+			it( "titles the chat from what memory kept, not from what the person typed", function() {
+				var guarded = aiAgent(
+					name       : "helper",
+					model      : aiModel( provider : "mock" ),
+					memory     : aiMemory( "cache" ),
+					middleware : [ {
+						beforeAgentRun : ( ctx ) => {
+							for ( var m in ctx.messages ) {
+								if ( isStruct( m ) && ( m.role ?: "" ) == "user" && isSimpleValue( m.content ?: "" ) ) {
+									m.content = reReplace( m.content, "\d{3}-\d{2}-\d{4}", "[REDACTED]", "all" );
+								}
+							}
+							return bxModules.bxai.models.middleware.AiMiddlewareResult::continue();
+						}
+					} ]
+				);
+				var session = new bxagents.models.gateways.CommandGatewaySession( store : store, agent : guarded, gateways : [ mock ] );
+				session.handleInbound( message( "check 912-44-7781 please", "ada", "chat-a" ), mock ).get();
+
+				var listed = new bxagents.models.store.SessionStore( store ).list( "mock:ada", 10 );
+				expect( listed ).toHaveLength( 1 );
+				expect( listed[ 1 ].title ).toBe( "check [REDACTED] please" );
+			} );
+
 			it( "sends its replies under the key the chat apps read (text) as well as the one bx-ai's own session uses (content)", function() {
 				var session = new bxagents.models.gateways.CommandGatewaySession( store : store, agent : agent, gateways : [ mock ] );
 				session.handleInbound( message( "/help" ), mock );

@@ -140,14 +140,12 @@ class extends="bxModules.bxai.models.gateway.GatewaySession" {
 		}
 		var done = super.handleInbound( arguments.message, arguments.sourceGateway )
 		if ( variables.commandsOn && arguments.message.getType() == "message" ) {
-			// keep the conversation on the list, so /sessions shows it
-			variables.sessions.touch(
-				personOf( arguments.message.getContext() ),
-				resolveConversationId( arguments.message, arguments.sourceGateway ),
-				isSimpleValue( arguments.message.getText() ) ? arguments.message.getText() : "",
-				2,
-				arguments.message.getContext().getGateway()
-			)
+			// keep the conversation on the list, so /sessions shows it. A new row gets the placeholder title, never the
+			// typed text; the title is made from what memory kept, as soon as memory holds the turn
+			var person = personOf( arguments.message.getContext() )
+			var conversation = resolveConversationId( arguments.message, arguments.sourceGateway )
+			variables.sessions.touch( person, conversation, variables.sessions.placeholderTitle( conversation ), 2, arguments.message.getContext().getGateway() )
+			settleTitle( person, conversation )
 		}
 		return done
 	}
@@ -248,6 +246,8 @@ class extends="bxModules.bxai.models.gateway.GatewaySession" {
 			{},
 			{ threadId : arguments.threadId, userId : personOf( context ), conversationId : resolveConversationId( arguments.message, arguments.sourceGateway ) }
 		)
+		// the turn may end after the list was touched (handleInbound() returns as the turn is queued)
+		settleTitle( personOf( context ), resolveConversationId( arguments.message, arguments.sourceGateway ) )
 
 		if ( supportsStreaming ) {
 			deliverStreamEvent( arguments.sourceGateway, context, GatewayEvent.TYPES.RESPONSE_COMPLETED, accumulated )
@@ -285,6 +285,22 @@ class extends="bxModules.bxai.models.gateway.GatewaySession" {
 		} catch ( any e ) {
 			Logger::log( "gateways", "error", "Routines are not available to the chat apps: #e.message#" )
 			return nullValue()
+		}
+	}
+
+	/**
+	 * Gives the chat's row in the list the title of what memory kept, while it still has its placeholder. Runs when the
+	 * list is touched and when the turn ends, since either can come last. A list that cannot be written must not stop
+	 * the chat; the placeholder then stays until a later message settles it.
+	 *
+	 * @person Whose chat
+	 * @conversation The conversation
+	 */
+	private void function settleTitle( required string person, required string conversation ) {
+		try {
+			variables.sessions.settleTitle( arguments.person, arguments.conversation, variables.agent.getMemoryMessages( arguments.person, arguments.conversation ) )
+		} catch ( any e ) {
+			// the placeholder stays until a later message settles it
 		}
 	}
 

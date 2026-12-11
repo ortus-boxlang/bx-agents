@@ -253,58 +253,23 @@ class {
 	 * memory changed: after a turn, after compacting. The count is never added to, because a memory keeps at most
 	 * `maxMessages` and compacting shrinks it.
 	 *
-	 * When the turn's own text is given and the title is still the one made from it, the title is made again from the
-	 * first message as memory keeps it. Middleware may change what a person typed before it is kept (a privacy guard
-	 * that removes an SSN), and the list must not keep what memory does not.
+	 * A conversation that still has its placeholder title gets the title of the first message memory kept (see
+	 * SessionStore.settleTitle()), so the list never holds what memory does not.
 	 *
 	 * @caller Whose conversation
 	 * @conversationId The conversation
-	 * @input The text of the turn as the person sent it, when the turn just ran
 	 *
 	 * @return The number of messages the memory holds, which is now the count
 	 */
-	numeric function refreshCount( required any caller, required string conversationId, string input = "" ) {
+	numeric function refreshCount( required any caller, required string conversationId ) {
 		if ( !len( arguments.conversationId ) ) {
 			return 0
 		}
 		var messages = variables.agent.getMemoryMessages( arguments.caller.id(), arguments.conversationId )
 		var held = messages.len()
 		variables.sessions.setCount( arguments.caller.id(), arguments.conversationId, held )
-		if ( len( arguments.input ) ) {
-			retitle( arguments.caller.id(), arguments.conversationId, arguments.input, messages )
-		}
+		variables.sessions.settleTitle( arguments.caller.id(), arguments.conversationId, messages )
 		return held
-	}
-
-	/**
-	 * Makes the title again from the latest user message memory keeps (the turn that just ran), when the title is the one
-	 * the turn's own text gave and memory kept that text changed. A title a person chose is never touched.
-	 *
-	 * @userId Whose conversation
-	 * @conversationId The conversation
-	 * @input The text of the turn as the person sent it
-	 * @messages What memory holds for the conversation
-	 */
-	private void function retitle( required string userId, required string conversationId, required string input, required array messages ) {
-		var row = variables.sessions.byId( arguments.userId, arguments.conversationId )
-		if ( row.isEmpty() || ( row.title ?: "" ) != variables.sessions.titleOf( arguments.input ) ) {
-			return
-		}
-		var latest = 0
-		for ( var i = arguments.messages.len(); i >= 1; i-- ) {
-			var m = arguments.messages[ i ]
-			if ( isStruct( m ) && ( m.role ?: "" ) == "user" && isSimpleValue( m.content ?: "" ) ) {
-				latest = i
-				break
-			}
-		}
-		if ( !latest ) {
-			return
-		}
-		var kept = variables.sessions.titleOf( arguments.messages[ latest ].content )
-		if ( len( kept ) && kept != row.title ) {
-			variables.sessions.rename( arguments.userId, arguments.conversationId, kept )
-		}
 	}
 
 }

@@ -120,17 +120,18 @@ class extends="testbox.system.BaseSpec" {
 				expect( heldBy( agent, "c1" ) ).toBe( 0 );
 			} );
 
-			/**
-			 * Guards against the list keeping what memory does not: middleware that changes the person's message before the
-			 * run (a privacy guard that removes an SSN) must leave no copy of the raw text in the conversation's title.
-			 */
-			it( "makes the title again from what memory kept when middleware changed the message", function() {
-				var agent = aiAgent(
+			/** An agent whose middleware removes SSNs from the person's message before the run, as a privacy guard does */
+			function redactingAgent( struct seen = {} ) {
+				var watch = arguments.seen;
+				var store = sessions;
+				return aiAgent(
 					name       : "keeper",
 					model      : aiModel( provider : "mock", options : { providerOptions : { responses : [ "ok" ] } } ),
 					memory     : wiring.memory( "keeper", { maxMessages : 500 } ),
 					middleware : [ {
 						beforeAgentRun : ( ctx ) => {
+							// what the list holds while the turn runs
+							watch.titleDuringTurn = store.byId( "ada", "c1" ).title ?: "";
 							for ( var m in ctx.messages ) {
 								if ( isStruct( m ) && ( m.role ?: "" ) == "user" && isSimpleValue( m.content ?: "" ) ) {
 									m.content = reReplace( m.content, "\d{3}-\d{2}-\d{4}", "[REDACTED]", "all" );
@@ -140,6 +141,24 @@ class extends="testbox.system.BaseSpec" {
 						}
 					} ]
 				);
+			}
+
+			/**
+			 * A new conversation is listed under a placeholder while its first turn runs, never under what the person typed:
+			 * middleware may change the message before memory keeps it.
+			 */
+			it( "lists a new conversation under a placeholder while its first turn runs", function() {
+				var seen = {};
+				var runner = new bxagents.models.api.TurnRunner( redactingAgent( seen ), sessions );
+
+				runner.run( ada, { input : "Why is 912-44-7781 not ready?", conversationId : "c1" } );
+
+				expect( seen.titleDuringTurn ).toBe( "New conversation - c1" );
+			} );
+
+			/** After the turn the title is made from what memory kept, so it holds the redacted text. */
+			it( "titles the conversation from what memory kept when the turn ends", function() {
+				var agent = redactingAgent();
 				var runner = new bxagents.models.api.TurnRunner( agent, sessions );
 
 				runner.run( ada, { input : "Why is 912-44-7781 not ready?", conversationId : "c1" } );
@@ -148,23 +167,39 @@ class extends="testbox.system.BaseSpec" {
 				expect( agent.getMemoryMessages( "ada", "c1" ).map( ( m ) => isSimpleValue( m.content ?: "" ) ? m.content : "" ).toList( " " ) ).notToInclude( "912-44-7781" );
 			} );
 
-			it( "keeps a title the person chose when the message was changed", function() {
+			/**
+			 * The raw value is never written to the chat database at all, not even as a page the write-ahead log still holds
+			 * after a rename: the database files are read byte for byte.
+			 */
+			it( "never writes what the person typed to the database files when middleware changed it", function() {
+				var runner = new bxagents.models.api.TurnRunner( redactingAgent(), sessions );
+
+				runner.run( ada, { input : "Why is 912-44-7781 not ready?", conversationId : "c1" } );
+
+				for ( var name in [ file, file & "-wal" ] ) {
+					if ( fileExists( name ) ) {
+						var bytes = createObject( "java", "java.nio.file.Files" ).readAllBytes( createObject( "java", "java.nio.file.Paths" ).get( name, [] ) );
+						expect( createObject( "java", "java.lang.String" ).init( bytes, "ISO-8859-1" ).contains( "912-44-7781" ) ).toBeFalse( name );
+					}
+				}
+			} );
+
+			it( "keeps a title the person chose", function() {
 				var agent = agentWith();
 				var runner = new bxagents.models.api.TurnRunner( agent, sessions );
 				runner.run( ada, { input : "hello", conversationId : "c1" } );
 				sessions.rename( "ada", "c1", "My title" );
-				var conversations = new bxagents.models.api.Conversations( agent, sessions );
-
-				conversations.refreshCount( ada, "c1", "something else" );
+				runner.run( ada, { input : "something else", conversationId : "c1" } );
 
 				expect( sessions.byId( "ada", "c1" ).title ).toBe( "My title" );
 			} );
 
-			it( "leaves the title alone when memory kept the message as it was sent", function() {
+			it( "titles a conversation from its first message, not a later one", function() {
 				var agent = agentWith();
 				var runner = new bxagents.models.api.TurnRunner( agent, sessions );
 
 				runner.run( ada, { input : "hello there", conversationId : "c1" } );
+				runner.run( ada, { input : "and another thing", conversationId : "c1" } );
 
 				expect( sessions.byId( "ada", "c1" ).title ).toBe( sessions.titleOf( "hello there" ) );
 			} );

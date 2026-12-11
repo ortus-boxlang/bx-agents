@@ -91,8 +91,6 @@ class {
 		if ( !isSimpleValue( input ) ) {
 			return Outcome::failed( "bad_request", "input must be text" )
 		}
-		// the text as the person sent it: `input` becomes a message with pictures when there are attachments
-		var text = input
 		var conversationId = arguments.request.conversationId ?: ""
 		if ( len( conversationId ) ) {
 			options[ "conversationId" ] = conversationId
@@ -132,7 +130,7 @@ class {
 
 		// only a turn that will run is noted in the list
 		if ( len( conversationId ) ) {
-			noteTurn( arguments.caller, conversationId, text )
+			noteTurn( arguments.caller, conversationId )
 		}
 
 		var thisAgent = variables.agent
@@ -140,13 +138,12 @@ class {
 		var tally = isNull( variables.conversations ) ? nullValue() : variables.conversations
 		var theCaller = arguments.caller
 		var theConversation = conversationId
-		var theInput = text
 		// when the turn ends, however it ends, the list's count becomes what memory holds. A list that cannot be
 		// written must not fail the turn.
 		var settle = () => {
 			if ( !isNull( tally ) && len( theConversation ) ) {
 				try {
-					tally.refreshCount( theCaller, theConversation, theInput )
+					tally.refreshCount( theCaller, theConversation )
 				} catch ( any e ) {
 					// the turn is over; the count is corrected by the next one
 				}
@@ -481,12 +478,17 @@ class {
 	}
 
 	/**
-	 * Notes the turn in the conversation list: the row exists, has its title and its time is now. The count is not touched here, it is set from memory when the turn ends. A list that cannot be written must not stop the turn.
+	 * Notes the turn in the conversation list: the row exists and its time is now. A new row gets the placeholder title,
+	 * never the typed text: the title is made from what memory kept when the turn ends (Conversations.refreshCount()), as
+	 * is the count. A list that cannot be written must not stop the turn.
+	 *
+	 * @caller Who sent the turn
+	 * @conversationId The conversation
 	 */
-	private void function noteTurn( required any caller, required string conversationId, required string input ) {
+	private void function noteTurn( required any caller, required string conversationId ) {
 		try {
 			if ( !isNull( variables.sessions ) ) {
-				variables.sessions.touch( arguments.caller.id(), arguments.conversationId, arguments.input, 0, arguments.caller.source(), variables.agentName )
+				variables.sessions.touch( arguments.caller.id(), arguments.conversationId, variables.sessions.placeholderTitle( arguments.conversationId ), 0, arguments.caller.source(), variables.agentName )
 			}
 		} catch ( any e ) {
 			// the turn goes on without a list
