@@ -23,6 +23,7 @@ import { createBxagents } from "./utils/extensions.js";
 import { appShell } from "./components/app/AppShell.js";
 import { kitPage } from "./components/kit/KitPage.js";
 import { dataPage } from "./components/admin/DataPage.js";
+import { decisionsPage } from "./components/admin/DecisionsPage.js";
 import { logsPage } from "./components/admin/LogsPage.js";
 import { gatewaysPage } from "./components/admin/GatewaysPage.js";
 import { embedEditPage, embedsPage } from "./components/admin/EmbedsPage.js";
@@ -91,6 +92,7 @@ Alpine.magic( "tabKeys", () => moveTab );
 // ============================================================
 Alpine.data( "appShell", appShell );
 Alpine.data( "dataPage", dataPage );
+Alpine.data( "decisionsPage", decisionsPage );
 Alpine.data( "logsPage", logsPage );
 Alpine.data( "gatewaysPage", gatewaysPage );
 Alpine.data( "embedsPage", embedsPage );

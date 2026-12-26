@@ -22,7 +22,7 @@ layout: home
 built on [ColdBox](https://www.coldbox.org) and
 [BX AI](https://ai.boxlang.io). You describe an agent
 with files and folders, not a framework's API surface, and `bxAgents build` assembles a
-real, runnable ColdBox application out of it: a web app with fourteen pages, an API with an OpenAPI
+real, runnable ColdBox application out of it: a web app with fifteen pages, an API with an OpenAPI
 document, twelve kinds of gateway, routines, a vault, backups, and tests that need no API key.
 
 ![A terminal session: bxAgents new scaffolds a project, bxAgents build assembles a ColdBox app, bxAgents inspect prints the agent and its model, and bxAgents serve starts it on http://127.0.0.1:8080](assets/cli-quickstart.svg)
@@ -42,9 +42,9 @@ document, twelve kinds of gateway, routines, a vault, backups, and tests that ne
 | | |
 |---|---|
 | **Build** | [Folders are the API](conventions/agent-yaml.md). A [wizard](guides/new-wizard.md) and eight starters. [Sub-agents](conventions/subagents.md) you can also talk to directly. [Skills](conventions/skills.md) from a registry, or saved by the agent with your approval. Tests with no tokens. |
-| **Run** | A [web app](conventions/web-ui.md) with a left menu and fourteen pages. A [terminal chat](guides/terminal-ui.md) with 36 slash commands. [Routines](conventions/routines.md) people make by asking. [Schedules](conventions/schedules.md), approvals, a packaged `.bxa` and six deploy targets. |
+| **Run** | A [web app](conventions/web-ui.md) with a left menu and fifteen pages. A [terminal chat](guides/terminal-ui.md) with 37 slash commands. [Routines](conventions/routines.md) people make by asking. [Schedules](conventions/schedules.md), approvals, a packaged `.bxa` and six deploy targets. |
 | **Remember** | Memory in the chat database for every agent, per person, the same in the terminal, the web app and the API. Per-person notes and shared notes about the agent's work. A [data home](conventions/data.md) with volumes, and backups with restore. |
-| **Connect** | [Twelve gateway types](conventions/gateways/index.md), and routines that deliver to them. An [API](guides/agent-api.md) with 89 routes, OpenAPI and a BoxLang client. [MCP](conventions/mcp.md) in both directions, with [per-person sign-in](conventions/connect.md) and seven built-in [connectors](conventions/connectors.md). A [vault](conventions/vault.md) with an activity log. |
+| **Connect** | [Twelve gateway types](conventions/gateways/index.md), and routines that deliver to them. An [API](guides/agent-api.md) with 91 routes, OpenAPI and a BoxLang client. [MCP](conventions/mcp.md) in both directions, with [per-person sign-in](conventions/connect.md) and seven built-in [connectors](conventions/connectors.md). A [vault](conventions/vault.md) with an activity log. |
 | **Operate** | Admin and member roles, tokens and people, `allowedIPs` and a rate limit. Five [logs](conventions/logs.md). The agent tree, its files and its token usage. Gateway state with a reconnect button. `bxAgents doctor`. |
 | **Extend** | [Extensions](conventions/extensions.md) add commands, keys, status items, listeners, schedulers, page slots, CLI verbs, tools, skills and gateway types. [Interceptors](conventions/interceptors.md), modules and a class-based `Agent.bx`. |
 
@@ -90,12 +90,12 @@ Telegram, Slack, Discord, Email, WhatsApp, Teams, Twilio, GitHub and Signal, plu
 :::
 ::: card title="A web app, generated" icon="phosphor-duotone:globe-hemisphere-west" href="conventions/web-ui.md"
 Ask for it in a `gateways/` entry and the build produces a themeable app with a left menu and
-fourteen pages: chat, conversations, routines, registry, connectors, memory, vault, settings, and for admins the agent,
+fifteen pages: chat, conversations, routines, registry, connectors, memory, vault, settings, and for admins the agent,
 gateways, logs, access and data.
 :::
 ::: card title="A full-screen terminal chat" icon="phosphor-duotone:terminal-window" href="guides/terminal-ui.md"
 `bxAgents chat` keeps your scrollback and has sessions, routines, notes, `@file` and picture attachments,
-36 slash commands, a context meter and recording. It can start its own server or connect to a deployed one.
+37 slash commands, a context meter and recording. It can start its own server or connect to a deployed one.
 :::
 :::
 
@@ -159,7 +159,7 @@ publish your own.
 
 ## A web app you didn't have to build
 
-Set `exposes: "webui"` on a gateway and the build emits the whole app: a left menu with fourteen pages,
+Set `exposes: "webui"` on a gateway and the build emits the whole app: a left menu with fifteen pages,
 streaming chat with a Talk to menu for sub-agents, conversations you can filter, routines and their reports,
 a registry of tools, skills and volumes, memory and notes, a vault, light and dark theming and a phone layout.
 Admins also get Agent, Gateways, Logs, Access and Data and backups. It is wired to your agent through the same
@@ -258,7 +258,7 @@ GitHub and Signal - coordinated by one session with `reject` / `queue` / `steer`
 Each person and each thread has their own conversation, and slash commands work there too.
 :::
 ::: card title="HTTP and MCP" icon="phosphor-duotone:stack" href="guides/agent-api.md"
-Every agent serves an HTTP API (89 routes) with an OpenAPI document, open on your machine or behind tokens,
+Every agent serves an HTTP API (91 routes) with an OpenAPI document, open on your machine or behind tokens,
 `allowedIPs` and a rate limit. Host local MCP servers from `mcp/` so other clients can call your tools.
 :::
 ::: card title="Ship it" icon="phosphor-duotone:package" href="deployment-and-secrets.md"
@@ -287,7 +287,7 @@ One page per convention folder, start to finish.
 Exactly what `build` does, in order.
 :::
 ::: card title="CLI Reference" icon="phosphor-duotone:terminal-window" href="cli-reference.md"
-Every one of the 29 verbs and its flags.
+Every one of the 32 verbs and its flags.
 :::
 ::: card title="Agent Templates" icon="phosphor-duotone:squares-four" href="agent-templates.md"
 Every built-in starter, GitHub/ForgeBox sourcing, and publishing your own.

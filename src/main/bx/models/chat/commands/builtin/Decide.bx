@@ -1,0 +1,140 @@
+/**
+ * /decide: ask a decision model a yes/no question about the last message, or about a text you give.
+ *
+ *   /decide <question>            judge the last message
+ *   /decide <question> | <text>   judge the text
+ *   /decide model [name]          show or change who is asked, for this chat
+ *   /decide compare <name|off>    also ask a second provider
+ */
+class extends="models.chat.commands.BaseCommand@bxagents" {
+
+	/**
+	 * @return The command name
+	 */
+	string function name() {
+		return "decide"
+	}
+
+	/**
+	 * @return What it takes
+	 */
+	string function usage() {
+		return "<question> [| text]"
+	}
+
+	/**
+	 * @return The slash menu heading
+	 */
+	string function group() {
+		return "Model"
+	}
+
+	/**
+	 * @return The one line help
+	 */
+	string function hint() {
+		return "ask a yes/no question about the last message: /decide Is this spam?"
+	}
+
+	/**
+	 * @return Only the terminal chat
+	 */
+	array function transports() {
+		return [ "tui" ]
+	}
+
+	/**
+	 * @context The command context
+	 * @args What was typed after /decide
+	 *
+	 * @return The reply
+	 */
+	any function run( required any context, required string args ) {
+		var reply = arguments.context.reply()
+		var chat = arguments.context.chat()
+		var runner = new "models.decisions.DecisionRunner@bxagents"()
+		var chosen = chat.decisionChoice()
+		var typed = trim( arguments.args )
+
+		if ( !len( typed ) ) {
+			reply.warn( "Type a question: /decide Is this spam?" )
+			return reply
+		}
+		var first = lCase( listFirst( typed, " " ) )
+		var rest = trim( listRest( typed, " " ) )
+		if ( first == "model" || ( first == "compare" && len( rest ) && !rest.find( " " ) ) ) {
+			return choose( reply, runner, chosen, first, lCase( rest ) )
+		}
+
+		var bar = typed.find( "|" )
+		var question = bar ? trim( left( typed, bar - 1 ) ) : typed
+		var text = bar ? trim( mid( typed, bar + 1, len( typed ) ) ) : lastMessage( chat )
+		if ( !len( text ) ) {
+			reply.warn( "There is no message to judge yet. Give one: /decide #question# | the text" )
+			return reply
+		}
+		try {
+			var results = runner.ask( { text : text, question : question, provider : chosen.provider, compare : chosen.compare } ).results
+			for ( var r in results ) {
+				if ( r.ok ) {
+					reply.styled().accentBold( r.provider ).text( " " ).ok( "#r.answer# #numberFormat( r.score, '0.00' )#" ).muted( " (p of yes, #r.ms# ms)" ).print()
+				} else {
+					reply.styled().error( r.provider ).muted( ": " & r.error ).print()
+				}
+			}
+		} catch ( "BxAgents.InvalidDecision" e ) {
+			reply.warn( e.message )
+		}
+		return reply
+	}
+
+	/**
+	 * `/decide model` and `/decide compare`
+	 *
+	 * @reply The reply to write to
+	 * @runner Knows the providers
+	 * @chosen This chat's choice, changed in place
+	 * @what model or compare
+	 * @name The provider, "off", or "" to show the providers
+	 *
+	 * @return The reply
+	 */
+	private any function choose( required any reply, required any runner, required struct chosen, required string what, required string name ) {
+		var known = arguments.runner.providers()
+		if ( !len( arguments.name ) ) {
+			var current = len( arguments.chosen.provider ) ? arguments.chosen.provider : arguments.runner.configured()
+			for ( var p in known ) {
+				arguments.reply.styled().accentBold( p.name ).muted( ( p.name == current ? "  (asked)" : "" ) & ( p.ready ? "" : "  #p.keyEnvVar# not set" ) ).print()
+			}
+			return arguments.reply
+		}
+		if ( arguments.what == "compare" && arguments.name == "off" ) {
+			arguments.chosen.compare = ""
+			arguments.reply.styled().muted( "Comparing is off" ).print()
+			return arguments.reply
+		}
+		if ( !known.filter( p => p.name == name ).len() ) {
+			arguments.reply.warn( "[#arguments.name#] has no decisions. Use one of: #known.map( p => p.name ).toList( ', ' )#" )
+			return arguments.reply
+		}
+		arguments.chosen[ arguments.what == "model" ? "provider" : "compare" ] = arguments.name
+		arguments.reply.styled().muted( ( arguments.what == "model" ? "Asking " : "Comparing with " ) & arguments.name ).print()
+		return arguments.reply
+	}
+
+	/**
+	 * @chat The conversation
+	 *
+	 * @return The newest message a person or the agent wrote as text, or ""
+	 */
+	private string function lastMessage( required any chat ) {
+		var messages = arguments.chat.history()
+		for ( var i = messages.len(); i >= 1; i-- ) {
+			if ( len( trim( messages[ i ].text ?: "" ) ) ) {
+				return messages[ i ].text
+			}
+		}
+		return ""
+	}
+
+}

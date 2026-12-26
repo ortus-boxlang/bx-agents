@@ -11,6 +11,7 @@
  *   embeddings                         bx-ai `embeddings`
  *   speech, transcription              bx-ai `audio`
  *   image                              bx-ai `image`
+ *   decisions                          bx-ai `decisions` (see models.decisions.DecisionSettings)
  *
  * The rules are bx-ai's own (ProfileResolver.validate): a profile name cannot be a provider name
  * or "default", and a profile is a mapping of known keys. Two things are stricter here because the
@@ -25,7 +26,7 @@ import bxModules.bxagents.models.util.NameRules;
 class {
 
 	static {
-		AI_KEYS = [ "provider", "params", "options", "providers", "profiles", "defaultProfile", "profile", "contextWindow", "vision", "embeddings", "speech", "transcription", "image" ]
+		AI_KEYS = [ "provider", "params", "options", "providers", "profiles", "defaultProfile", "profile", "contextWindow", "vision", "embeddings", "speech", "transcription", "image", "decisions" ]
 		PROFILE_KEYS = [ "description", "provider", "model", "params", "options", "apiKeyEnv", "contextWindow", "vision" ]
 		SLOT_KEYS = {
 			embeddings    : [ "provider", "model" ],
@@ -74,6 +75,11 @@ class {
 				}
 			}
 		}
+		if ( ( c.environment ?: "" ) == "test" && isStruct( c.decisions ?: "" ) && len( c.decisions.provider ?: "" ) ) {
+			c.decisions[ "provider" ] = "mock"
+			c.decisions.delete( "apiKeyEnv" )
+			c.decisions.delete( "fallback" )
+		}
 		return c
 	}
 
@@ -89,6 +95,9 @@ class {
 		var out = []
 		var label = arguments.label
 
+		if ( c.keyExists( "decisions" ) ) {
+			out.append( new "models.decisions.DecisionSettings@bxagents"().problems( c.decisions, label ), true )
+		}
 		for ( var key in [ "params", "options", "providers", "profiles", "embeddings", "speech", "transcription", "image" ] ) {
 			if ( c.keyExists( key ) && !isStruct( c[ key ] ) ) {
 				out.append( "#label#: '#key#' must be a mapping" )
@@ -266,6 +275,13 @@ class {
 		var own = {}
 		if ( facts.count() ) {
 			own[ "default" ] = facts
+		}
+		if ( isStruct( c.decisions ?: "" ) && len( c.decisions.provider ?: "" ) ) {
+			var decisions = new "models.decisions.DecisionSettings@bxagents"().settings( c.decisions )
+			s[ "decisions" ] = decisions.bxai
+			if ( decisions.own.count() ) {
+				own[ "decisions" ] = decisions.own
+			}
 		}
 		// off unless the project turns it on: the running app records usage only when this is true (models.usage.UsageRecorder)
 		if ( isBoolean( c.usage ?: "" ) && c.usage ) {

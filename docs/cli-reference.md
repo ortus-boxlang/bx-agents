@@ -795,6 +795,7 @@ The chat can change the model it talks to without losing the conversation: the m
 | Command | Does |
 |---|---|
 | `/model` | Show the model in use (`provider/model`), its profile and, when the project says them, its context window and whether it can see images |
+| `/decide <question> [| text]` | Ask a [decision model](conventions/models.md#decisions) a yes or no question about the last message, or about the text after the bar. `/decide model [name]` and `/decide compare <name\|off>` change who is asked |
 | `/ping [profile]` | Test that the model answers, with one tiny question: it says how long it took, or why it did not (no key, a wrong model name, the service unreachable). A result is kept for 30 seconds, so a repeat is not another request |
 | `/profile` | Pick a profile from a list: its provider and model, its description, which is the default and which is in use |
 | `/profile <name>` | Switch straight to one. A profile whose provider has no key set is switched to with a warning, since the next message would fail |
@@ -1407,6 +1408,39 @@ planner       claude/claude-opus-4            context ?  images ?  key MISSING
 Uses the last build. Testing models makes real provider calls.
 
 <!-- /cli:models -->
+
+### `decide`
+
+Asks a [decision model](conventions/models.md#decisions) a yes or no, choice or score question about a text. It uses the models the project was last built with: run `bxAgents build` first. Nothing you type is stored.
+
+```bash
+bxAgents decide providers [--json]
+bxAgents decide ask --question="Is this spam?" --text="Buy followers now"
+bxAgents decide ask --question="Which team?" --text="How much is it?" --choices=sales,support --compare=openai
+```
+
+With `--choices` the question is a choice, unless `--type=score` says they are levels from low to high. `ask` exits `1` when a provider does not answer.
+
+<!-- cli:decide -->
+**Usage:** `bxAgents decide <action> [options]`
+
+**Actions:** `providers`, `ask`
+
+| Option | What it does |
+|---|---|
+| `--question=<text>` | The question to ask. |
+| `--text=<text>` | The text to judge. |
+| `--choices=<a,b>` | Options to pick from, or score levels from low to high. |
+| `--type=<type>` | yesno, choice or score. Default: choice with --choices, else yesno. |
+| `--provider=<name>` | Ask this provider instead of the configured one. |
+| `--compare=<name>` | Also ask this provider. |
+| `--json` | Print results as JSON. |
+
+**Examples:** `bxAgents decide providers`, `bxAgents decide ask --question="Is this spam?" --text="Buy followers now"`
+
+Uses the last build. Asking makes real provider calls. Nothing you type is stored.
+
+<!-- /cli:decide -->
 
 ### `routines`
 

@@ -1,0 +1,71 @@
+<!--- Decisions (admin): ask a decision model about a text. State and actions: decisionsPage
+      (resources/assets/js/components/admin/DecisionsPage.js). Nothing typed here is stored. --->
+<bx:output>
+<div class="pg" x-data="decisionsPage">
+	#view( view = "_components/ui/page-head", module = "bxagentsui", args = {
+		title : "Decisions",
+		note  : "Ask a decision model a question about a text. Nothing you type here is stored."
+	} )#
+	<nav class="pg-tabs" aria-label="Decision tools">
+		<a aria-current="page" :href="$store.session.config.basePath + '/decisions'">Try it</a>
+	</nav>
+	<form class="card stack" @submit.prevent="ask()">
+		<label class="stack">Content
+			<textarea rows="4" x-model="text" required></textarea>
+		</label>
+		<div class="pg-actions">
+			<label>Type
+				<select x-model="type">
+					<option value="yesno">Yes or no</option>
+					<option value="choice">Choice</option>
+					<option value="score">Score</option>
+				</select>
+			</label>
+			<label class="grow">Question
+				<input type="text" x-model="question" required>
+			</label>
+		</div>
+		<label class="stack" x-show="type !== 'yesno'" x-cloak>
+			<span x-text="type === 'score' ? 'Levels, from low to high, one per line' : 'Choices, one per line'"></span>
+			<textarea rows="3" x-model="choices"></textarea>
+		</label>
+		<div class="pg-actions">
+			<label>Provider
+				<select x-model="provider">
+					<template x-for="p in providers" :key="p.name">
+						<option :value="p.name" :selected="p.name === provider" x-text="providerText( p )"></option>
+					</template>
+				</select>
+			</label>
+			<label>Compare with
+				<select x-model="compare">
+					<option value="">Nobody</option>
+					<template x-for="p in providers" :key="p.name">
+						<option :value="p.name" x-text="providerText( p )"></option>
+					</template>
+				</select>
+			</label>
+			<button type="submit" class="btn primary" :disabled="busy" x-text="busy ? 'Asking' : 'Ask'"></button>
+		</div>
+	</form>
+	<ul class="plain-list decision-results" aria-label="Answers">
+		<template x-for="( result, index ) in results" :key="index">
+			<li class="card">
+				<strong x-text="result.provider"></strong>
+				<span class="pg-note" x-text="( result.model || '' ) + ' ' + result.ms + ' ms'"></span>
+				<template x-if="result.ok">
+					<div>
+						<span x-text="result.answer"></span>
+						<meter min="0" max="1" :value="result.score" :aria-label="'Score from ' + result.provider"></meter>
+						<span x-text="scoreText( result )"></span>
+					</div>
+				</template>
+				<template x-if="!result.ok">
+					<p class="is-bad" x-text="result.error"></p>
+				</template>
+			</li>
+		</template>
+	</ul>
+	<p class="pg-status" role="status" x-text="failed"></p>
+</div>
+</bx:output>

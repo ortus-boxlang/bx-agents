@@ -90,6 +90,20 @@ profile: planner
 
 `embeddings`, `speech`, `transcription` and `image` set bx-ai's defaults for `aiEmbed()`, `aiSpeak()`, `aiTranscribe()` and `aiImage()`. They do not take profiles. Each takes `provider` and `model`; `speech` also `voice` and `format`, and `image` also `size`, `quality`, `style` and `instructions`. Any other key fails `build`. bx-ai has one audio provider, so `speech` and `transcription` must name the same one. `bxAgents add capability` writes one; see [`add capability`](../cli-reference.md#add-capability).
 
+## Decisions
+
+A decision model answers typed questions (yes or no, a choice, a score) with probabilities. It does not chat. Name the provider in `Agent.yml`:
+
+```yaml
+decisions:
+  provider: typesafe          # required: cloudflare, novita, openai, openrouter, perplexity or typesafe
+  model: jev-latest           # optional
+  apiKeyEnv: MY_KEY           # optional, the name of a variable, never a key
+  fallback: [ openrouter ]    # optional, asked when the provider fails
+```
+
+Without `apiKeyEnv` the key is read from `<PROVIDER>_API_KEY`. `doctor` says when it is not set. Try it with [`bxAgents decide`](../cli-reference.md#decide), `/decide` in the terminal chat, or the **Decisions** page of the web app. Under `bxAgents test` it runs on the `mock` provider.
+
 ## Validation and tests
 
 `bxAgents build` checks all of the above by bx-ai's own rules and names the file and the key. Under `bxAgents test` every profile runs on the `mock` provider, so a test never reaches the network.

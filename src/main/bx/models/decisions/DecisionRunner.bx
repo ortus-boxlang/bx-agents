@@ -1,0 +1,186 @@
+/**
+ * Asks one question about one text and says what each provider answered. The one code path behind
+ * `bxAgents decide`, /decide and the web app's Decisions page. Nothing asked here is stored.
+ *
+ *   query  : { text, type : "yesno" | "choice" | "score", question, choices : [], provider, compare }
+ *   result : { results : [ { provider, model, ok, answer, score, ms, error } ] }
+ *
+ * `score` is the probability of yes for yesno, of the chosen option for choice, and the model's confidence
+ * for score, whose `answer` is the nearest level.
+ */
+class {
+
+	static {
+		TYPES = [ "yesno", "choice", "score" ]
+		QUESTION = "q"
+	}
+
+	/**
+	 * @settings bx-ai's settings as the built app has them. Read from the loaded module when not given.
+	 */
+	function init( struct settings ) {
+		variables.settings = arguments.settings ?: getModuleInfo( "bxai" ).settings
+		variables.rules = new "models.decisions.DecisionSettings@bxagents"()
+		return this
+	}
+
+	/**
+	 * @return [ { name, ready, keyEnvVar, isDefault } ] the providers that can decide
+	 */
+	array function providers() {
+		return variables.rules.providers().map( name => {
+			var isDefault = name == configured()
+			var envVar = keyEnvVar( name )
+			return { name : name, ready : len( getSystemSetting( envVar, "" ) ) > 0, keyEnvVar : envVar, isDefault : isDefault }
+		} )
+	}
+
+	/**
+	 * @return The configured decision provider, or "" when the project names none
+	 */
+	string function configured() {
+		return ( variables.settings.decisions ?: {} ).defaultProvider ?: ""
+	}
+
+	/**
+	 * @query See the class comment
+	 *
+	 * @return { results : [ ... ] }, one for the provider and one for `compare`
+	 *
+	 * @throws BxAgents.InvalidDecision when the query cannot be asked
+	 */
+	struct function ask( required struct query ) {
+		var q = normalized( arguments.query )
+		var results = [ askOne( q, q.provider, !len( q.compare ) ) ]
+		if ( len( q.compare ) ) {
+			results.append( askOne( q, q.compare, false ) )
+		}
+		return { "results" : results }
+	}
+
+	/**
+	 * @query The query as the caller gave it
+	 *
+	 * @return The query with every field present and checked
+	 */
+	private struct function normalized( required struct query ) {
+		var q = {
+			text : trim( arguments.query.text ?: "" ),
+			type : lCase( len( arguments.query.type ?: "" ) ? arguments.query.type : "yesno" ),
+			question : trim( arguments.query.question ?: "" ),
+			choices : ( arguments.query.choices ?: [] ).map( c => trim( c ) ).filter( c => len( c ) ),
+			provider : lCase( trim( len( arguments.query.provider ?: "" ) ? arguments.query.provider : configured() ) ),
+			compare : lCase( trim( arguments.query.compare ?: "" ) )
+		}
+		if ( !len( q.text ) ) {
+			invalid( "There is no text to judge" )
+		}
+		if ( !len( q.question ) ) {
+			invalid( "There is no question to ask" )
+		}
+		if ( !static.TYPES.contains( q.type ) ) {
+			invalid( "Unknown question type [#q.type#]. Use one of: #static.TYPES.toList( ', ' )#" )
+		}
+		if ( q.type != "yesno" && q.choices.len() < 2 ) {
+			invalid( "A #q.type# question needs at least two choices" )
+		}
+		if ( !len( q.provider ) ) {
+			invalid( "No decision provider is set. Add decisions.provider to Agent.yml, or name one" )
+		}
+		for ( var name in [ q.provider, q.compare ] ) {
+			if ( len( name ) && !variables.rules.canDecide( name ) ) {
+				invalid( "Provider [#name#] has no decisions. Use one of: #variables.rules.providers().toList( ', ' )#" )
+			}
+		}
+		return q
+	}
+
+	/**
+	 * @q A normalized query
+	 * @provider Who to ask
+	 * @useFallback True to let the configured fallback answer when this provider fails
+	 *
+	 * @return One result row. A provider's failure is reported in it, never thrown.
+	 */
+	private struct function askOne( required struct q, required string provider, required boolean useFallback ) {
+		var started = getTickCount()
+		var row = { "provider" : arguments.provider, "model" : "", "ok" : false, "answer" : "", "score" : 0, "ms" : 0, "error" : "" }
+		try {
+			var response = build( arguments.q, arguments.provider, arguments.useFallback ).run( arguments.q.text )
+			row.provider = lCase( response.getProvider() )
+			row.model = response.getModel()
+			switch ( arguments.q.type ) {
+				case "yesno" :
+					row.score = response.getProbability( static.QUESTION )
+					row.answer = row.score >= 0.5 ? "yes" : "no"
+					break
+				case "choice" :
+					row.answer = response.getChoice( static.QUESTION )
+					row.score = response.getProbability( static.QUESTION )
+					break
+				default :
+					var level = min( arguments.q.choices.len(), max( 1, round( response.getScore( static.QUESTION ) ) + 1 ) )
+					row.answer = arguments.q.choices[ level ]
+					row.score = response.getConfidence( static.QUESTION )
+			}
+			row.ok = true
+		} catch ( any e ) {
+			row.error = new "models.runtime.ModelProbe@bxagents"().reasonOf( bxModules.bxagents.models.logs.Logger::oneLine( e.message ) )
+		}
+		row.ms = getTickCount() - started
+		return row
+	}
+
+	/**
+	 * @q A normalized query
+	 * @provider Who to ask
+	 * @useFallback True to add the configured fallback
+	 *
+	 * @return The decision, ready to run
+	 */
+	private any function build( required struct q, required string provider, required boolean useFallback ) {
+		var own = ( variables.settings.bxagents ?: {} ).decisions ?: {}
+		var options = {}
+		// the named key belongs to the configured provider only
+		if ( arguments.provider == configured() && len( own.apiKeyEnv ?: "" ) ) {
+			options[ "apiKey" ] = getSystemSetting( own.apiKeyEnv, "" )
+		}
+		var decision = aiDecide().provider( arguments.provider, options )
+		var model = ( variables.settings.decisions ?: {} ).defaultModel ?: ""
+		if ( arguments.provider == configured() && len( model ) ) {
+			decision.model( model )
+		}
+		if ( arguments.useFallback && arguments.provider == configured() && ( own.fallback ?: [] ).len() ) {
+			decision.fallback( own.fallback )
+		}
+		switch ( arguments.q.type ) {
+			case "yesno" :
+				return decision.yesNo( static.QUESTION, arguments.q.question )
+			case "choice" :
+				return decision.choice( static.QUESTION, arguments.q.question, arguments.q.choices )
+			default :
+				return decision.score( static.QUESTION, arguments.q.question, arguments.q.choices )
+		}
+	}
+
+	/**
+	 * @provider A decision provider
+	 *
+	 * @return The variable its key is read from
+	 */
+	private string function keyEnvVar( required string provider ) {
+		var own = ( variables.settings.bxagents ?: {} ).decisions ?: {}
+		if ( arguments.provider == configured() && len( own.apiKeyEnv ?: "" ) ) {
+			return own.apiKeyEnv
+		}
+		return uCase( arguments.provider ) & "_API_KEY"
+	}
+
+	/**
+	 * @message What is wrong with the query
+	 */
+	private void function invalid( required string message ) {
+		throw( type = "BxAgents.InvalidDecision", message = arguments.message )
+	}
+
+}

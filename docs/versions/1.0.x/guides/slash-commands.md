@@ -57,6 +57,7 @@ On a gateway, `/new`, `/clear`, `/compact`, `/sessions` and `/resume` are off un
 | `/model` | T W G | Show the model in use, its profile, context window and vision support | `/model` |
 | `/profile [name]` | T | Pick a [profile](../conventions/models.md#profiles) from a list, or switch straight to one. The conversation is kept | `/profile fast` |
 | `/default` | T | Go back to the app's default model | `/default` |
+| `/decide <question> [\| text]` | T | Ask a [decision model](../conventions/models.md#decisions) a yes or no question about the last message or the text. `model` and `compare` change who is asked | `/decide Is this spam?` |
 | `/ping [profile]` | T W G | Test that the model answers, with one tiny question. Says how long it took, or why it did not | `/ping fast` |
 
 Over `--connect` or `--server`, `/profile` can only switch among the profiles the server lists in [`agentApi.profiles`](../conventions/agent-bx.md#agentapi).

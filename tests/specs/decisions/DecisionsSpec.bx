@@ -1,0 +1,87 @@
+/**
+ * The `decisions:` block of Agent.yml and the one code path that asks a decision question.
+ */
+class extends="testbox.system.BaseSpec" {
+
+	/**
+	 * The specs
+	 */
+	function run() {
+		describe( "decisions: in Agent.yml", function() {
+
+			beforeEach( function() {
+				variables.rules = new "models.decisions.DecisionSettings@bxagents"()
+			} )
+
+			it( "accepts a provider with a model, a key variable and a fallback", function() {
+				expect( rules.problems( { provider : "typesafe", model : "jev-latest", apiKeyEnv : "MY_KEY", fallback : [ "openrouter" ] }, "Agent.yml" ) ).toBeEmpty()
+			} )
+
+			it( "needs a provider", function() {
+				expect( rules.problems( { model : "jev-latest" }, "Agent.yml" ).toList() ).toInclude( "needs a provider" )
+			} )
+
+			it( "refuses a provider without decisions, an unknown key, a written key and a bad fallback", function() {
+				var found = rules.problems( { provider : "claude", apiKey : "sk-x", extra : 1 }, "Agent.yml" ).toList()
+				expect( found ).toInclude( "writes an apiKey" ).toInclude( "unknown key [extra]" )
+				expect( rules.problems( { provider : "claude" }, "Agent.yml" ).toList() ).toInclude( "has no decisions" )
+				expect( rules.problems( { provider : "typesafe", fallback : [ "claude" ] }, "Agent.yml" ).toList() ).toInclude( "fallback [claude]" )
+				expect( rules.problems( { provider : "typesafe", apiKeyEnv : "sk-12 34" }, "Agent.yml" ).toList() ).toInclude( "NAME of an environment variable" )
+			} )
+
+			it( "becomes bx-ai's settings, keeping what bx-ai has no setting for apart", function() {
+				var s = new "models.build.AiSettings@bxagents"().settings( { decisions : { provider : "TypeSafe", model : "jev-latest", apiKeyEnv : "MY_KEY", fallback : [ "openrouter" ] } } )
+				expect( s.decisions ).toBe( { "defaultProvider" : "typesafe", "defaultModel" : "jev-latest" } )
+				expect( s.bxagents.decisions.apiKeyEnv ).toBe( "MY_KEY" )
+				expect( s.bxagents.decisions.fallback ).toBe( [ "openrouter" ] )
+			} )
+
+			it( "uses the mock provider in the test environment", function() {
+				var c = new "models.build.AiSettings@bxagents"().normalize( { environment : "test", decisions : { provider : "typesafe", apiKeyEnv : "MY_KEY", fallback : [ "openrouter" ] } } )
+				expect( c.decisions ).toBe( { provider : "mock" } )
+			} )
+
+		} )
+
+		describe( "DecisionRunner", function() {
+
+			beforeEach( function() {
+				variables.runner = new "models.decisions.DecisionRunner@bxagents"( { decisions : { defaultProvider : "typesafe" }, bxagents : { decisions : { apiKeyEnv : "BXAGENTS_SPEC_NO_SUCH_KEY" } } } )
+			} )
+
+			it( "lists the providers, the configured one with its own key variable", function() {
+				var found = runner.providers().filter( p => p.isDefault )
+				expect( found.len() ).toBe( 1 )
+				expect( found[ 1 ].name ).toBe( "typesafe" )
+				expect( found[ 1 ].keyEnvVar ).toBe( "BXAGENTS_SPEC_NO_SUCH_KEY" )
+				expect( found[ 1 ].ready ).toBeFalse()
+			} )
+
+			it( "answers yes/no and choice questions", function() {
+				var yes = runner.ask( { text : "Buy followers now", question : "Is this spam?", provider : "mock" } ).results[ 1 ]
+				expect( yes.ok ).toBeTrue( yes.error )
+				expect( [ "yes", "no" ] ).toInclude( yes.answer )
+				var picked = runner.ask( { text : "A price please", question : "Which team?", type : "choice", choices : [ "sales", "support" ], provider : "mock" } ).results[ 1 ]
+				expect( picked.ok ).toBeTrue( picked.error )
+				expect( [ "sales", "support" ] ).toInclude( picked.answer )
+				var scored = runner.ask( { text : "A price please", question : "How urgent?", type : "score", choices : [ "low", "high" ], provider : "mock" } ).results[ 1 ]
+				expect( scored.ok ).toBeTrue( scored.error )
+				expect( [ "low", "high" ] ).toInclude( scored.answer )
+			} )
+
+			it( "compares two providers", function() {
+				var results = runner.ask( { text : "x", question : "Is this spam?", provider : "mock", compare : "mock" } ).results
+				expect( results.len() ).toBe( 2 )
+			} )
+
+			it( "refuses a query it cannot ask", function() {
+				expect( () => runner.ask( { text : "", question : "q" } ) ).toThrow( "BxAgents.InvalidDecision" )
+				expect( () => runner.ask( { text : "x", question : "" } ) ).toThrow( "BxAgents.InvalidDecision" )
+				expect( () => runner.ask( { text : "x", question : "q", type : "choice", choices : [ "one" ] } ) ).toThrow( "BxAgents.InvalidDecision" )
+				expect( () => runner.ask( { text : "x", question : "q", provider : "claude" } ) ).toThrow( "BxAgents.InvalidDecision" )
+			} )
+
+		} )
+	}
+
+}
