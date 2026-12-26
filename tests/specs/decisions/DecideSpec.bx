@@ -30,6 +30,35 @@ class extends="testbox.system.BaseSpec" {
 	}
 
 	/**
+	 * Forgets the database a built agent pointed this process at, and removes the project, so later specs
+	 * get their own data home
+	 */
+	private void function forgetProject() {
+		var jvm = createObject( "java", "java.lang.System" )
+		if ( variables.usesDefaultPath ) {
+			jvm.clearProperty( "BXAGENTS_DB" )
+			jvm.clearProperty( "bxagents.db.chosen" )
+		}
+		if ( len( variables.dir ?: "" ) && directoryExists( variables.dir ) ) {
+			directoryDelete( variables.dir, true )
+		}
+	}
+
+	/**
+	 * Remembers whether a database had been named before these specs
+	 */
+	function beforeAll() {
+		variables.usesDefaultPath = !len( getSystemSetting( "BXAGENTS_DB", "" ) )
+	}
+
+	/**
+	 * Undoes what loading the built agent set up
+	 */
+	function afterAll() {
+		forgetProject()
+	}
+
+	/**
 	 * The specs
 	 */
 	function run() {

@@ -287,7 +287,7 @@ One page per convention folder, start to finish.
 Exactly what `build` does, in order.
 :::
 ::: card title="CLI Reference" icon="phosphor-duotone:terminal-window" href="cli-reference.md"
-Every one of the 32 verbs and its flags.
+Every one of the 31 verbs and its flags.
 :::
 ::: card title="Agent Templates" icon="phosphor-duotone:squares-four" href="agent-templates.md"
 Every built-in starter, GitHub/ForgeBox sourcing, and publishing your own.
