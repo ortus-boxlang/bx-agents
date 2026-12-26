@@ -27,6 +27,7 @@ for cmd in bxAgents bxagents
     complete -c $cmd -n __bxagents_needs_verb -a 'connect' -d 'Connect services and sign in to MCP servers'
     complete -c $cmd -n __bxagents_needs_verb -a 'connectors' -d 'Browse and check the connector catalog'
     complete -c $cmd -n __bxagents_needs_verb -a 'data' -d 'Locate the data home and its volumes'
+    complete -c $cmd -n __bxagents_needs_verb -a 'decide' -d 'Ask a decision model a question'
     complete -c $cmd -n __bxagents_needs_verb -a 'deploy' -d 'Deploy to a local or remote target'
     complete -c $cmd -n __bxagents_needs_verb -a 'doctor' -d 'Check your environment and project'
     complete -c $cmd -n __bxagents_needs_verb -a 'embed' -d 'Manage the agent as an embed on other websites'
@@ -138,6 +139,14 @@ for cmd in bxAgents bxagents
     complete -c $cmd -n '__bxagents_using_verb connectors' -l projectRoot -x -a '(__fish_complete_directories)'
     complete -c $cmd -n '__bxagents_using_verb data' -l projectRoot -x -a '(__fish_complete_directories)'
     complete -c $cmd -n '__bxagents_using_verb data' -a '(__fish_complete_directories)'
+    complete -c $cmd -n '__bxagents_using_verb decide' -l choices -x
+    complete -c $cmd -n '__bxagents_using_verb decide' -l compare -x
+    complete -c $cmd -n '__bxagents_using_verb decide' -l json
+    complete -c $cmd -n '__bxagents_using_verb decide' -l projectRoot -x -a '(__fish_complete_directories)'
+    complete -c $cmd -n '__bxagents_using_verb decide' -l provider -x
+    complete -c $cmd -n '__bxagents_using_verb decide' -l question -x
+    complete -c $cmd -n '__bxagents_using_verb decide' -l text -x
+    complete -c $cmd -n '__bxagents_using_verb decide' -l type -x
     complete -c $cmd -n '__bxagents_using_verb deploy' -l destination -x -a '(__fish_complete_directories)'
     complete -c $cmd -n '__bxagents_using_verb deploy' -l name -x
     complete -c $cmd -n '__bxagents_using_verb deploy' -l projectRoot -x -a '(__fish_complete_directories)'
@@ -302,5 +311,5 @@ for cmd in bxAgents bxagents
     complete -c $cmd -n '__bxagents_using_verb vault' -l scope -x
     complete -c $cmd -n '__bxagents_using_verb vault' -l user -x
     complete -c $cmd -n '__bxagents_using_verb vault' -a '(__fish_complete_directories)'
-    complete -c $cmd -n '__bxagents_using_verb help' -a 'add backup build chat clean connect connectors data deploy doctor embed extensions hash-password inspect invoke logs models new notes package restore routines serve sessions skills stats test token users vault help'
+    complete -c $cmd -n '__bxagents_using_verb help' -a 'add backup build chat clean connect connectors data decide deploy doctor embed extensions hash-password inspect invoke logs models new notes package restore routines serve sessions skills stats test token users vault help'
 end

@@ -38,6 +38,7 @@ environments:
 | `profiles` | mapping | Named combinations. Each profile takes `description`, `provider`, `model`, `params`, `options`, `apiKeyEnv` (the name of the variable that holds the key, never the key) and optionally `contextWindow` and `vision`. See [Models and profiles](models.md#profiles). |
 | `contextWindow`, `vision` | number, boolean | What the default model can hold (tokens) and whether it can see images. Optional facts for the chat; bx-ai does not read them. See [Models](models.md#what-the-project-knows-about-a-model). |
 | `defaultProfile` | string | The profile used when nothing asks for another. |
+| `decisions` | mapping | The decision model: `provider`, `model`, `apiKeyEnv`, `fallback`. See [Decisions](models.md#decisions). |
 | `profile` | string | The profile this agent uses. |
 | `embeddings`, `speech`, `transcription`, `image` | mapping | bx-ai's capability defaults: `provider`, `model` and a few settings each. |
 | `description` | string | Optional. |

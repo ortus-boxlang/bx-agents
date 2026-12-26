@@ -1,0 +1,102 @@
+/**
+ * The `decisions:` block of Agent.yml: which provider answers the agent's yes/no, choice and score questions.
+ *
+ *   provider    required: a bx-ai provider with decisions
+ *   model       optional: that provider's decision model
+ *   apiKeyEnv   optional: the NAME of the variable that holds its key, else <PROVIDER>_API_KEY
+ *   fallback    optional: providers asked when the first one fails
+ */
+class {
+
+	static {
+		KEYS = [ "provider", "model", "apiKeyEnv", "fallback" ]
+		// the bx-ai providers that implement IAiDecisionService; mock answers without a network
+		PROVIDERS = [ "cloudflare", "mock", "novita", "openai", "openrouter", "perplexity", "typesafe" ]
+	}
+
+	/**
+	 * @return The providers that can answer a decision, without the test double
+	 */
+	array function providers() {
+		return static.PROVIDERS.filter( p => p != "mock" )
+	}
+
+	/**
+	 * @name A provider name
+	 *
+	 * @return True when that provider can answer a decision
+	 */
+	boolean function canDecide( required string name ) {
+		return static.PROVIDERS.containsNoCase( arguments.name )
+	}
+
+	/**
+	 * @block The value of `decisions:` as written
+	 * @label How to name the file in a message
+	 *
+	 * @return [ problems ], empty when the block is fine
+	 */
+	array function problems( required any block, required string label ) {
+		var out = []
+		var where = "#arguments.label#: decisions"
+		if ( !isStruct( arguments.block ) ) {
+			return [ "#where# must be a mapping with at least a provider" ]
+		}
+		for ( var key in arguments.block ) {
+			if ( key == "apiKey" ) {
+				out.append( "#where# writes an apiKey. Name an environment variable with apiKeyEnv instead; a key does not belong in a committed file" )
+			} else if ( !static.KEYS.containsNoCase( key ) ) {
+				out.append( "#where# has an unknown key [#key#]. Valid keys: #static.KEYS.toList( ', ' )#" )
+			}
+		}
+		for ( var key in [ "provider", "model", "apiKeyEnv" ] ) {
+			if ( arguments.block.keyExists( key ) && !isSimpleValue( arguments.block[ key ] ) ) {
+				out.append( "#where#: '#key#' must be text" )
+			}
+		}
+		if ( out.len() ) {
+			return out
+		}
+		if ( !len( arguments.block.provider ?: "" ) ) {
+			out.append( "#where# needs a provider. Use one of: #providers().toList( ', ' )#" )
+		} else if ( !canDecide( arguments.block.provider ) ) {
+			out.append( "#where#: provider [#arguments.block.provider#] has no decisions. Use one of: #providers().toList( ', ' )#" )
+		}
+		if ( len( arguments.block.apiKeyEnv ?: "" ) && !reFind( "^[A-Za-z_][A-Za-z0-9_]*$", arguments.block.apiKeyEnv ) ) {
+			out.append( "#where#: 'apiKeyEnv' must be the NAME of an environment variable, not a key" )
+		}
+		if ( arguments.block.keyExists( "fallback" ) ) {
+			if ( !isArray( arguments.block.fallback ) ) {
+				out.append( "#where#: 'fallback' must be a list of providers" )
+			} else {
+				for ( var name in arguments.block.fallback ) {
+					if ( !isSimpleValue( name ) || !canDecide( name ) ) {
+						out.append( "#where#: fallback [#isSimpleValue( name ) ? name : 'entry'#] has no decisions. Use: #providers().toList( ', ' )#" )
+					}
+				}
+			}
+		}
+		return out
+	}
+
+	/**
+	 * @block A valid `decisions:` block
+	 *
+	 * @return { bxai : bx-ai's own `decisions` settings, own : what bx-ai has no setting for }
+	 */
+	struct function settings( required struct block ) {
+		var bxai = { "defaultProvider" : arguments.block.provider.lcase() }
+		if ( len( arguments.block.model ?: "" ) ) {
+			bxai[ "defaultModel" ] = arguments.block.model
+		}
+		var own = {}
+		if ( len( arguments.block.apiKeyEnv ?: "" ) ) {
+			own[ "apiKeyEnv" ] = arguments.block.apiKeyEnv
+		}
+		if ( ( arguments.block.fallback ?: [] ).len() ) {
+			own[ "fallback" ] = duplicate( arguments.block.fallback )
+		}
+		return { "bxai" : bxai, "own" : own }
+	}
+
+}

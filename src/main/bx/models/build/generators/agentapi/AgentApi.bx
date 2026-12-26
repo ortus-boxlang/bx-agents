@@ -769,6 +769,27 @@ class {
 	}
 
 	/**
+	 * The decision providers and which one is configured. Admin only.
+	 */
+	function decisions( event, rc, prc ) {
+		if ( refused( event ) ) {
+			return
+		}
+		answer( event, service().decisions( callerOf( event ) ) )
+	}
+
+	/**
+	 * Body: { text, question, type?, choices?, provider?, compare? }. Admin only.
+	 */
+	function askDecision( event, rc, prc ) {
+		if ( refused( event ) ) {
+			return
+		}
+		var body = bodyOf( event )
+		answer( event, service().askDecision( callerOf( event ), body ) )
+	}
+
+	/**
 	 * The agent's logs: which there are, or the last lines of one (?area=gateways&tail=200&level=warn&q=text). Admin only.
 	 */
 	function logs( event, rc, prc ) {
