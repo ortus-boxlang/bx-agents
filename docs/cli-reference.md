@@ -795,7 +795,7 @@ The chat can change the model it talks to without losing the conversation: the m
 | Command | Does |
 |---|---|
 | `/model` | Show the model in use (`provider/model`), its profile and, when the project says them, its context window and whether it can see images |
-| `/decide <question> [| text]` | Ask a [decision model](conventions/models.md#decisions) a yes or no question about the last message, or about the text after the bar. `/decide model [name]` and `/decide compare <name\|off>` change who is asked |
+| `/decide <question> [\| text]` | Ask a [decision model](conventions/models.md#decisions) a yes or no question about the last message, or about the text after the bar. `/decide model [name]` and `/decide compare <name\|off>` change who is asked |
 | `/ping [profile]` | Test that the model answers, with one tiny question: it says how long it took, or why it did not (no key, a wrong model name, the service unreachable). A result is kept for 30 seconds, so a repeat is not another request |
 | `/profile` | Pick a profile from a list: its provider and model, its description, which is the default and which is in use |
 | `/profile <name>` | Switch straight to one. A profile whose provider has no key set is switched to with a warning, since the next message would fail |
