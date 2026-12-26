@@ -25,13 +25,18 @@ class {
 	}
 
 	/**
-	 * @return [ { name, ready, keyEnvVar, isDefault } ] the providers that can decide
+	 * @return [ { name, ready, keyEnvVar, isDefault } ] the providers that can decide, with the mock one when it is
+	 *         the configured one (the test environment), so a list always holds who is asked
 	 */
 	array function providers() {
-		return variables.rules.providers().map( name => {
+		var names = variables.rules.providers()
+		if ( configured() == "mock" ) {
+			names.append( "mock" )
+		}
+		return names.map( name => {
 			var isDefault = name == configured()
 			var envVar = keyEnvVar( name )
-			return { name : name, ready : len( getSystemSetting( envVar, "" ) ) > 0, keyEnvVar : envVar, isDefault : isDefault }
+			return { name : name, ready : name == "mock" || len( getSystemSetting( envVar, "" ) ) > 0, keyEnvVar : envVar, isDefault : isDefault }
 		} )
 	}
 

@@ -57,6 +57,12 @@ class extends="testbox.system.BaseSpec" {
 				expect( found[ 1 ].ready ).toBeFalse()
 			} )
 
+			it( "lists the mock provider only when it is the configured one", function() {
+				expect( runner.providers().map( p => p.name ) ).notToInclude( "mock" )
+				var testing = new "models.decisions.DecisionRunner@bxagents"( { decisions : { defaultProvider : "mock" } } )
+				expect( testing.providers().filter( p => p.isDefault && p.ready ).map( p => p.name ) ).toBe( [ "mock" ] )
+			} )
+
 			it( "answers yes/no and choice questions", function() {
 				var yes = runner.ask( { text : "Buy followers now", question : "Is this spam?", provider : "mock" } ).results[ 1 ]
 				expect( yes.ok ).toBeTrue( yes.error )
