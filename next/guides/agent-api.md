@@ -144,7 +144,7 @@ The same list, create and revoke are on the **Tokens** tab of the [web app](../c
 
 Every path is under `/__bxagents` (or your `agentApi.path`). The table was written from the one list in `ApiContract.bx` that the build makes the routes and the OpenAPI document from; the document a running server hands out at `GET /openapi` is the authority, and it also has the request and answer shapes. **Admin** routes answer `403` to a caller who is not an admin; **Open** routes need no token even on a closed API.
 
-There are 89 routes (98 verb and path pairs); the token routes are there only with `manageTokens: true`.
+There are 91 routes (100 verb and path pairs); the token routes are there only with `manageTokens: true`.
 
 ### Turns
 
@@ -165,6 +165,8 @@ There are 89 routes (98 verb and path pairs); the token routes are there only wi
 | `GET /profiles` | Caller | The models a caller may ask for with options.profile. |
 | `GET /whoami` | Caller | Who the server takes the caller to be: id, scope and where the call came from. |
 | `GET /volumes` | Caller | The folders the agent may use, by name and mode. |
+| `POST /decisions/ask` | Admin | Asks a decision model a question about a text. Nothing is stored. |
+| `GET /decisions` | Admin | The decision providers, whether each has its key, and which is configured. |
 | `GET /logs/stream` | Admin | One log, live: lines frames with what is written from now on, and reset when the file was rotated. Ends after ten minutes. |
 | `GET /logs` | Admin | The agent's logs: which there are, or the last lines of one. |
 | `POST /gateways/reconnect` | Admin | Stops and starts one gateway in place, so a fixed credential or a dropped connection does not need an app restart. |
