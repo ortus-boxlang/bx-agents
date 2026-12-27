@@ -553,10 +553,13 @@ class {
 	}
 
 	/**
-	 * @return The runs kept in the chat database
+	 * @return The runs kept in the chat database, without those past `keepDays`: an idle app has had no run to
+	 *         prune them
 	 */
 	private any function traceStore() {
-		return new "models.tracing.TraceStore@bxagents"( new "models.notes.NotesWiring@bxagents"().store() )
+		var store = new "models.tracing.TraceStore@bxagents"( new "models.notes.NotesWiring@bxagents"().store() )
+		store.prune( getModuleInfo( "bxai" ).settings.bxagents.tracing.keepDays ?: 30 )
+		return store
 	}
 
 	/**

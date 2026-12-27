@@ -40,9 +40,11 @@
 					<span class="chip" :class="levelChip( line ).kind"><svg class="i" aria-hidden="true"><use :href="'##i-' + levelChip( line ).icon"/></svg><span x-text="String( line.level ).toUpperCase()"></span></span>
 					<span class="pg-note" x-text="line.subject || ''"></span>
 					<span class="logs-message" x-text="line.message"></span>
-					<template x-if="runOf( line.message )">
-						<a :href="$store.session.config.basePath + '/activity?run=' + encodeURIComponent( runOf( line.message ) )">See run</a>
-					</template>
+					<bx:if prc.logs.traced>
+						<template x-if="runOf( line.message )">
+							<a :href="$store.session.config.basePath + '/activity?run=' + encodeURIComponent( runOf( line.message ) )">See run</a>
+						</template>
+					</bx:if>
 				</li>
 			</template>
 			<li class="pg-note logs-empty" x-show="!loading && !failed && !lines.length" x-cloak x-text="'Nothing logged here yet' + ( level || query ? ' that matches.' : '.' )"></li>

@@ -15,6 +15,8 @@ class {
 		started = false
 		// runId to the tick of its last step: a model call reports no time of its own
 		marks = {}
+		// runs whose tokens made a model step before its answer was announced (Bedrock streams in that order)
+		unpaired = {}
 		prunedOn = ""
 	}
 
@@ -35,7 +37,7 @@ class {
 		}
 		lock name="bxagents-trace-recorder" type="exclusive" timeout="30" {
 			if ( !static.started ) {
-				BoxRegisterInterceptor( this, [ "beforeAIAgentRun", "onAIAgentRunEnd", "onAITokenCount", "afterAIToolExecute", "onAIToolError" ] )
+				BoxRegisterInterceptor( this, [ "beforeAIAgentRun", "onAIAgentRunEnd", "onAIChatResponse", "onAITokenCount", "afterAIToolExecute", "onAIToolError" ] )
 				static.started = true
 			}
 		}
@@ -55,7 +57,8 @@ class {
 				parentRunId : data.parentRunId ?: "",
 				agent       : data.agent.getAgentName(),
 				userId      : data.userId ?: "",
-				threadId    : TurnRunner::unscope( data.threadId ?: "" )
+				threadId    : TurnRunner::unscope( data.threadId ?: "" ),
+				conversationId : data.conversationId ?: ""
 			} )
 		} )
 	}
@@ -68,6 +71,7 @@ class {
 	void function onAIAgentRunEnd( required struct data ) {
 		safely( () => {
 			static.marks.delete( data.runId )
+			static.unpaired.delete( data.runId )
 			store().finish( {
 				runId       : data.runId,
 				parentRunId : data.parentRunId,
@@ -85,15 +89,37 @@ class {
 	}
 
 	/**
-	 * A model call of a run. Its time is what passed since the run's last step.
+	 * A model answered. Every call of a run announces this, whether or not the provider reports usage. Its time is what
+	 * passed since the run's last step.
+	 *
+	 * @data { chatRequest, response }; a stream has no response
+	 */
+	void function onAIChatResponse( required struct data ) {
+		safely( () => {
+			var runId = runOf( data.chatRequest ?: "" )
+			if ( !len( runId ) ) {
+				return
+			}
+			if ( static.unpaired.keyExists( runId ) ) {
+				static.unpaired.delete( runId )
+				return
+			}
+			step( runId, { type : "model", name : data.chatRequest.getModel() ?: "", ms : since( runId ) } )
+		} )
+	}
+
+	/**
+	 * A model call of a run reported its tokens.
 	 *
 	 * @data { model, totalTokens, aiRequest }
 	 */
 	void function onAITokenCount( required struct data ) {
 		safely( () => {
 			var runId = runOf( data.aiRequest ?: "" )
-			if ( len( runId ) ) {
-				step( runId, { type : "model", name : data.model ?: "", tokens : data.totalTokens ?: 0, ms : since( runId ) } )
+			var tokens = val( data.totalTokens ?: 0 )
+			if ( len( runId ) && tokens > 0 && !store().addTokens( runId, tokens ) ) {
+				step( runId, { type : "model", name : data.model ?: "", tokens : tokens, ms : since( runId ) } )
+				static.unpaired[ runId ] = true
 			}
 		} )
 	}
@@ -183,11 +209,13 @@ class {
 	}
 
 	/**
-	 * @work What to do; a failure is logged and goes no further
+	 * @work What to do while tracing is on; a failure is logged and goes no further
 	 */
 	private void function safely( required function work ) {
 		try {
-			arguments.work()
+			if ( enabled() ) {
+				arguments.work()
+			}
 		} catch ( any e ) {
 			writeLog( text = "A run was not traced: " & left( e.message, 200 ), type = "warning", file = "bxagents-tracing" )
 		}

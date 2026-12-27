@@ -4,7 +4,7 @@
 class extends="testbox.system.BaseSpec" {
 
 	static {
-		EVENTS = [ "beforeAIAgentRun", "onAIAgentRunEnd", "onAITokenCount", "afterAIToolExecute", "onAIToolError" ]
+		EVENTS = [ "beforeAIAgentRun", "onAIAgentRunEnd", "onAIChatResponse", "onAITokenCount", "afterAIToolExecute", "onAIToolError" ]
 	}
 
 	/**
@@ -67,7 +67,8 @@ class extends="testbox.system.BaseSpec" {
 				expect( runs[ 1 ].agent ).toBe( "tracer" )
 				expect( runs[ 1 ].user ).toBe( "ana" )
 				var detail = store.get( runs[ 1 ].runId )
-				expect( detail.steps.filter( s => s.type == "tool" ).map( s => s.name ) ).toBe( [ "lookup" ] )
+				expect( detail.steps.map( s => s.type ) ).toBe( [ "model", "tool", "model" ] )
+				expect( detail.steps[ 2 ].name ).toBe( "lookup" )
 				expect( jsonSerialize( detail ) ).notToInclude( "secret" )
 			} )
 
@@ -92,6 +93,55 @@ class extends="testbox.system.BaseSpec" {
 				store.prune( 30 )
 
 				expect( store.get( "old-1" ) ).toBeEmpty()
+			} )
+
+			it( "gives tokens to the model step of the same call, whichever is announced first", function() {
+				var asked = { getRunId : () => "r1", getModel : () => "m1" }
+				store.start( { runId : "r1", agent : "a" } )
+
+				recorder.onAIChatResponse( { chatRequest : asked } )
+				recorder.onAITokenCount( { aiRequest : asked, model : "m1", totalTokens : 10 } )
+				recorder.onAITokenCount( { aiRequest : asked, model : "m1", totalTokens : 5 } )
+				recorder.onAIChatResponse( { chatRequest : asked } )
+
+				expect( store.get( "r1" ).steps.map( s => s.tokens ) ).toBe( [ 10, 5 ] )
+				expect( store.get( "r1" ).run.tokens ).toBe( 15 )
+			} )
+
+			it( "records nothing once tracing is turned off", function() {
+				settings.bxagents.tracing = false
+
+				recorder.beforeAIAgentRun( { runId : "off-1", agent : { getAgentName : () => "a" } } )
+
+				expect( store.get( "off-1" ) ).toBeEmpty()
+			} )
+
+			it( "keeps a long id whole and reads the source of the conversation, not of the thread", function() {
+				var id = repeatString( "n", 150 ) & "-1"
+				bxagents.models.store.ChatStore::forFile( file ).exec(
+					"INSERT INTO conversations ( id, userId, title, source, createdAt, updatedAt ) VALUES ( 'c1', 'ana', 't', 'web', '2026-01-01', '2026-01-01' )"
+				)
+
+				store.start( { runId : id, agent : "a", threadId : "t1", conversationId : "c1" } )
+				store.finish( { runId : id, status : "ok" } )
+
+				expect( store.get( id ).run.source ).toBe( "web" )
+			} )
+
+			it( "lists runs of the same second newest first, and prunes a run with its subagent runs", function() {
+				store.finish( { runId : "parent", agent : "a" } )
+				store.finish( { runId : "later", agent : "a" } )
+				store.finish( { runId : "child", parentRunId : "parent", agent : "b" } )
+				var db = bxagents.models.store.ChatStore::forFile( file )
+				db.exec( "UPDATE runs SET at = '2999-01-01 00:00:00'" )
+				expect( store.list( {} ).map( r => r.runId ) ).toBe( [ "later", "parent" ] )
+
+				db.exec( "UPDATE runs SET at = '2000-01-01 00:00:00' WHERE runId = 'parent'" )
+				store.prune( 30 )
+
+				expect( store.get( "parent" ) ).toBeEmpty()
+				expect( store.get( "child" ) ).toBeEmpty()
+				expect( store.get( "later" ) ).notToBeEmpty()
 			} )
 
 		} )

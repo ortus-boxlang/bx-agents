@@ -53,7 +53,11 @@ export function userText( run ) {
  */
 export function stepsOf( detail ) {
 	const own = detail.steps.map( step => ( { ...step, who: detail.run.agent } ) );
-	return own.concat( ...( detail.children || [] ).map( stepsOf ) );
+	// each subagent run gets a line of its own, so its result shows even when it made no call
+	return own.concat( ...( detail.children || [] ).map( child => [
+		{ who: child.run.agent, type: "subagent", name: child.run.errorType || "", status: child.run.status, tokens: child.run.tokens, ms: child.run.ms },
+		...stepsOf( child )
+	] ) );
 }
 
 /**
@@ -62,6 +66,9 @@ export function stepsOf( detail ) {
  * @returns {object} Alpine component state and actions
  */
 export function activityPage() {
+	// only the newest answer counts: an older one that arrives late is dropped
+	let lists = 0;
+	let opens = 0;
 	return {
 		/** @type {Array<object>} The runs, newest first */
 		runs   : [],
@@ -99,7 +106,11 @@ export function activityPage() {
 		/** Loads the runs. */
 		async load() {
 			this.busy = true;
+			const call = ++lists;
 			const result = await this.$api.get( "/runs?days=" + this.days + "&status=" + this.status );
+			if ( call !== lists ) {
+				return;
+			}
 			this.busy = false;
 			this.failed = result.ok ? "" : result.error || "Could not load the runs.";
 			this.runs = result.ok ? result.data.runs || [] : [];
@@ -107,7 +118,11 @@ export function activityPage() {
 
 		/** @param {string} runId The run to show */
 		async open( runId ) {
+			const call = ++opens;
 			const result = await this.$api.get( "/runs/get?id=" + encodeURIComponent( runId ) );
+			if ( call !== opens ) {
+				return;
+			}
 			this.failed = result.ok ? "" : result.error || "Could not load the run.";
 			this.opened = result.ok ? result.data : null;
 		}
