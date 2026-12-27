@@ -1,0 +1,66 @@
+<!--- Activity (admin): the traced runs and one run opened. State and actions: activityPage
+      (resources/assets/js/components/admin/ActivityPage.js). Names, counts and times only. --->
+<bx:output>
+<div class="pg" x-data="activityPage">
+	#view( view = "_components/ui/page-head", module = "bxagentsui", args = {
+		title : "Activity",
+		note  : "Each run of the agent: what it called, how long it took and how it ended. No message content is stored."
+	} )#
+	<div class="pg-actions">
+		<select aria-label="Period" x-model="days" @change="load()">
+			<option value="1">Today</option>
+			<option value="7">7 days</option>
+			<option value="30">30 days</option>
+		</select>
+		<select aria-label="Result" x-model="status" @change="load()">
+			<option value="">All results</option>
+			<option value="ok">ok</option>
+			<option value="waiting">waiting</option>
+			<option value="stopped">stopped</option>
+			<option value="error">error</option>
+			<option value="running">running</option>
+		</select>
+		<button type="button" class="btn" @click="load()" :disabled="busy">Refresh</button>
+	</div>
+	<template x-if="opened">
+		<section class="card stack" aria-label="The run">
+			<strong x-text="'Run ' + shortId( opened.run.runId ) + ', ' + opened.run.agent + ( opened.run.errorType ? ': ' + opened.run.errorType : '' )"></strong>
+			<table class="activity-table">
+				<tbody>
+					<template x-for="( step, index ) in stepsOf( opened )" :key="index">
+						<tr>
+							<td x-text="step.who"></td>
+							<td x-text="step.type"></td>
+							<td x-text="step.name"></td>
+							<td><span class="chip" :class="statusKind( step.status )" x-text="step.status"></span></td>
+							<td x-text="step.tokens ? step.tokens.toLocaleString() : ''"></td>
+							<td x-text="tookText( step.ms )"></td>
+						</tr>
+					</template>
+				</tbody>
+			</table>
+			<p class="pg-note" x-show="!stepsOf( opened ).length">This run made no model or tool call.</p>
+		</section>
+	</template>
+	<div class="card activity-box">
+		<table class="activity-table">
+			<thead><tr><th>Time</th><th>User</th><th>Agent</th><th>Model</th><th>Result</th><th>Tokens</th><th>Took</th></tr></thead>
+			<tbody>
+				<template x-for="row in runs" :key="row.runId">
+					<tr>
+						<td><button type="button" class="chip" @click="open( row.runId )" x-text="timeText( row.at )"></button></td>
+						<td x-text="userText( row )"></td>
+						<td x-text="row.agent"></td>
+						<td x-text="row.model"></td>
+						<td><span class="chip" :class="statusKind( row.status )" x-text="row.status"></span></td>
+						<td x-text="row.tokens.toLocaleString()"></td>
+						<td x-text="tookText( row.ms )"></td>
+					</tr>
+				</template>
+			</tbody>
+		</table>
+		<p class="pg-note" x-show="!busy && !failed && !runs.length" x-cloak>No runs in this period.</p>
+	</div>
+	<p class="pg-status" role="status" x-text="failed"></p>
+</div>
+</bx:output>

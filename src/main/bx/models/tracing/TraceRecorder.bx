@@ -1,0 +1,196 @@
+/**
+ * Records every agent run and its steps, when the project asks for it with `tracing: { enabled: true }` in Agent.yml.
+ *
+ * It listens to bx-ai: a run starts (`beforeAIAgentRun`), each model call reports its tokens, each tool ends or
+ * throws, and the run ends however it ends (`onAIAgentRunEnd`). It is started where an agent is built and listens
+ * once per process. Only names, counts and times are kept.
+ *
+ * Recording must never break a chat: a failed write is logged and the run goes on.
+ */
+import bxModules.bxagents.models.api.TurnRunner;
+
+class {
+
+	static {
+		started = false
+		// runId to the tick of its last step: a model call reports no time of its own
+		marks = {}
+		prunedOn = ""
+	}
+
+	/**
+	 * @return Whether the running app's settings turned tracing on
+	 */
+	boolean function enabled() {
+		var own = getModuleInfo( "bxai" ).settings.bxagents ?: {}
+		return isStruct( own ) && isStruct( own.tracing ?: "" )
+	}
+
+	/**
+	 * Starts listening, when tracing is on and it is not already listening in this process.
+	 */
+	void function start() {
+		if ( static.started || !enabled() ) {
+			return
+		}
+		lock name="bxagents-trace-recorder" type="exclusive" timeout="30" {
+			if ( !static.started ) {
+				BoxRegisterInterceptor( this, [ "beforeAIAgentRun", "onAIAgentRunEnd", "onAITokenCount", "afterAIToolExecute", "onAIToolError" ] )
+				static.started = true
+			}
+		}
+	}
+
+	/**
+	 * A run began.
+	 *
+	 * @data The agent context: { runId, parentRunId, agent, userId, threadId }
+	 */
+	void function beforeAIAgentRun( required struct data ) {
+		safely( () => {
+			prune()
+			static.marks[ data.runId ] = getTickCount()
+			store().start( {
+				runId       : data.runId,
+				parentRunId : data.parentRunId ?: "",
+				agent       : data.agent.getAgentName(),
+				userId      : data.userId ?: "",
+				threadId    : TurnRunner::unscope( data.threadId ?: "" )
+			} )
+		} )
+	}
+
+	/**
+	 * A run is over.
+	 *
+	 * @data { runId, parentRunId, agentName, userId, threadId, status, ms, errorType }
+	 */
+	void function onAIAgentRunEnd( required struct data ) {
+		safely( () => {
+			static.marks.delete( data.runId )
+			store().finish( {
+				runId       : data.runId,
+				parentRunId : data.parentRunId,
+				agent       : data.agentName,
+				userId      : data.userId,
+				threadId    : TurnRunner::unscope( data.threadId ),
+				status      : data.status,
+				ms          : data.ms,
+				errorType   : data.errorType
+			} )
+			if ( data.status == "error" ) {
+				new "models.logs.Logger@bxagents"().write( "agent", "error", "Run failed (#data.errorType#) run=#data.runId#", data.agentName )
+			}
+		} )
+	}
+
+	/**
+	 * A model call of a run. Its time is what passed since the run's last step.
+	 *
+	 * @data { model, totalTokens, aiRequest }
+	 */
+	void function onAITokenCount( required struct data ) {
+		safely( () => {
+			var runId = runOf( data.aiRequest ?: "" )
+			if ( len( runId ) ) {
+				step( runId, { type : "model", name : data.model ?: "", tokens : data.totalTokens ?: 0, ms : since( runId ) } )
+			}
+		} )
+	}
+
+	/**
+	 * A tool ended.
+	 *
+	 * @data { name, executionTime, chatRequest }
+	 */
+	void function afterAIToolExecute( required struct data ) {
+		safely( () => {
+			var runId = runOf( data.chatRequest ?: "" )
+			if ( len( runId ) ) {
+				step( runId, { type : "tool", name : data.name, ms : data.executionTime ?: 0 } )
+			}
+		} )
+	}
+
+	/**
+	 * A tool threw.
+	 *
+	 * @data { name, ms, chatRequest }
+	 */
+	void function onAIToolError( required struct data ) {
+		safely( () => {
+			var runId = runOf( data.chatRequest ?: "" )
+			if ( len( runId ) ) {
+				step( runId, { type : "tool", name : data.name, ms : data.ms ?: 0, status : "error" } )
+			}
+		} )
+	}
+
+	/**
+	 * Writes a step and moves the run's mark.
+	 *
+	 * @runId The run
+	 * @step See TraceStore.step()
+	 */
+	private void function step( required string runId, required struct step ) {
+		store().step( arguments.runId, arguments.step )
+		static.marks[ arguments.runId ] = getTickCount()
+	}
+
+	/**
+	 * @runId A run
+	 *
+	 * @return Milliseconds since its last step, or 0 when this process did not see it start
+	 */
+	private numeric function since( required string runId ) {
+		return static.marks.keyExists( arguments.runId ) ? getTickCount() - static.marks[ arguments.runId ] : 0
+	}
+
+	/**
+	 * @from The request an event carries, which may be missing
+	 *
+	 * @return Its run id, or an empty string
+	 */
+	private string function runOf( required any from ) {
+		if ( isSimpleValue( arguments.from ) ) {
+			return ""
+		}
+		try {
+			return arguments.from.getRunId() ?: ""
+		} catch ( any e ) {
+			return ""
+		}
+	}
+
+	/**
+	 * Forgets runs older than `keepDays`, once a day.
+	 */
+	private void function prune() {
+		var today = dateFormat( now(), "yyyy-MM-dd" )
+		if ( static.prunedOn == today ) {
+			return
+		}
+		static.prunedOn = today
+		var days = getModuleInfo( "bxai" ).settings.bxagents.tracing.keepDays ?: 30
+		store().prune( days )
+	}
+
+	/**
+	 * @return The store over the app's chat database
+	 */
+	private any function store() {
+		return new "models.tracing.TraceStore@bxagents"( new "models.notes.NotesWiring@bxagents"().store() )
+	}
+
+	/**
+	 * @work What to do; a failure is logged and goes no further
+	 */
+	private void function safely( required function work ) {
+		try {
+			arguments.work()
+		} catch ( any e ) {
+			writeLog( text = "A run was not traced: " & left( e.message, 200 ), type = "warning", file = "bxagents-tracing" )
+		}
+	}
+
+}

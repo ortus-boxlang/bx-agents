@@ -1,0 +1,100 @@
+/**
+ * Tracing: the settings, what a real agent run records, and what the store gives back.
+ */
+class extends="testbox.system.BaseSpec" {
+
+	static {
+		EVENTS = [ "beforeAIAgentRun", "onAIAgentRunEnd", "onAITokenCount", "afterAIToolExecute", "onAIToolError" ]
+	}
+
+	/**
+	 * The specs
+	 */
+	function run() {
+		describe( "tracing settings", function() {
+
+			it( "takes enabled and keepDays, and nothing else", function() {
+				var settings = new bxagents.models.tracing.TracingSettings()
+				expect( settings.problems( { enabled : true, keepDays : 7 }, "Agent.yml" ) ).toBeEmpty()
+				expect( settings.problems( { enabled : "maybe", keepDays : 0, level : 1 }, "Agent.yml" ) ).toHaveLength( 3 )
+				expect( settings.settings( { enabled : true } ) ).toBe( { keepDays : 30 } )
+				expect( settings.settings( { enabled : false } ) ).toBeEmpty()
+			} )
+
+		} )
+
+		describe( "tracing a run", function() {
+
+			beforeEach( function() {
+				variables.dir = createTempDirectory( prefix = "bxagents-tracing-" )
+				variables.file = replace( dir, "\", "/", "all" ) & "/chat.db"
+				variables.settings = getModuleInfo( "bxai" ).settings
+				variables.savedSettings = settings.keyExists( "bxagents" ) ? duplicate( settings.bxagents ) : "none"
+				variables.savedDb = getSystemSetting( "BXAGENTS_DB", "" )
+				createObject( "java", "java.lang.System" ).setProperty( "BXAGENTS_DB", file )
+				settings.bxagents = { tracing : { keepDays : 30 } }
+				variables.recorder = new bxagents.models.tracing.TraceRecorder()
+				BoxRegisterInterceptor( recorder, static.EVENTS )
+				variables.store = new bxagents.models.tracing.TraceStore( bxagents.models.store.ChatStore::forFile( file ) )
+			} )
+
+			afterEach( function() {
+				BoxUnregisterInterceptor( recorder, static.EVENTS )
+				if ( isSimpleValue( savedSettings ) ) {
+					settings.delete( "bxagents" )
+				} else {
+					settings.bxagents = savedSettings
+				}
+				if ( len( savedDb ) ) {
+					createObject( "java", "java.lang.System" ).setProperty( "BXAGENTS_DB", savedDb )
+				} else {
+					createObject( "java", "java.lang.System" ).clearProperty( "BXAGENTS_DB" )
+				}
+				if ( directoryExists( dir ) ) {
+					directoryDelete( dir, true )
+				}
+			} )
+
+			it( "keeps one run with its model and tool steps, and no content", function() {
+				var mock = aiService( "mock" ).setResponses( [ { toolCalls : [ { name : "lookup", arguments : {} } ] }, "a secret answer" ] )
+				var agent = aiAgent( name : "tracer", model : new bxModules.bxai.models.runnables.AiModel( service : mock ), tools : [ aiTool( "lookup", "Looks up", () => "a secret result" ) ] )
+
+				agent.stream( ( chunk ) => {}, "a secret question", {}, { userId : "ana" } )
+
+				var runs = store.list( {} )
+				expect( runs ).toHaveLength( 1 )
+				expect( runs[ 1 ].status ).toBe( "ok" )
+				expect( runs[ 1 ].agent ).toBe( "tracer" )
+				expect( runs[ 1 ].user ).toBe( "ana" )
+				var detail = store.get( runs[ 1 ].runId )
+				expect( detail.steps.filter( s => s.type == "tool" ).map( s => s.name ) ).toBe( [ "lookup" ] )
+				expect( jsonSerialize( detail ) ).notToInclude( "secret" )
+			} )
+
+			it( "puts a subagent's run under its parent", function() {
+				var mock = aiService( "mock" ).setResponses( [ { toolCalls : [ { name : "delegate_to_helper", arguments : { task : "help" } } ] }, "helped", "done" ] )
+				var model = new bxModules.bxai.models.runnables.AiModel( service : mock )
+				var boss = aiAgent( name : "boss", model : model, subAgents : [ aiAgent( name : "helper", description : "Helps", model : model ) ] )
+
+				boss.run( "go" )
+
+				var runs = store.list( {} )
+				expect( runs ).toHaveLength( 1 )
+				expect( store.get( runs[ 1 ].runId ).children.map( c => c.run.agent ) ).toBe( [ "helper" ] )
+			} )
+
+			it( "marks a failed run and forgets old ones", function() {
+				store.finish( { runId : "old-1", agent : "a", status : "error", errorType : "Test.Boom", ms : 5 } )
+				expect( store.list( { status : "error" } ) ).toHaveLength( 1 )
+				expect( store.list( { status : "ok" } ) ).toBeEmpty()
+
+				bxagents.models.store.ChatStore::forFile( file ).exec( "UPDATE runs SET at = '2000-01-01 00:00:00'" )
+				store.prune( 30 )
+
+				expect( store.get( "old-1" ) ).toBeEmpty()
+			} )
+
+		} )
+	}
+
+}

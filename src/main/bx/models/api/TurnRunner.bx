@@ -322,6 +322,9 @@ class {
 				return
 			}
 			var name = data.name
+			// ties a log line to its run on the Activity page
+			var runId = isNull( data.chatRequest ) ? "" : ( data.chatRequest.getRunId() ?: "" )
+			var ofRun = len( runId ) ? " run=" & runId : ""
 			var shown = visibleArguments( data.arguments ?: {} )
 			if ( data.keyExists( "results" ) ) {
 				var waiting = calls[ name ] ?: []
@@ -332,7 +335,7 @@ class {
 					Logger::log( "agent", "warn", "Tool completion had no matching start event", name )
 				}
 				var ms = data.executionTime ?: 0
-				Logger::log( "agent", "info", "Tool completed (call #finished#, #ms# ms)", name )
+				Logger::log( "agent", "info", "Tool completed (call #finished#, #ms# ms)#ofRun#", name )
 				send( "tool", { "id" : finished, "name" : name, "arguments" : shown, "status" : "ok", "ms" : ms } )
 				return
 			}
@@ -340,7 +343,7 @@ class {
 			var started = name & "##" & counter.value
 			calls[ name ] = calls[ name ] ?: []
 			calls[ name ].append( started )
-			Logger::log( "agent", "info", "Tool started (call #started#)", name )
+			Logger::log( "agent", "info", "Tool started (call #started#)#ofRun#", name )
 			send( "tool", { "id" : started, "name" : name, "arguments" : shown, "status" : "running", "ms" : 0 } )
 		}, [ "beforeAIToolExecute", "afterAIToolExecute" ] )
 

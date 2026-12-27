@@ -349,6 +349,7 @@ class {
 				"tokens"        : keepsTokens() && arguments.caller.isAdmin(),
 				"embeds"        : keepsEmbeds() && arguments.caller.isAdmin(),
 				"logs"          : !isNull( variables.appData ) && arguments.caller.isAdmin(),
+				"activity"      : arguments.caller.isAdmin() && new "models.tracing.TraceRecorder@bxagents"().enabled(),
 				"decisions"     : arguments.caller.isAdmin() && len( new "models.decisions.DecisionRunner@bxagents"().configured() ) > 0,
 				"gateways"      : !isNull( variables.gatewayInfo ) && arguments.caller.isAdmin(),
 				"status"        : new "models.extensions.ServedStatus@bxagents"().available(),
@@ -515,6 +516,47 @@ class {
 		var library = new "models.skills.SkillLibrary@bxagents"( isNull( variables.appData ) ? "" : variables.appData.home() )
 		var found = library.read( arguments.name )
 		return found.isEmpty() ? Outcome::failed( "not_found", "There is no skill called [#trim( arguments.name )#]" ) : Outcome::done( found )
+	}
+
+	/**
+	 * The traced runs, for the Activity page.
+	 *
+	 * @caller The Caller; only an admin may
+	 * @filter { days, agent, status, limit }
+	 *
+	 * @return An Outcome: { enabled, runs : [ ... ] }, see models.tracing.TraceStore.list()
+	 */
+	any function runs( required any caller, struct filter = {} ) {
+		if ( !arguments.caller.isAdmin() ) {
+			return Outcome::failed( "forbidden", "Only an admin may see the runs" )
+		}
+		if ( !new "models.tracing.TraceRecorder@bxagents"().enabled() ) {
+			return Outcome::done( { "enabled" : false, "runs" : [] } )
+		}
+		return Outcome::done( { "enabled" : true, "runs" : traceStore().list( arguments.filter ) } )
+	}
+
+	/**
+	 * One run with its steps.
+	 *
+	 * @caller The Caller; only an admin may
+	 * @runId The run
+	 *
+	 * @return An Outcome: { run, steps, children }, or not_found
+	 */
+	any function runDetail( required any caller, required string runId ) {
+		if ( !arguments.caller.isAdmin() ) {
+			return Outcome::failed( "forbidden", "Only an admin may see the runs" )
+		}
+		var found = new "models.tracing.TraceRecorder@bxagents"().enabled() ? traceStore().get( arguments.runId ) : {}
+		return found.count() ? Outcome::done( found ) : Outcome::failed( "not_found", "There is no traced run with that id" )
+	}
+
+	/**
+	 * @return The runs kept in the chat database
+	 */
+	private any function traceStore() {
+		return new "models.tracing.TraceStore@bxagents"( new "models.notes.NotesWiring@bxagents"().store() )
 	}
 
 	/**

@@ -34,6 +34,17 @@ export function levelChip( line ) {
 }
 
 /**
+ * The run a log line belongs to.
+ *
+ * @param {string} message A line's text
+ * @returns {string} The id after "run=", or nothing
+ */
+export function runOf( message ) {
+	const found = String( message || "" ).match( /\brun=([A-Za-z0-9._-]+)/ );
+	return found ? found[ 1 ] : "";
+}
+
+/**
  * Adds new lines after the ones shown, keeping only the last `cap`.
  *
  * @param {Array<object>} shown The lines on the page
@@ -286,6 +297,9 @@ export function logsPage() {
 
 		/** The chip of a line's level */
 		levelChip,
+
+		/** The run of a line, for its link */
+		runOf,
 
 		/**
 		 * @param {{ time: string }} line A log line

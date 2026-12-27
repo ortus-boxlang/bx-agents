@@ -769,6 +769,27 @@ class {
 	}
 
 	/**
+	 * The traced runs. Query: days?, agent?, status?, limit? Admin only.
+	 */
+	function runs( event, rc, prc ) {
+		if ( refused( event ) ) {
+			return
+		}
+		var filter = { days : rc.days ?: 1, agent : toString( rc.agent ?: "" ), status : toString( rc.status ?: "" ), limit : rc.limit ?: 50 }
+		answer( event, service().runs( callerOf( event ), filter ) )
+	}
+
+	/**
+	 * One traced run with its steps. Query: id. Admin only.
+	 */
+	function runDetail( event, rc, prc ) {
+		if ( refused( event ) ) {
+			return
+		}
+		answer( event, service().runDetail( callerOf( event ), toString( rc.id ?: "" ) ) )
+	}
+
+	/**
 	 * The decision providers and which one is configured. Admin only.
 	 */
 	function decisions( event, rc, prc ) {

@@ -1,0 +1,44 @@
+/**
+ * The `tracing:` block of Agent.yml: `{ enabled : boolean, keepDays : whole number }`. Off without it.
+ */
+class {
+
+	/**
+	 * @block The block
+	 * @label How to name the file in a message
+	 *
+	 * @return [ problems ], empty when it is fine
+	 */
+	array function problems( required any block, required string label ) {
+		var out = []
+		if ( !isStruct( arguments.block ) ) {
+			return [ "#arguments.label#: 'tracing' must be a block with `enabled` and `keepDays`" ]
+		}
+		for ( var key in arguments.block ) {
+			if ( ![ "enabled", "keepDays" ].containsNoCase( key ) ) {
+				out.append( "#arguments.label#: 'tracing' has no setting '#key#'; it takes enabled and keepDays" )
+			}
+		}
+		if ( arguments.block.keyExists( "enabled" ) && !isBoolean( arguments.block.enabled ) ) {
+			out.append( "#arguments.label#: 'tracing.enabled' must be true or false" )
+		}
+		if ( arguments.block.keyExists( "keepDays" ) ) {
+			var days = arguments.block.keepDays
+			if ( !isNumeric( days ) || days < 1 || days != int( days ) ) {
+				out.append( "#arguments.label#: 'tracing.keepDays' must be a whole number of 1 or more" )
+			}
+		}
+		return out
+	}
+
+	/**
+	 * @block A valid block
+	 *
+	 * @return { keepDays } when tracing is on, otherwise an empty struct
+	 */
+	struct function settings( required struct block ) {
+		var on = isBoolean( arguments.block.enabled ?: "" ) && arguments.block.enabled
+		return on ? { "keepDays" : int( arguments.block.keepDays ?: 30 ) } : {}
+	}
+
+}

@@ -1,0 +1,174 @@
+/**
+ * The runs of an agent and their steps, in the chat database: names, counts and times, never a message, a tool's
+ * arguments or its result. Written by TraceRecorder, read by the Activity page.
+ */
+class {
+
+	/**
+	 * @store A ChatStore
+	 */
+	function init( required any store ) {
+		variables.store = arguments.store
+		return this
+	}
+
+	/**
+	 * A run began, or a waiting one carries on: a resumed run keeps its row.
+	 *
+	 * @run { runId, parentRunId, agent, userId, threadId }
+	 */
+	void function start( required struct run ) {
+		var runId = left( arguments.run.runId, 128 )
+		if ( variables.store.rows( "SELECT runId FROM runs WHERE runId = :runId", { runId : runId } ).len() ) {
+			variables.store.exec( "UPDATE runs SET status = 'running', errorType = '' WHERE runId = :runId", { runId : runId } )
+			return
+		}
+		variables.store.exec(
+			"INSERT INTO runs ( runId, parentRunId, at, agent, userId, threadId, source, status, ms, tokens, errorType ) VALUES ( :runId, :parentRunId, :at, :agent, :userId, :threadId, '', 'running', 0, 0, '' )",
+			{
+				runId       : runId,
+				parentRunId : left( arguments.run.parentRunId ?: "", 128 ),
+				at          : stamp( now() ),
+				agent       : left( arguments.run.agent ?: "", 128 ),
+				userId      : left( arguments.run.userId ?: "", 255 ),
+				threadId    : left( arguments.run.threadId ?: "", 64 )
+			}
+		)
+	}
+
+	/**
+	 * One thing a run did.
+	 *
+	 * @runId The run
+	 * @step { type : model|tool, name, ms, status, tokens }
+	 */
+	void function step( required string runId, required struct step ) {
+		var id = left( arguments.runId, 128 )
+		var tokens = val( arguments.step.tokens ?: 0 )
+		variables.store.exec(
+			"INSERT INTO spans ( runId, seq, type, name, at, ms, status, tokens ) SELECT :runId, COALESCE( MAX( seq ), 0 ) + 1, :type, :name, :at, :ms, :status, :tokens FROM spans WHERE runId = :runId",
+			{
+				runId  : id,
+				type   : left( arguments.step.type, 16 ),
+				name   : left( arguments.step.name ?: "", 255 ),
+				at     : stamp( now() ),
+				ms     : val( arguments.step.ms ?: 0 ),
+				status : left( arguments.step.status ?: "ok", 16 ),
+				tokens : tokens
+			}
+		)
+		if ( tokens > 0 ) {
+			variables.store.exec( "UPDATE runs SET tokens = tokens + :tokens WHERE runId = :runId", { tokens : tokens, runId : id } )
+		}
+	}
+
+	/**
+	 * A run is over. A run that middleware stopped before it began is added here. The time of a resumed run adds up.
+	 *
+	 * @run { runId, parentRunId, agent, userId, threadId, status, ms, errorType }
+	 */
+	void function finish( required struct run ) {
+		var runId = left( arguments.run.runId, 128 )
+		if ( !variables.store.rows( "SELECT runId FROM runs WHERE runId = :runId", { runId : runId } ).len() ) {
+			start( arguments.run )
+		}
+		// where the conversation started, when the chat keeps one: web, api, a gateway's platform
+		var found = variables.store.rows( "SELECT source FROM conversations WHERE id = :id", { id : left( arguments.run.threadId ?: "", 64 ) } )
+		variables.store.exec(
+			"UPDATE runs SET status = :status, errorType = :errorType, ms = ms + :ms, source = :source WHERE runId = :runId",
+			{
+				status    : left( arguments.run.status ?: "ok", 16 ),
+				errorType : left( arguments.run.errorType ?: "", 128 ),
+				ms        : val( arguments.run.ms ?: 0 ),
+				source    : found.len() ? ( found[ 1 ].source ?: "" ) : "",
+				runId     : runId
+			}
+		)
+	}
+
+	/**
+	 * The newest runs first. A subagent's run is not listed on its own: get() shows it under its parent.
+	 *
+	 * @filter { days, agent, status, limit }
+	 *
+	 * @return [ { runId, at, agent, userId, source, status, tokens, ms, model, errorType } ]
+	 */
+	array function list( struct filter = {} ) {
+		var days = max( 1, min( int( val( arguments.filter.days ?: 1 ) ), 365 ) )
+		var limit = max( 1, min( int( val( arguments.filter.limit ?: 50 ) ), 200 ) )
+		var params = { since : stamp( dateAdd( "d", -( days - 1 ), createDate( year( now() ), month( now() ), day( now() ) ) ) ) }
+		var where = "r.parentRunId = '' AND r.at >= :since"
+		for ( var key in [ "agent", "status" ] ) {
+			if ( len( trim( arguments.filter[ key ] ?: "" ) ) ) {
+				where &= " AND r.#key# = :#key#"
+				params[ key ] = trim( arguments.filter[ key ] )
+			}
+		}
+		var model = "( SELECT s.name FROM spans s WHERE s.runId = r.runId AND s.type = 'model' ORDER BY s.seq LIMIT 1 )"
+		return variables.store.rows( "SELECT r.*, u.username AS username, #model# AS model FROM runs r LEFT JOIN users u ON u.id = r.userId WHERE #where# ORDER BY r.at DESC LIMIT #limit#", params ).map( row => shape( row ) )
+	}
+
+	/**
+	 * @runId A run
+	 *
+	 * @return { run, steps : [ { type, name, at, ms, status, tokens } ], children : [ the same, for each subagent run ] },
+	 *         or an empty struct when there is no such run
+	 */
+	struct function get( required string runId ) {
+		var model = "( SELECT s.name FROM spans s WHERE s.runId = r.runId AND s.type = 'model' ORDER BY s.seq LIMIT 1 )"
+		var found = variables.store.rows( "SELECT r.*, u.username AS username, #model# AS model FROM runs r LEFT JOIN users u ON u.id = r.userId WHERE r.runId = :runId", { runId : arguments.runId } )
+		if ( !found.len() ) {
+			return {}
+		}
+		var steps = variables.store.rows( "SELECT type, name, at, ms, status, tokens FROM spans WHERE runId = :runId ORDER BY seq", { runId : arguments.runId } )
+		var children = variables.store.rows( "SELECT runId FROM runs WHERE parentRunId = :runId ORDER BY at", { runId : arguments.runId } )
+		return {
+			"run"      : shape( found[ 1 ] ),
+			"steps"    : steps.map( s => { "type" : s.type, "name" : s.name, "at" : s.at, "ms" : val( s.ms ), "status" : s.status, "tokens" : val( s.tokens ) } ),
+			"children" : children.map( c => this.get( c.runId ) )
+		}
+	}
+
+	/**
+	 * Forgets old runs and their steps.
+	 *
+	 * @keepDays How many days are kept, counting today
+	 */
+	void function prune( required numeric keepDays ) {
+		var before = { before : stamp( dateAdd( "d", -( max( 1, int( arguments.keepDays ) ) - 1 ), createDate( year( now() ), month( now() ), day( now() ) ) ) ) }
+		variables.store.exec( "DELETE FROM spans WHERE runId IN ( SELECT runId FROM runs WHERE at < :before )", before )
+		variables.store.exec( "DELETE FROM runs WHERE at < :before", before )
+	}
+
+	/**
+	 * @row A row of runs with its first model
+	 *
+	 * @return The row as the API gives it
+	 */
+	private struct function shape( required struct row ) {
+		var r = arguments.row
+		return {
+			"runId"     : r.runId,
+			"at"        : r.at,
+			"agent"     : r.agent ?: "",
+			// an account is shown by its name; a gateway's or a visitor's id stays as it is
+			"user"      : len( r.username ?: "" ) ? r.username : ( r.userId ?: "" ),
+			"source"    : r.source ?: "",
+			"status"    : r.status,
+			"model"     : r.model ?: "",
+			"tokens"    : val( r.tokens ),
+			"ms"        : val( r.ms ),
+			"errorType" : r.errorType ?: ""
+		}
+	}
+
+	/**
+	 * Times are plain text, so they sort and compare as text.
+	 *
+	 * @when A time
+	 */
+	private string function stamp( required date when ) {
+		return dateTimeFormat( arguments.when, "yyyy-MM-dd HH:mm:ss" )
+	}
+
+}

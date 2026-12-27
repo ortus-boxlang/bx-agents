@@ -133,6 +133,18 @@ For admins. **Composition** draws how the agent is put together: what reaches it
 
 ![The Usage tab](../assets/webui/webui-agent-usage.png)
 
+### Activity
+
+For admins, once `Agent.yml` turns tracing on:
+
+```yaml
+tracing:
+  enabled: true
+  keepDays: 30
+```
+
+Each run of the agent is a row: when, who, which agent and model, how it ended (`ok`, `waiting` for an approval, `stopped` by middleware, `error`, or `running`), its tokens and its time. Open one for its model and tool calls, with those of its subagents. A model step's time is what passed since the run's last step, so it is close, not exact. No message, tool argument or result is stored, and runs older than `keepDays` are removed. Lines in the logs that belong to a run end with `run=<id>` and link to it.
+
 ### Decisions
 
 Shown to an admin when `Agent.yml` has a [`decisions`](models.md#decisions) block. **Try it** asks a yes or no, choice or score question about a text, and a second provider with **Compare with**, and shows each answer with its score. Nothing typed there is stored.
