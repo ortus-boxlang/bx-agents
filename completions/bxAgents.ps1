@@ -15,6 +15,7 @@ Register-ArgumentCompleter -Native -CommandName 'bxAgents', 'bxagents' -ScriptBl
 		'connect' = 'Connect services and sign in to MCP servers'
 		'connectors' = 'Browse and check the connector catalog'
 		'data' = 'Locate the data home and its volumes'
+		'decide' = 'Ask a decision model a question'
 		'deploy' = 'Deploy to a local or remote target'
 		'doctor' = 'Check your environment and project'
 		'embed' = 'Manage the agent as an embed on other websites'
@@ -142,6 +143,16 @@ Register-ArgumentCompleter -Native -CommandName 'bxAgents', 'bxagents' -ScriptBl
 			@{ Name = 'projectRoot'; Value = $true; Choices = @(); Dir = $true }
 		)
 		'data:positional' = 'dir'
+		'decide' = @(
+			@{ Name = 'choices'; Value = $true; Choices = @(); Dir = $false }
+			@{ Name = 'compare'; Value = $true; Choices = @(); Dir = $false }
+			@{ Name = 'json'; Value = $false; Choices = @(); Dir = $false }
+			@{ Name = 'projectRoot'; Value = $true; Choices = @(); Dir = $true }
+			@{ Name = 'provider'; Value = $true; Choices = @(); Dir = $false }
+			@{ Name = 'question'; Value = $true; Choices = @(); Dir = $false }
+			@{ Name = 'text'; Value = $true; Choices = @(); Dir = $false }
+			@{ Name = 'type'; Value = $true; Choices = @(); Dir = $false }
+		)
 		'deploy' = @(
 			@{ Name = 'destination'; Value = $true; Choices = @(); Dir = $true }
 			@{ Name = 'name'; Value = $true; Choices = @(); Dir = $false }

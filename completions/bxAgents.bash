@@ -12,7 +12,7 @@ _bxagents_complete() {
 	fi
 	local count=${#words[@]}
 	local cur="${words[count-1]}"
-	local verbs="add backup build chat clean connect connectors data deploy doctor embed extensions hash-password inspect invoke logs models new notes package restore routines serve sessions skills stats test token users vault help"
+	local verbs="add backup build chat clean connect connectors data decide deploy doctor embed extensions hash-password inspect invoke logs models new notes package restore routines serve sessions skills stats test token users vault help"
 	local globals="--help -h --version -v"
 	COMPREPLY=()
 
@@ -40,6 +40,7 @@ _bxagents_complete() {
 			"connect --projectRoot") COMPREPLY=($(compgen -d -- "$part")); compopt -o filenames 2>/dev/null ;;
 			"connectors --projectRoot") COMPREPLY=($(compgen -d -- "$part")); compopt -o filenames 2>/dev/null ;;
 			"data --projectRoot") COMPREPLY=($(compgen -d -- "$part")); compopt -o filenames 2>/dev/null ;;
+			"decide --projectRoot") COMPREPLY=($(compgen -d -- "$part")); compopt -o filenames 2>/dev/null ;;
 			"deploy --destination") COMPREPLY=($(compgen -d -- "$part")); compopt -o filenames 2>/dev/null ;;
 			"deploy --projectRoot") COMPREPLY=($(compgen -d -- "$part")); compopt -o filenames 2>/dev/null ;;
 			"deploy --target") COMPREPLY=($(compgen -W "digitalocean docker ftp local sftp ssh" -- "$part")) ;;
@@ -93,6 +94,7 @@ _bxagents_complete() {
 			connect) flags="--port= --projectRoot= --timeout= --token-env= --user=" ;;
 			connectors) flags="--dir= --json --projectRoot=" ;;
 			data) flags="--projectRoot=" ;;
+			decide) flags="--choices= --compare= --json --projectRoot= --provider= --question= --text= --type=" ;;
 			deploy) flags="--destination= --name= --projectRoot= --target=" ;;
 			doctor) flags="--json --projectRoot=" ;;
 			embed) flags="--agent= --color= --daily= --icon= --id= --max-chars= --name= --origin= --per-minute= --placeholder= --position= --profile= --projectRoot= --suggestions= --theme= --title= --tools= --welcome=" ;;

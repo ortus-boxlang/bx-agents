@@ -67,7 +67,7 @@ Every page has a **left menu** and a **header**. The menu has two groups, and ea
 | Group | Pages | Who sees it |
 |---|---|---|
 | Main | Chat, Conversations, Routines, Registry, Connectors, Memory, Vault, Settings | everyone who can sign in |
-| Admin | Agent, Gateways, Embeds, Logs, Access, Data and backups | [admins](#admins-and-members) only |
+| Admin | Agent, Decisions, Gateways, Embeds, Logs, Access, Data and backups | [admins](#admins-and-members) only |
 
 A member never sees the Admin group: an Admin page answers `403` to a member who is signed in, and the API refuses the routes behind it anyway. The menu shows only the pages this person may use, from the capabilities `GET /agent` reports. It folds to icons (the choice is remembered in the browser) and becomes a drawer on a phone. The header holds the agent's icon and title, a light or dark switch, and either **Password** (an agent without accounts) or who is signed in and **Sign out**. Extensions can add to the Chat page with [slots](extensions.md#the-web-page-slots-and-web).
 
@@ -132,6 +132,10 @@ For admins. **Composition** draws how the agent is put together: what reaches it
 ![The Files tab](../assets/webui/webui-agent-files.png)
 
 ![The Usage tab](../assets/webui/webui-agent-usage.png)
+
+### Decisions
+
+Shown to an admin when `Agent.yml` has a [`decisions`](models.md#decisions) block. **Try it** asks a yes or no, choice or score question about a text, and a second provider with **Compare with**, and shows each answer with its score. Nothing typed there is stored.
 
 ### Gateways
 

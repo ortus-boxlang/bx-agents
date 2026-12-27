@@ -1,0 +1,123 @@
+/**
+ * `bxAgents decide` and /decide, end to end on the mock provider.
+ */
+class extends="testbox.system.BaseSpec" {
+
+	/**
+	 * @return A new built project that decides with the mock provider
+	 */
+	private string function builtProject() {
+		var dir = createObject( "java", "java.nio.file.Files" ).createTempDirectory( "bxagents-decide-", [] ).toString()
+		fileWrite( dir & "/Agent.yml", "model: mock" & char( 10 ) & "decisions:" & char( 10 ) & "  provider: mock" & char( 10 ) )
+		fileWrite( dir & "/instructions.md", "You are a test agent." )
+		new "models.cli.Build@bxagents"().run( { projectRoot : dir } )
+		return dir
+	}
+
+	/**
+	 * @choice Who the chat asks, changed by the command
+	 * @history What was said
+	 *
+	 * @return The reply of /decide with these arguments, as plain text
+	 */
+	private string function typed( required string args, required struct choice, array history = [] ) {
+		var chosen = arguments.choice
+		var said = arguments.history
+		var chat = { decisionChoice : () => chosen, history : () => said }
+		var context = new bxagents.models.chat.commands.CommandContext( chat, "tui", true )
+		var command = new bxagents.models.chat.commands.builtin.Decide()
+		return jsonSerialize( command.run( context, arguments.args ).blocks() )
+	}
+
+	/**
+	 * Forgets the database a built agent pointed this process at, and removes the project, so later specs
+	 * get their own data home
+	 */
+	private void function forgetProject() {
+		var jvm = createObject( "java", "java.lang.System" )
+		if ( variables.usesDefaultPath ) {
+			jvm.clearProperty( "BXAGENTS_DB" )
+			jvm.clearProperty( "bxagents.db.chosen" )
+		}
+		if ( len( variables.dir ?: "" ) && directoryExists( variables.dir ) ) {
+			directoryDelete( variables.dir, true )
+		}
+	}
+
+	/**
+	 * Remembers whether a database had been named before these specs
+	 */
+	function beforeAll() {
+		variables.usesDefaultPath = !len( getSystemSetting( "BXAGENTS_DB", "" ) )
+	}
+
+	/**
+	 * Undoes what loading the built agent set up
+	 */
+	function afterAll() {
+		forgetProject()
+	}
+
+	/**
+	 * The specs
+	 */
+	function run() {
+		describe( "bxAgents decide", function() {
+
+			beforeEach( function() {
+				variables.dir = variables.dir ?: builtProject()
+			} )
+
+			it( "lists the providers", function() {
+				var result = new "models.cli.Decide@bxagents"().run( { projectRoot : dir, _positional : "providers" } )
+				expect( result.message ).toInclude( "typesafe" ).toInclude( "openrouter" )
+			} )
+
+			it( "asks a question and prints the answer as JSON", function() {
+				var result = new "models.cli.Decide@bxagents"().run( { projectRoot : dir, _positional : "ask", question : "Is this spam?", text : "Buy followers now", json : true } )
+				expect( result.exitCode ).toBe( 0, result.message )
+				var rows = jsonDeserialize( result.message )
+				expect( rows[ 1 ].provider ).toBe( "mock" )
+				expect( [ "yes", "no" ] ).toInclude( rows[ 1 ].answer )
+			} )
+
+			it( "picks from --choices", function() {
+				var result = new "models.cli.Decide@bxagents"().run( { projectRoot : dir, _positional : "ask", question : "Which team?", text : "A price please", choices : "sales,support", json : true } )
+				expect( [ "sales", "support" ] ).toInclude( jsonDeserialize( result.message )[ 1 ].answer )
+			} )
+
+			it( "needs a built project", function() {
+				var empty = createObject( "java", "java.nio.file.Files" ).createTempDirectory( "bxagents-decide-empty-", [] ).toString()
+				expect( () => new "models.cli.Decide@bxagents"().run( { projectRoot : empty, _positional : "providers" } ) ).toThrow( "BxAgents.NotBuilt" )
+			} )
+
+		} )
+
+		describe( "/decide", function() {
+
+			it( "judges the last message, or the text after the bar", function() {
+				var choice = { provider : "mock", compare : "" }
+				expect( typed( "Is this spam?", choice, [ { role : "you", text : "Buy followers now" } ] ) ).toInclude( "p of yes" )
+				expect( typed( "Is this spam? | Buy followers now", choice ) ).toInclude( "p of yes" )
+			} )
+
+			it( "says what is missing when there is nothing to judge", function() {
+				expect( typed( "Is this spam?", { provider : "mock", compare : "" } ) ).toInclude( "no message to judge" )
+				expect( typed( "", { provider : "mock", compare : "" } ) ).toInclude( "Type a question" )
+			} )
+
+			it( "changes who it asks and compares with, for this chat", function() {
+				var choice = { provider : "", compare : "" }
+				typed( "model typesafe", choice )
+				typed( "compare openrouter", choice )
+				expect( choice ).toBe( { provider : "typesafe", compare : "openrouter" } )
+				typed( "compare off", choice )
+				expect( choice.compare ).toBe( "" )
+				expect( typed( "model claude", choice ) ).toInclude( "has no decisions" )
+				expect( typed( "model", choice ) ).toInclude( "typesafe" )
+			} )
+
+		} )
+	}
+
+}

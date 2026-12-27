@@ -69,6 +69,11 @@ class {
 				summary : "Who the server takes the caller to be: id, scope and where the call came from", returns : "json" } } ),
 			ApiContract::route( "/volumes", "volumes", "About the agent", { get : {
 				summary : "The folders the agent may use, by name and mode. Never a folder on the machine", returns : "json" } } ),
+			ApiContract::route( "/decisions/ask", "askDecision", "About the agent", { post : {
+				summary : "Asks a decision model a yesno, choice or score question about a text, and a second provider with compare. Nothing is stored. Admin only",
+				body : { text : "string", question : "string", type : "string?", choices : "array?", provider : "string?", compare : "string?" }, returns : "json" } }, false, true ),
+			ApiContract::route( "/decisions", "decisions", "About the agent", { get : {
+				summary : "The providers that can answer decisions, whether each has its key, and which is configured. Admin only", returns : "json" } }, false, true ),
 			ApiContract::route( "/logs/stream", "logsStream", "About the agent", { get : {
 				summary : "One log, live: lines frames with what is written from now on, and reset when the file was rotated. Ends after ten minutes. Admin only",
 				query : { area : "string", level : "string?", q : "string?" }, returns : "sse" } }, false, true ),

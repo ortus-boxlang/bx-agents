@@ -349,6 +349,7 @@ class {
 				"tokens"        : keepsTokens() && arguments.caller.isAdmin(),
 				"embeds"        : keepsEmbeds() && arguments.caller.isAdmin(),
 				"logs"          : !isNull( variables.appData ) && arguments.caller.isAdmin(),
+				"decisions"     : arguments.caller.isAdmin() && len( new "models.decisions.DecisionRunner@bxagents"().configured() ) > 0,
 				"gateways"      : !isNull( variables.gatewayInfo ) && arguments.caller.isAdmin(),
 				"status"        : new "models.extensions.ServedStatus@bxagents"().available(),
 				"slots"         : new "models.extensions.ServedSlots@bxagents"().available()
@@ -514,6 +515,40 @@ class {
 		var library = new "models.skills.SkillLibrary@bxagents"( isNull( variables.appData ) ? "" : variables.appData.home() )
 		var found = library.read( arguments.name )
 		return found.isEmpty() ? Outcome::failed( "not_found", "There is no skill called [#trim( arguments.name )#]" ) : Outcome::done( found )
+	}
+
+	/**
+	 * The decision providers, for the Decisions page.
+	 *
+	 * @caller The Caller; only an admin may
+	 *
+	 * @return An Outcome: { configured, providers : [ { name, ready, keyEnvVar, isDefault } ] }
+	 */
+	any function decisions( required any caller ) {
+		if ( !arguments.caller.isAdmin() ) {
+			return Outcome::failed( "forbidden", "Only an admin may see the decision providers" )
+		}
+		var runner = new "models.decisions.DecisionRunner@bxagents"()
+		return Outcome::done( { "configured" : runner.configured(), "providers" : runner.providers() } )
+	}
+
+	/**
+	 * Asks a decision model about a text. Nothing is stored.
+	 *
+	 * @caller The Caller; only an admin may
+	 * @query See models.decisions.DecisionRunner
+	 *
+	 * @return An Outcome: { results : [ ... ] }, or bad_request when the question cannot be asked
+	 */
+	any function askDecision( required any caller, required struct query ) {
+		if ( !arguments.caller.isAdmin() ) {
+			return Outcome::failed( "forbidden", "Only an admin may ask a decision model here" )
+		}
+		try {
+			return Outcome::done( new "models.decisions.DecisionRunner@bxagents"().ask( arguments.query ) )
+		} catch ( "BxAgents.InvalidDecision" e ) {
+			return Outcome::failed( "bad_request", e.message )
+		}
 	}
 
 	/**

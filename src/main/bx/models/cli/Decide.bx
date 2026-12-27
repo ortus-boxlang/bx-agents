@@ -1,0 +1,93 @@
+/**
+ * `decide` CLI verb - ask a decision model a yes/no, choice or score question about a text.
+ *
+ *   bxAgents decide providers [--json]
+ *   bxAgents decide ask --question="Is this spam?" --text="Buy followers now" [--choices=a,b] [--type=score]
+ *                       [--provider=NAME] [--compare=NAME] [--json]
+ *
+ * Needs a built project: the provider, model and key variable are the ones the built app carries. Exits 1 when
+ * a provider does not answer.
+ */
+import bxModules.bxagents.models.cli.support.CliTable;
+
+class extends="BaseVerb" {
+
+	/**
+	 * What this verb is: read by the dispatcher, the help, the completions and the reference page.
+	 */
+	struct function meta() {
+		return {
+			name : "decide",
+			group : "MANAGE YOUR AGENT",
+			position : 5,
+			description : "Ask a decision model a question",
+			usage : "<action> [options]",
+			actions : [ { name : "providers" }, { name : "ask" } ],
+			options : [
+				{ name : "question", display : "--question=<text>", description : "The question to ask.", takesValue : true },
+				{ name : "text", display : "--text=<text>", description : "The text to judge.", takesValue : true },
+				{ name : "choices", display : "--choices=<a,b>", description : "Options to pick from, or score levels from low to high.", takesValue : true },
+				{ name : "type", display : "--type=<type>", description : "yesno, choice or score. Default: choice with --choices, else yesno.", takesValue : true },
+				{ name : "provider", display : "--provider=<name>", description : "Ask this provider instead of the configured one.", takesValue : true },
+				{ name : "compare", display : "--compare=<name>", description : "Also ask this provider.", takesValue : true },
+				{ name : "json", description : "Print results as JSON." }
+			],
+			examples : [ "decide providers", "decide ask --question=""Is this spam?"" --text=""Buy followers now""" ],
+			note : "Uses the last build. Asking makes real provider calls. Nothing you type is stored.",
+			subcommand : true
+		}
+	}
+
+	/**
+	 * `decide providers`: who can decide, and whose key is set
+	 *
+	 * @return { exitCode, message }
+	 */
+	function handleProviders() {
+		var rows = runner().providers()
+		return asJson( rows, () => {
+			var data = rows.map( r => [ r.name, r.isDefault ? "yes" : "", r.keyEnvVar, r.ready ? "set" : "MISSING" ] )
+			return CliTable::render( headers = [ "Provider", "Configured", "Key variable", "Key" ], rows = data )
+		} )
+	}
+
+	/**
+	 * `decide ask`: one question about one text
+	 *
+	 * @return { exitCode (1 when a provider did not answer), message }
+	 */
+	function handleAsk() {
+		var choices = trim( option( "choices" ) ).listToArray()
+		var type = trim( option( "type" ) )
+		var results = runner().ask( {
+			text     : option( "text" ),
+			question : option( "question" ),
+			choices  : choices,
+			type     : len( type ) ? type : ( choices.len() ? "choice" : "yesno" ),
+			provider : option( "provider" ),
+			compare  : option( "compare" )
+		} ).results
+		var exitCode = results.filter( r => !r.ok ).len() ? 1 : 0
+		if ( isOptionSet( "json" ) ) {
+			return exitWith( exitCode, jsonSerialize( results ) )
+		}
+		var data = results.map( r => [ r.provider, r.model, r.ok ? r.answer : "FAILED", r.ok ? numberFormat( r.score, "0.00" ) : r.error, "#r.ms# ms" ] )
+		return exitWith( exitCode, CliTable::render( headers = [ "Provider", "Model", "Answer", "Score", "Time" ], rows = data, alignRight = [ 5 ] ) )
+	}
+
+	/**
+	 * @return A runner over the built app's settings
+	 *
+	 * @throws BxAgents.NotBuilt
+	 */
+	private any function runner() {
+		var loader = new "models.cli.support.BuiltAgent@bxagents"()
+		if ( !loader.isBuilt( projectRoot() ) ) {
+			throw( type = "BxAgents.NotBuilt", message = "No build found at [#projectRoot()#/.build] - run `build` first" )
+		}
+		// loading the agent applies the app's bx-ai settings to this process
+		loader.load( projectRoot() )
+		return new "models.decisions.DecisionRunner@bxagents"()
+	}
+
+}

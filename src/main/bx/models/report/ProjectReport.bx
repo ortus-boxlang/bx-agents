@@ -492,7 +492,18 @@ class {
 			if ( len( slotEnv ) ) {
 				noteEnv( arguments.envUse, slotEnv, "#slot# (#s.provider#)" )
 			}
-			slots.append( { slot : slot, provider : s.provider ?: "", model : s.model ?: "", detail : detail.toList( ", " ) } )
+			slots.append( { slot : slot, provider : s.provider ?: "", model : s.model ?: "", detail : detail.toList( ", " ), apiKeyEnvVar : "" } )
+		}
+		var decisions = isStruct( c.decisions ?: "" ) ? c.decisions : {}
+		if ( len( decisions.provider ?: "" ) && decisions.provider != "mock" ) {
+			var fallback = isArray( decisions.fallback ?: "" ) ? decisions.fallback : []
+			var keyVar = len( decisions.apiKeyEnv ?: "" ) ? decisions.apiKeyEnv : keyVarOf( decisions.provider )
+			noteEnv( arguments.envUse, keyVar, "decisions (#decisions.provider#)" )
+			slots.append( { slot : "decisions", provider : decisions.provider, model : decisions.model ?: "", detail : fallback.len() ? "fallback #fallback.toList( ', ' )#" : "", apiKeyEnvVar : keyVar } )
+			for ( var name in fallback ) {
+				noteEnv( arguments.envUse, keyVarOf( name ), "decisions fallback (#name#)" )
+				slots.append( { slot : "decisions fallback", provider : name, model : "", detail : "", apiKeyEnvVar : keyVarOf( name ) } )
+			}
 		}
 		return {
 			provider       : defaults.provider ?: ( c.provider ?: "" ),
@@ -763,9 +774,19 @@ class {
 			note( own, "profile #profile.name#" )
 		}
 		for ( var slot in arguments.ai.slots ) {
-			note( variables.catalog.provider( slot.provider ).envVar ?: "", slot.slot )
+			note( len( slot.apiKeyEnvVar ) ? slot.apiKeyEnvVar : ( variables.catalog.provider( slot.provider ).envVar ?: "" ), slot.slot )
 		}
 		return order.map( name => { name : name, usedBy : uses[ name ], set : len( getSystemSetting( name, "" ) ) > 0 } )
+	}
+
+	/**
+	 * @provider A provider name
+	 *
+	 * @return The variable its key is usually read from
+	 */
+	private string function keyVarOf( required string provider ) {
+		var known = variables.catalog.provider( arguments.provider ).envVar ?: ""
+		return len( known ) ? known : uCase( arguments.provider ) & "_API_KEY"
 	}
 
 	/**
