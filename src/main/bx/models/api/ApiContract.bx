@@ -69,6 +69,12 @@ class {
 				summary : "Who the server takes the caller to be: id, scope and where the call came from", returns : "json" } } ),
 			ApiContract::route( "/volumes", "volumes", "About the agent", { get : {
 				summary : "The folders the agent may use, by name and mode. Never a folder on the machine", returns : "json" } } ),
+			ApiContract::route( "/runs/get", "runDetail", "About the agent", { get : {
+				summary : "One traced run with its steps and its subagent runs: names, counts and times, never content. Admin only",
+				query : { id : "string" }, returns : "json" } }, false, true ),
+			ApiContract::route( "/runs", "runs", "About the agent", { get : {
+				summary : "The traced runs, newest first. enabled is false until the project turns tracing on. Admin only",
+				query : { days : "integer?", agent : "string?", status : "string?", limit : "integer?" }, returns : "json" } }, false, true ),
 			ApiContract::route( "/decisions/ask", "askDecision", "About the agent", { post : {
 				summary : "Asks a decision model a yesno, choice or score question about a text, and a second provider with compare. Nothing is stored. Admin only",
 				body : { text : "string", question : "string", type : "string?", choices : "array?", provider : "string?", compare : "string?" }, returns : "json" } }, false, true ),

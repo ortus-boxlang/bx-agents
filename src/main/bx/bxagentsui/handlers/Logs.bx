@@ -8,7 +8,8 @@ class extends="BaseHandler" {
 	 */
 	function index( event, rc, prc ) {
 		// the area to open and a search to start with, as the Gateways page links them: /logs/gateways?q=slack
-		prc.logs = { area : rc.area ?: "agent", query : rc.q ?: "" }
+		// a line's run can only be opened while runs are traced
+		prc.logs = { area : rc.area ?: "agent", query : rc.q ?: "", traced : new "models.tracing.TraceRecorder@bxagents"().enabled() }
 		showPage( event, prc, "logs", "logs/index" )
 	}
 

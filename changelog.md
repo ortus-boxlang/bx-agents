@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **New: run tracing.** `tracing: { enabled: true }` in `Agent.yml` records each agent run and its model and tool calls (names, counts and times, never content) for the admin **Activity** page (`GET /runs`, `GET /runs/get`). Log lines of a run end with `run=<id>`. Old runs are removed after `keepDays` (30).
+
 - **New: decision models.** `decisions:` in `Agent.yml` names a provider that answers yes or no, choice and score questions. Try it with `bxAgents decide providers` and `bxAgents decide ask`, `/decide` in the terminal chat, and the admin **Decisions** page (`GET /decisions`, `POST /decisions/ask`). Nothing typed there is stored. `doctor` reports a missing key.
 - **Changed: bx-ai 3.9.0.**
 - **Changed: a new conversation is listed as `New conversation - <id>` until its first turn is kept, then titled from what memory kept.** The title was made from what the person typed, before middleware ran, and only renamed after the turn. A privacy guard that removes an SSN before the run kept it out of memory, but the raw text had already been written to the chat database once, and the write-ahead log could still hold it. Now the typed text is never written to the list: web, API and terminal turns, and chats from gateways, all start with the placeholder, and `SessionStore.settleTitle()` names the conversation from the first user message memory kept. `Conversations.refreshCount()` no longer takes the turn's text. A title a person chose is never touched.
