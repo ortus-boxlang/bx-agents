@@ -143,6 +143,22 @@ class {
 	}
 
 	/**
+	 * What a surface checks a picture against: with the router on, a picture goes to a profile that can see it, whatever
+	 * the default can do. A run the router leaves alone (a pinned profile) keeps its model's limits.
+	 *
+	 * @facts ModelFacts of the model the run would use without the router
+	 * @agentName The agent
+	 *
+	 * @return The same facts, with vision unknown when the router may send the picture elsewhere
+	 */
+	struct function seeing( required struct facts, required string agentName ) {
+		if ( arguments.facts.vision == "no" && !bxModules.bxagents.models.router.RouterInterceptor::isPinned( arguments.agentName ) && mayAcceptImages() ) {
+			arguments.facts.vision = ""
+		}
+		return arguments.facts
+	}
+
+	/**
 	 * @return What the web app saved, or an empty struct. An app with no database still routes by its file
 	 */
 	private struct function savedSettings() {

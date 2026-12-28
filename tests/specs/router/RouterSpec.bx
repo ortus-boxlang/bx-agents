@@ -105,6 +105,16 @@ class extends="testbox.system.BaseSpec" {
 				expect( route.profile ).toBe( "coder" )
 			} )
 
+			it( "lets a picture through only when the router may send it to a profile that sees", function() {
+				var settings = new bxagents.models.router.RouterSettings()
+
+				expect( settings.seeing( { vision : "no" }, "routed" ).vision ).toBe( "" )
+
+				bxagents.models.router.RouterInterceptor::pin( "routed", true )
+				expect( settings.seeing( { vision : "no" }, "routed" ).vision ).toBe( "no" )
+				bxagents.models.router.RouterInterceptor::pin( "routed", false )
+			} )
+
 			it( "adds the route as a step of the traced run", function() {
 				live.bxagents.tracing = { keepDays : 30 }
 				var recorder = new bxagents.models.tracing.TraceRecorder()

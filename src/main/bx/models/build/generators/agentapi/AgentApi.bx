@@ -393,7 +393,8 @@ class {
 	}
 
 	/**
-	 * One turn as a stream of the frames thread, chunk and done (and error). The same body as invoke. Use events
+	 * One turn as a stream of the frames thread, chunk and done (and error, and route when the router picked a
+	 * profile). The same body as invoke. Use events
 	 * for a stream that also reports tool calls and pauses for approval.
 	 */
 	function stream( event, rc, prc ) {
@@ -411,7 +412,7 @@ class {
 			return
 		}
 		event.setHTTPHeader( name : "X-Thread-Id", value : prepared.data().threadId )
-		return streamTurn( prepared.data(), [ "thread", "chunk", "done", "error" ] )
+		return streamTurn( prepared.data(), [ "thread", "route", "chunk", "done", "error" ] )
 	}
 
 	/**

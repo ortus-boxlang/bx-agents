@@ -115,9 +115,8 @@ class {
 		}
 		if ( images.len() ) {
 			var facts = new "models.runtime.ModelFacts@bxagents"().of( len( options.profile ?: "" ) ? options.profile : ( variables.agent.getConfig().profile ?: "" ) )
-			// with the router on, a picture goes to a profile that can see it, whatever the default can do
-			if ( facts.vision == "no" && !len( options.profile ?: "" ) && new "models.router.RouterSettings@bxagents"().mayAcceptImages() ) {
-				facts.vision = ""
+			if ( !len( options.profile ?: "" ) ) {
+				facts = new "models.router.RouterSettings@bxagents"().seeing( facts, variables.agent.getAgentName() )
 			}
 			var built = new "models.chat.MessageBuilder@bxagents"().build( input, images, facts )
 			if ( !built.ok ) {

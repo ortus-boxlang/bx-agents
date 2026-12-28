@@ -27,11 +27,15 @@ class {
 	 * @actor Who changed them
 	 */
 	void function save( required string name, required struct value, required string actor ) {
-		variables.store.exec( "DELETE FROM app_settings WHERE name = :name", { name : arguments.name } )
-		variables.store.exec(
-			"INSERT INTO app_settings ( name, value, updatedBy, updatedAt ) VALUES ( :name, :value, :actor, :at )",
-			{ name : arguments.name, value : jsonSerialize( arguments.value ), actor : left( arguments.actor, 255 ), at : stamp() }
-		)
+		var row = { name : arguments.name, value : jsonSerialize( arguments.value ), actor : left( arguments.actor, 255 ), at : stamp() }
+		// the row is changed in place, so a run routing right now never finds it missing; the lock keeps two first saves apart
+		lock name="bxagents-settings" type="exclusive" timeout="30" {
+			if ( load( arguments.name ).isEmpty() ) {
+				variables.store.exec( "INSERT INTO app_settings ( name, value, updatedBy, updatedAt ) VALUES ( :name, :value, :actor, :at )", row )
+			} else {
+				variables.store.exec( "UPDATE app_settings SET value = :value, updatedBy = :actor, updatedAt = :at WHERE name = :name", row )
+			}
+		}
 		audit( arguments.actor, "#arguments.name#.save", jsonSerialize( arguments.value ) )
 	}
 
