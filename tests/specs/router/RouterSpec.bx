@@ -42,7 +42,7 @@ class extends="testbox.system.BaseSpec" {
 				live.profiles = duplicate( static.PROFILES )
 				live.decisions = { defaultProvider : "mock" }
 				live.defaultProfile = "fast"
-				variables.router = new bxagents.models.router.RouterInterceptor()
+				variables.router = new bxModules.bxagents.models.router.RouterInterceptor()
 				BoxRegisterInterceptor( router, [ "beforeAIAgentRun" ] )
 			} )
 
@@ -65,21 +65,49 @@ class extends="testbox.system.BaseSpec" {
 				}
 			} )
 
-			it( "answers a run with the picked profile, and leaves a chosen or pinned one alone", function() {
-				var agent = aiAgent( name : "routed", model : new bxModules.bxai.models.runnables.AiModel( service : aiService( "mock" ).setResponses( [ "own" ] ) ) )
+			it( "announces the route of a real agent run", function() {
+				// listened for, not taken: a spec that started a generated app leaves a router of its own behind
+				var routes = []
+				var listener = ( data ) => {
+					routes.append( data.route )
+				}
+				BoxRegisterInterceptor( listener, [ "onBxAgentsRoute" ] )
+				try {
+					aiAgent( name : "routed", model : new bxModules.bxai.models.runnables.AiModel( service : aiService( "mock" ) ) ).run( "hello", {}, { userId : "ana" } )
+				} finally {
+					BoxUnregisterInterceptor( listener, [ "onBxAgentsRoute" ] )
+				}
+				expect( routes ).notToBeEmpty()
+				expect( [ "fast", "coder" ] ).toInclude( routes[ 1 ].profile )
+				expect( routes[ 1 ].reason ).toBe( "picked", jsonSerialize( routes[ 1 ] ) )
+			} )
 
-				agent.run( "hello", {}, { threadId : "t-1", userId : "ana" } )
-				var route = bxagents.models.router.RouterInterceptor::take( "t-1" )
-				expect( [ "fast", "coder" ] ).toInclude( route.profile )
-				expect( route.reason ).toBe( "picked", jsonSerialize( route ) )
+			it( "sets the profile of a run, and leaves a chosen or pinned one alone", function() {
+				var context = ( options ) => {
+					return {
+						runId       : "r-1",
+						parentRunId : "",
+						threadId    : "t-1",
+						agent       : { getAgentName : () => "routed" },
+						messages    : [ { role : "user", content : "hello" } ],
+						options     : options
+					}
+				}
 
-				agent.run( "hello", {}, { threadId : "t-2", userId : "ana", profile : "fast" } )
-				expect( bxagents.models.router.RouterInterceptor::take( "t-2" ) ).toBeEmpty()
+				var open = context( {} )
+				router.beforeAIAgentRun( open )
+				expect( [ "fast", "coder" ] ).toInclude( open.options.profile )
+				expect( bxModules.bxagents.models.router.RouterInterceptor::take( "t-1" ).profile ).toBe( open.options.profile )
 
-				bxagents.models.router.RouterInterceptor::pin( "routed", true )
-				agent.run( "hello", {}, { threadId : "t-3", userId : "ana" } )
-				bxagents.models.router.RouterInterceptor::pin( "routed", false )
-				expect( bxagents.models.router.RouterInterceptor::take( "t-3" ) ).toBeEmpty()
+				var chosen = context( { profile : "mine" } )
+				router.beforeAIAgentRun( chosen )
+				expect( chosen.options.profile ).toBe( "mine" )
+
+				bxModules.bxagents.models.router.RouterInterceptor::pin( "routed", true )
+				var held = context( {} )
+				router.beforeAIAgentRun( held )
+				bxModules.bxagents.models.router.RouterInterceptor::pin( "routed", false )
+				expect( held.options ).toBeEmpty()
 			} )
 
 			it( "lets what the web app saved win over the file, until it is reset", function() {
@@ -110,9 +138,9 @@ class extends="testbox.system.BaseSpec" {
 
 				expect( settings.seeing( { vision : "no" }, "routed" ).vision ).toBe( "" )
 
-				bxagents.models.router.RouterInterceptor::pin( "routed", true )
+				bxModules.bxagents.models.router.RouterInterceptor::pin( "routed", true )
 				expect( settings.seeing( { vision : "no" }, "routed" ).vision ).toBe( "no" )
-				bxagents.models.router.RouterInterceptor::pin( "routed", false )
+				bxModules.bxagents.models.router.RouterInterceptor::pin( "routed", false )
 			} )
 
 			it( "adds the route as a step of the traced run", function() {
