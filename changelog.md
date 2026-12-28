@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **New: a model router.** `router: { models: { from: [fast, planner] } }` lets the decision model pick the profile for each message, on every surface. The web app gets **Decisions > Router** (`GET`/`POST /router`, `/router/reset`, `/router/try`), the chat shows the profile used, Activity shows the route as a step, and `bxAgents add router` writes the block.
+
 - **New: run tracing.** `tracing: { enabled: true }` in `Agent.yml` records each agent run and its model and tool calls (names, counts and times, never content) for the admin **Activity** page (`GET /runs`, `GET /runs/get`). Log lines of a run end with `run=<id>`. Old runs are removed after `keepDays` (30).
 
 - **New: decision models.** `decisions:` in `Agent.yml` names a provider that answers yes or no, choice and score questions. Try it with `bxAgents decide providers` and `bxAgents decide ask`, `/decide` in the terminal chat, and the admin **Decisions** page (`GET /decisions`, `POST /decisions/ask`). Nothing typed there is stored. `doctor` reports a missing key.

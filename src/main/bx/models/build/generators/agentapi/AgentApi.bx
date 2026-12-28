@@ -393,7 +393,8 @@ class {
 	}
 
 	/**
-	 * One turn as a stream of the frames thread, chunk and done (and error). The same body as invoke. Use events
+	 * One turn as a stream of the frames thread, chunk and done (and error, and route when the router picked a
+	 * profile). The same body as invoke. Use events
 	 * for a stream that also reports tool calls and pauses for approval.
 	 */
 	function stream( event, rc, prc ) {
@@ -411,7 +412,7 @@ class {
 			return
 		}
 		event.setHTTPHeader( name : "X-Thread-Id", value : prepared.data().threadId )
-		return streamTurn( prepared.data(), [ "thread", "chunk", "done", "error" ] )
+		return streamTurn( prepared.data(), [ "thread", "route", "chunk", "done", "error" ] )
 	}
 
 	/**
@@ -787,6 +788,40 @@ class {
 			return
 		}
 		answer( event, service().runDetail( callerOf( event ), toString( rc.id ?: "" ) ) )
+	}
+
+	/**
+	 * GET the router's settings; POST { enabled, from, minConfidence?, descriptions? } saves them. Admin only.
+	 */
+	function router( event, rc, prc ) {
+		if ( refused( event ) ) {
+			return
+		}
+		if ( event.getHTTPMethod() == "POST" ) {
+			answer( event, service().saveRouter( callerOf( event ), bodyOf( event ) ) )
+			return
+		}
+		answer( event, service().router( callerOf( event ) ) )
+	}
+
+	/**
+	 * Goes back to the router settings of Agent.yml. Admin only.
+	 */
+	function resetRouter( event, rc, prc ) {
+		if ( refused( event ) ) {
+			return
+		}
+		answer( event, service().resetRouter( callerOf( event ) ) )
+	}
+
+	/**
+	 * Body: { text }. Which profile the router would pick. Admin only.
+	 */
+	function tryRouter( event, rc, prc ) {
+		if ( refused( event ) ) {
+			return
+		}
+		answer( event, service().tryRouter( callerOf( event ), bodyOf( event ) ) )
 	}
 
 	/**

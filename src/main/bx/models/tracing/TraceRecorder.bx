@@ -37,7 +37,7 @@ class {
 		}
 		lock name="bxagents-trace-recorder" type="exclusive" timeout="30" {
 			if ( !static.started ) {
-				BoxRegisterInterceptor( this, [ "beforeAIAgentRun", "onAIAgentRunEnd", "onAIChatResponse", "onAITokenCount", "afterAIToolExecute", "onAIToolError" ] )
+				BoxRegisterInterceptor( this, [ "beforeAIAgentRun", "onAIAgentRunEnd", "onAIChatResponse", "onAITokenCount", "afterAIToolExecute", "onAIToolError", "onBxAgentsRoute" ] )
 				static.started = true
 			}
 		}
@@ -85,6 +85,18 @@ class {
 			if ( data.status == "error" ) {
 				new "models.logs.Logger@bxagents"().write( "agent", "error", "Run failed (#data.errorType#) run=#data.runId#", data.agentName )
 			}
+		} )
+	}
+
+	/**
+	 * The router picked the run's model.
+	 *
+	 * @data { runId, route : { profile, score, ms, reason } }
+	 */
+	void function onBxAgentsRoute( required struct data ) {
+		safely( () => {
+			var route = data.route
+			step( data.runId, { type : "route", name : route.profile, ms : route.ms, status : route.reason == "picked" ? "ok" : route.reason, score : route.score } )
 		} )
 	}
 

@@ -321,7 +321,7 @@ class {
 	any function about( required any caller ) {
 		var config = variables.agent.getConfig()
 		var modelLabel = tree().modelLabel( config )
-		var facts = new "models.runtime.ModelFacts@bxagents"().of( config.profile ?: "" )
+		var facts = new "models.router.RouterSettings@bxagents"().seeing( new "models.runtime.ModelFacts@bxagents"().of( config.profile ?: "" ), variables.agent.getAgentName() )
 		return Outcome::done( {
 			"name"          : config.name ?: "",
 			"description"   : config.description ?: "",
@@ -560,6 +560,106 @@ class {
 		var store = new "models.tracing.TraceStore@bxagents"( new "models.notes.NotesWiring@bxagents"().store() )
 		store.prune( getModuleInfo( "bxai" ).settings.bxagents.tracing.keepDays ?: 30 )
 		return store
+	}
+
+	/**
+	 * The model router, for the Router tab.
+	 *
+	 * @caller The Caller; only an admin may
+	 *
+	 * @return An Outcome: { enabled, source, minConfidence, profiles : [ ... ] }, see models.router.RouterSettings
+	 */
+	any function router( required any caller ) {
+		if ( !arguments.caller.isAdmin() ) {
+			return Outcome::failed( "forbidden", "Only an admin may see the router" )
+		}
+		var settings = new "models.router.RouterSettings@bxagents"()
+		var effective = settings.effective()
+		return Outcome::done( {
+			"enabled"       : effective.enabled,
+			"source"        : effective.source,
+			"minConfidence" : effective.minConfidence,
+			"profiles"      : settings.profiles( effective )
+		} )
+	}
+
+	/**
+	 * Saves the router settings, which win over the file from now on.
+	 *
+	 * @caller The Caller; only an admin may
+	 * @body { enabled, from, minConfidence?, descriptions? }
+	 *
+	 * @return An Outcome: what router() gives, or bad_request when the choice can not be made
+	 */
+	any function saveRouter( required any caller, required struct body ) {
+		if ( !arguments.caller.isAdmin() ) {
+			return Outcome::failed( "forbidden", "Only an admin may change the router" )
+		}
+		var settings = new "models.router.RouterSettings@bxagents"()
+		var enabled = arguments.body.enabled ?: false
+		var from = arguments.body.from ?: []
+		var confidence = arguments.body.minConfidence ?: settings.effective().minConfidence
+		var descriptions = arguments.body.descriptions ?: {}
+		if ( !isBoolean( enabled ) || !isArray( from ) || !isStruct( descriptions ) || !settings.isConfidence( confidence ) ) {
+			return Outcome::failed( "bad_request", "Send enabled, from (a list of profiles), minConfidence from 0 to 1 and descriptions" )
+		}
+		if ( enabled ) {
+			if ( !len( new "models.decisions.DecisionRunner@bxagents"().configured() ) ) {
+				return Outcome::failed( "bad_request", "The router needs a decision model. Add decisions.provider to Agent.yml" )
+			}
+			var problems = settings.choiceProblems( from, getModuleInfo( "bxai" ).settings.profiles ?: {}, descriptions )
+			if ( problems.len() ) {
+				return Outcome::failed( "bad_request", problems.toList( "; " ) )
+			}
+		}
+		routerStore().save( "router", { "enabled" : enabled ? true : false, "from" : from, "minConfidence" : val( confidence ), "descriptions" : descriptions }, arguments.caller.id() )
+		new "models.router.RouterInterceptor@bxagents"().start()
+		return router( arguments.caller )
+	}
+
+	/**
+	 * Goes back to the file's router settings.
+	 *
+	 * @caller The Caller; only an admin may
+	 *
+	 * @return An Outcome: what router() gives
+	 */
+	any function resetRouter( required any caller ) {
+		if ( !arguments.caller.isAdmin() ) {
+			return Outcome::failed( "forbidden", "Only an admin may change the router" )
+		}
+		routerStore().reset( "router", arguments.caller.id() )
+		return router( arguments.caller )
+	}
+
+	/**
+	 * Which profile the router would pick for a text. Nothing is stored.
+	 *
+	 * @caller The Caller; only an admin may
+	 * @body { text }
+	 *
+	 * @return An Outcome: { profile, score, scores, ms, reason }
+	 */
+	any function tryRouter( required any caller, required struct body ) {
+		if ( !arguments.caller.isAdmin() ) {
+			return Outcome::failed( "forbidden", "Only an admin may try the router" )
+		}
+		var text = arguments.body.text ?: ""
+		if ( !isSimpleValue( text ) || !len( trim( text ) ) ) {
+			return Outcome::failed( "bad_request", "text is required" )
+		}
+		var settings = new "models.router.RouterSettings@bxagents"().effective()
+		if ( settings.from.len() < 2 || !len( new "models.decisions.DecisionRunner@bxagents"().configured() ) ) {
+			return Outcome::failed( "bad_request", "Pick at least two profiles and a decision model first" )
+		}
+		return Outcome::done( new "models.router.ModelRouter@bxagents"( settings ).pick( [ text ] ) )
+	}
+
+	/**
+	 * @return Where the web app's settings are kept
+	 */
+	private any function routerStore() {
+		return new "models.router.SettingsStore@bxagents"( new "models.notes.NotesWiring@bxagents"().store() )
 	}
 
 	/**

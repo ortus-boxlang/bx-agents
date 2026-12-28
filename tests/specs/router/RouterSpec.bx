@@ -1,0 +1,177 @@
+/**
+ * The model router: its settings, what it picks, and that a real agent run is answered by the picked profile.
+ */
+class extends="testbox.system.BaseSpec" {
+
+	static {
+		PROFILES = {
+			fast  : { description : "Greetings and short questions", provider : "mock" },
+			coder : { description : "Writing code", provider : "mock" }
+		}
+	}
+
+	/**
+	 * The specs
+	 */
+	function run() {
+		describe( "router settings", function() {
+
+			it( "needs two described profiles and a decision model", function() {
+				var settings = new bxagents.models.router.RouterSettings()
+				var config = { profiles : static.PROFILES, decisions : { provider : "mock" } }
+				expect( settings.problems( { models : { from : [ "fast", "coder" ] } }, config ) ).toBeEmpty()
+				expect( settings.problems( { models : { from : [ "fast", "nope" ] }, minConfidence : 2 }, {} ) ).toHaveLength( 4 )
+				expect( settings.settings( { models : { from : [ "fast", "coder" ] } } ) ).toBe( { from : [ "fast", "coder" ], minConfidence : 0.6 } )
+			} )
+
+		} )
+
+		describe( "routing a run", function() {
+
+			beforeEach( function() {
+				variables.dir = createTempDirectory( prefix = "bxagents-router-" )
+				variables.file = replace( dir, "\", "/", "all" ) & "/chat.db"
+				variables.live = getModuleInfo( "bxai" ).settings
+				variables.saved = {}
+				for ( var key in [ "bxagents", "profiles", "decisions", "defaultProfile" ] ) {
+					saved[ key ] = live.keyExists( key ) ? { value : duplicate( live[ key ] ) } : {}
+				}
+				variables.savedDb = getSystemSetting( "BXAGENTS_DB", "" )
+				createObject( "java", "java.lang.System" ).setProperty( "BXAGENTS_DB", file )
+				live.bxagents = { router : { from : [ "fast", "coder" ], minConfidence : 0.6 } }
+				live.profiles = duplicate( static.PROFILES )
+				live.decisions = { defaultProvider : "mock" }
+				live.defaultProfile = "fast"
+				variables.router = new "models.router.RouterInterceptor@bxagents"()
+				BoxRegisterInterceptor( router, [ "beforeAIAgentRun" ] )
+			} )
+
+			afterEach( function() {
+				BoxUnregisterInterceptor( router, [ "beforeAIAgentRun" ] )
+				for ( var key in saved ) {
+					if ( saved[ key ].count() ) {
+						live[ key ] = saved[ key ].value
+					} else {
+						live.delete( key )
+					}
+				}
+				if ( len( savedDb ) ) {
+					createObject( "java", "java.lang.System" ).setProperty( "BXAGENTS_DB", savedDb )
+				} else {
+					createObject( "java", "java.lang.System" ).clearProperty( "BXAGENTS_DB" )
+				}
+				if ( directoryExists( dir ) ) {
+					directoryDelete( dir, true )
+				}
+			} )
+
+			it( "announces the route of a real agent run", function() {
+				// listened for, not taken: a spec that started a generated app leaves a router of its own behind
+				var routes = []
+				var listener = ( data ) => {
+					routes.append( data.route )
+				}
+				BoxRegisterInterceptor( listener, [ "onBxAgentsRoute" ] )
+				try {
+					aiAgent( name : "routed", model : new bxModules.bxai.models.runnables.AiModel( service : aiService( "mock" ) ) ).run( "hello", {}, { userId : "ana" } )
+				} finally {
+					BoxUnregisterInterceptor( listener, [ "onBxAgentsRoute" ] )
+				}
+				expect( routes ).notToBeEmpty()
+				expect( [ "fast", "coder" ] ).toInclude( routes[ 1 ].profile )
+				expect( routes[ 1 ].reason ).toBe( "picked", jsonSerialize( routes[ 1 ] ) )
+			} )
+
+			it( "sets the profile of a run, and leaves a chosen or pinned one alone", function() {
+				var context = ( options ) => {
+					return {
+						runId       : "r-1",
+						parentRunId : "",
+						threadId    : "t-1",
+						agent       : { getAgentName : () => "routed" },
+						messages    : [ { role : "user", content : "hello" } ],
+						options     : options
+					}
+				}
+
+				var open = context( {} )
+				router.beforeAIAgentRun( open )
+				expect( [ "fast", "coder" ] ).toInclude( open.options.profile )
+				expect( router.take( "t-1" ).profile ).toBe( open.options.profile )
+
+				var chosen = context( { profile : "mine" } )
+				router.beforeAIAgentRun( chosen )
+				expect( chosen.options.profile ).toBe( "mine" )
+
+				router.pin( "routed", true )
+				var held = context( {} )
+				router.beforeAIAgentRun( held )
+				router.pin( "routed", false )
+				expect( held.options ).toBeEmpty()
+			} )
+
+			it( "lets what the web app saved win over the file, until it is reset", function() {
+				var store = new bxagents.models.router.SettingsStore( bxagents.models.store.ChatStore::forFile( file ) )
+				var settings = new bxagents.models.router.RouterSettings()
+
+				store.save( "router", { enabled : false, from : [ "coder", "fast" ], minConfidence : 0.9 }, "ana" )
+				expect( settings.effective().source ).toBe( "web" )
+				expect( settings.effective().enabled ).toBeFalse()
+
+				store.reset( "router", "ana" )
+				expect( settings.effective().source ).toBe( "file" )
+				expect( bxagents.models.store.ChatStore::forFile( file ).rows( "SELECT action FROM audit ORDER BY id" ).map( r => r.action ) ).toBe( [ "router.save", "router.reset" ] )
+			} )
+
+			it( "falls back to the default profile when it is not sure, and skips a blind one for a picture", function() {
+				var settings = new bxagents.models.router.RouterSettings().effective()
+				settings.minConfidence = 1.01
+				expect( new bxagents.models.router.ModelRouter( settings ).pick( [ "hello" ] ).profile ).toBe( "fast" )
+
+				live.profiles.fast.vision = false
+				var route = new bxagents.models.router.ModelRouter( settings ).pick( [ "what is this?" ], true )
+				expect( route.profile ).toBe( "coder" )
+			} )
+
+			it( "lets a picture through only when the router may send it to a profile that sees", function() {
+				var settings = new bxagents.models.router.RouterSettings()
+
+				expect( settings.seeing( { vision : "no" }, "routed" ).vision ).toBe( "" )
+
+				router.pin( "routed", true )
+				expect( settings.seeing( { vision : "no" }, "routed" ).vision ).toBe( "no" )
+				router.pin( "routed", false )
+			} )
+
+			it( "lists the profiles a run can name, with the chosen ones marked", function() {
+				var settings = new bxagents.models.router.RouterSettings()
+
+				var listed = settings.profiles( { from : [ "coder" ], descriptions : {} } )
+
+				expect( listed.map( p => p.name ) ).toBe( [ "coder", "fast" ] )
+				expect( listed.map( p => p.chosen ) ).toBe( [ true, false ] )
+			} )
+
+			it( "adds the route as a step of the traced run", function() {
+				live.bxagents.tracing = { keepDays : 30 }
+				var recorder = new bxagents.models.tracing.TraceRecorder()
+				// every point the recorder listens on: one left out stays registered for the specs that follow
+				var events = [ "beforeAIAgentRun", "onAIAgentRunEnd", "onAIChatResponse", "onAITokenCount", "afterAIToolExecute", "onAIToolError", "onBxAgentsRoute" ]
+				// the recorder first, so the run is there when the router reports
+				BoxUnregisterInterceptor( router, [ "beforeAIAgentRun" ] )
+				BoxRegisterInterceptor( recorder, events )
+				BoxRegisterInterceptor( router, [ "beforeAIAgentRun" ] )
+				try {
+					aiAgent( name : "traced", model : new bxModules.bxai.models.runnables.AiModel( service : aiService( "mock" ) ) ).run( "hello" )
+					var traces = new bxagents.models.tracing.TraceStore( bxagents.models.store.ChatStore::forFile( file ) )
+					var steps = traces.get( traces.list( {} )[ 1 ].runId ).steps
+					expect( steps.filter( s => s.type == "route" ) ).toHaveLength( 1 )
+				} finally {
+					BoxUnregisterInterceptor( recorder, events )
+				}
+			} )
+
+		} )
+	}
+
+}

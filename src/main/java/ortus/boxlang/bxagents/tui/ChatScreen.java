@@ -1498,6 +1498,10 @@ public final class ChatScreen implements AutoCloseable {
 				case "tool" :
 					tool( e );
 					break;
+				case "route" :
+					flushSegment();
+					print( "muted", "→ " + get( e, "profile" ) );
+					break;
 				case "notice" :
 					flushSegment();
 					print( "muted", String.valueOf( get( e, "text" ) ) );

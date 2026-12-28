@@ -1,0 +1,74 @@
+/**
+ * Picks the model profile for a message: the decision model is given the candidates' descriptions and says which one
+ * fits best.
+ *
+ *   result : { profile, score, scores : { name : probability }, ms, reason : "picked" | "unsure" | "failed" }
+ *
+ * `profile` is "" when nothing was picked and the project has no default profile: the agent's own model answers.
+ */
+class {
+
+	static {
+		QUESTION = "q"
+		ASK = "Which model should answer the last message? Earlier messages are context."
+		// enough to judge a message by, without sending a long paste to the decision provider
+		MAX_TEXT = 4000
+	}
+
+	/**
+	 * @settings A RouterSettings.effective() result
+	 */
+	function init( required struct settings ) {
+		variables.settings = arguments.settings
+		return this
+	}
+
+	/**
+	 * @texts What the person wrote, oldest first; the last one is the message to route
+	 * @hasImages True when the message or the history holds an image, which rules out profiles that can not see
+	 *
+	 * @return See the class comment
+	 */
+	struct function pick( required array texts, boolean hasImages = false ) {
+		var started = getTickCount()
+		var fallback = getModuleInfo( "bxai" ).settings.defaultProfile ?: ""
+		var result = { "profile" : fallback, "score" : 0, "scores" : {}, "ms" : 0, "reason" : "unsure" }
+		var candidates = new "models.router.RouterSettings@bxagents"().profiles( variables.settings )
+			.filter( p => p.chosen && len( trim( p.description ) ) && ( !hasImages || p.vision != "no" ) )
+		// the fallback must be able to read what the message holds
+		if ( hasImages && new "models.runtime.ModelFacts@bxagents"().of( fallback ).vision == "no" && candidates.len() ) {
+			result.profile = candidates[ 1 ].name
+		}
+		if ( candidates.len() == 1 ) {
+			return result.append( { "profile" : candidates[ 1 ].name, "score" : 1, "reason" : "picked" } )
+		}
+		if ( !candidates.len() ) {
+			return result
+		}
+		try {
+			var options = {}
+			for ( var p in candidates ) {
+				options[ p.name ] = p.description
+			}
+			var response = new "models.decisions.DecisionRunner@bxagents"()
+				.decision()
+				.choice( static.QUESTION, static.ASK, options )
+				.run( right( arguments.texts.toList( char( 10 ) & "---" & char( 10 ) ), static.MAX_TEXT ) )
+			for ( var p in candidates ) {
+				result.scores[ p.name ] = response.getProbability( static.QUESTION, p.name )
+			}
+			var chosen = response.getChoice( static.QUESTION )
+			result.score = response.getProbability( static.QUESTION )
+			if ( result.score >= variables.settings.minConfidence && options.keyExists( chosen ) ) {
+				result.profile = chosen
+				result.reason = "picked"
+			}
+		} catch ( any e ) {
+			result.reason = "failed"
+			writeLog( text = "The router could not choose: " & left( e.message, 200 ), type = "warning", file = "bxagents-router" )
+		}
+		result.ms = getTickCount() - started
+		return result
+	}
+
+}

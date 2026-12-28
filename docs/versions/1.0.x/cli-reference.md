@@ -427,6 +427,15 @@ bxAgents add provider                           # asks
 
 The provider's key is never asked for: its usual variable (`OPENAI_API_KEY`) gets an empty stub in `.env`. The entry is inserted without rewriting the file, so comments and order stay. Needs an `Agent.yml` at the root.
 
+#### `add router`
+
+Lets a decision model pick the profile for each message: writes `router:` in the root `Agent.yml`. The profiles must exist, each with a description, and [`decisions`](conventions/models.md#decisions) names the model that chooses.
+
+```bash
+bxAgents add router fast planner
+bxAgents add router                             # asks
+```
+
 #### `add profile`
 
 Adds a named combination of provider, model, settings and key variable under `profiles:` in the root `Agent.yml` (bx-ai's `profiles` setting). An agent picks it with `profile: <name>`, and `defaultProfile` names the one the app starts on.

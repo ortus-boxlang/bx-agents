@@ -1,0 +1,99 @@
+/**
+ * `add router` - lets a decision model pick the profile for each message (`router:` in the root Agent.yml).
+ *
+ *   router:
+ *     models: { from: [ fast, planner ] }
+ *
+ * The profiles must already be there, each with a description, and `decisions.provider` set.
+ */
+class {
+
+	/**
+	 * @return The kind's name and summary
+	 */
+	struct function info() {
+		return { name : "router", summary : "Let a decision model pick the profile for each message (router: in Agent.yml)" }
+	}
+
+	/**
+	 * @answers An Answers
+	 * @ctx The add context
+	 *
+	 * @return { from, hasDecisions, file, manual }
+	 */
+	struct function ask( required any answers, required struct ctx ) {
+		var args = arguments.ctx.args ?: []
+		var a = arguments.answers.withPresets( { profiles : args.toList( "," ) } )
+		var root = new "models.add.AiQuestions@bxagents"().rootYaml( arguments.ctx, "A router" )
+		var ai = arguments.ctx.project.report.ai ?: {}
+		var known = ( ai.profiles ?: [] ).map( p => p.name )
+		var from = a.text(
+			key      = "profiles",
+			title    = "Which profiles may it pick? (comma separated)",
+			help     = known.len() ? "You have: #known.toList( ', ' )#" : "Add profiles first: bxAgents add profile",
+			required = true,
+			validate = ( value ) => listProblem( value, known )
+		)
+		return {
+			from         : from.listToArray( "," ).map( n => trim( n ) ),
+			hasDecisions : ( ai.slots ?: [] ).some( s => s.slot == "decisions" ),
+			file         : root.file,
+			manual       : ""
+		}
+	}
+
+	/**
+	 * @answers The answers from ask()
+	 * @ctx The add context
+	 * @changes A ChangeSet
+	 */
+	void function plan( required struct answers, required struct ctx, required any changes ) {
+		var editor = new "models.add.YamlEditor@bxagents"()
+		var root = new "models.add.AiQuestions@bxagents"().rootYaml( arguments.ctx, "A router" )
+		var lines = [ "router:", "  models:", "    from: [ #arguments.answers.from.toList( ', ' )# ]" ]
+		if ( editor.hasKey( root.text, "router" ) ) {
+			arguments.answers.manual = "#root.file# already has a router, so it was not changed. Set router.models.from there."
+			return
+		}
+		arguments.changes.edit( root.file, editor.addBlock( root.text, "router", lines ).text, lines.toList( char( 10 ) ) )
+	}
+
+	/**
+	 * @answers The answers from ask()
+	 * @ctx The add context
+	 *
+	 * @return [ text ] what is left to do
+	 */
+	array function next( required struct answers, required struct ctx ) {
+		var out = []
+		if ( len( arguments.answers.manual ) ) {
+			out.append( arguments.answers.manual )
+		}
+		if ( !arguments.answers.hasDecisions ) {
+			out.append( "Name the model that chooses: decisions: { provider: typesafe } in Agent.yml" )
+		}
+		out.append( "Give each of those profiles a description: it is what the router chooses by" )
+		out.append( "bxAgents build" )
+		return out
+	}
+
+	/**
+	 * @value What was typed
+	 * @known The profiles there are
+	 *
+	 * @return What is wrong with the list, or an empty string
+	 */
+	private string function listProblem( required string value, required array known ) {
+		var names = arguments.value.listToArray( "," ).map( n => trim( n ) ).filter( n => len( n ) )
+		if ( names.len() < 2 ) {
+			return "List at least two profiles."
+		}
+		for ( var name in names ) {
+			if ( !arguments.known.findNoCase( name ) ) {
+				return "There is no profile [#name#]."
+			}
+		}
+		return ""
+	}
+
+}

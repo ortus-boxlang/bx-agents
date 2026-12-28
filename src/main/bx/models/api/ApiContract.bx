@@ -75,6 +75,15 @@ class {
 			ApiContract::route( "/runs", "runs", "About the agent", { get : {
 				summary : "The traced runs, newest first. enabled is false until the project turns tracing on. Admin only",
 				query : { days : "integer?", agent : "string?", status : "string?", limit : "integer?" }, returns : "json" } }, false, true ),
+			ApiContract::route( "/router/reset", "resetRouter", "About the agent", { post : {
+				summary : "Forgets the router settings saved in the web app, so Agent.yml applies again. Admin only", returns : "json" } }, false, true ),
+			ApiContract::route( "/router/try", "tryRouter", "About the agent", { post : {
+				summary : "Which profile the router would pick for a text. Nothing is stored. Admin only",
+				body : { text : "string" }, returns : "json" } }, false, true ),
+			ApiContract::route( "/router", "router", "About the agent", {
+				get  : { summary : "The model router's settings and the profiles it can choose between. Admin only", returns : "json" },
+				post : { summary : "Saves the router's settings, which then win over Agent.yml. Admin only",
+					body : { enabled : "boolean", from : "array", minConfidence : "number?", descriptions : "object?" }, returns : "json" } }, false, true ),
 			ApiContract::route( "/decisions/ask", "askDecision", "About the agent", { post : {
 				summary : "Asks a decision model a yesno, choice or score question about a text, and a second provider with compare. Nothing is stored. Admin only",
 				body : { text : "string", question : "string", type : "string?", choices : "array?", provider : "string?", compare : "string?" }, returns : "json" } }, false, true ),

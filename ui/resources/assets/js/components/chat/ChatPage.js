@@ -464,6 +464,9 @@ export function chatPage() {
 				body,
 				signal  : this.controller.signal,
 				onEvent : ( name, data ) => {
+					if ( name === "route" ) {
+						turn.route = data;
+					}
 					applyFrame( turn, data );
 					this.scrollToEnd();
 				}

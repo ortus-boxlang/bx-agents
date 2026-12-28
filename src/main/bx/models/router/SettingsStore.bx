@@ -1,0 +1,72 @@
+/**
+ * Settings an admin changed in the web app, kept in the chat database, and the audit line each change leaves.
+ */
+class {
+
+	/**
+	 * @store A ChatStore
+	 */
+	function init( required any store ) {
+		variables.store = arguments.store
+		return this
+	}
+
+	/**
+	 * @name Which settings
+	 *
+	 * @return What was saved, or an empty struct
+	 */
+	struct function load( required string name ) {
+		var found = variables.store.rows( "SELECT value FROM app_settings WHERE name = :name", { name : arguments.name } )
+		return found.len() ? jsonDeserialize( found[ 1 ].value ) : {}
+	}
+
+	/**
+	 * @name Which settings
+	 * @value What to keep
+	 * @actor Who changed them
+	 */
+	void function save( required string name, required struct value, required string actor ) {
+		var row = { name : arguments.name, value : jsonSerialize( arguments.value ), actor : left( arguments.actor, 255 ), at : stamp() }
+		// the row is changed in place, so a run routing right now never finds it missing; the lock keeps two first saves apart
+		lock name="bxagents-settings" type="exclusive" timeout="30" {
+			if ( load( arguments.name ).isEmpty() ) {
+				variables.store.exec( "INSERT INTO app_settings ( name, value, updatedBy, updatedAt ) VALUES ( :name, :value, :actor, :at )", row )
+			} else {
+				variables.store.exec( "UPDATE app_settings SET value = :value, updatedBy = :actor, updatedAt = :at WHERE name = :name", row )
+			}
+		}
+		audit( arguments.actor, "#arguments.name#.save", jsonSerialize( arguments.value ) )
+	}
+
+	/**
+	 * Forgets the saved settings, so the file's apply again.
+	 *
+	 * @name Which settings
+	 * @actor Who reset them
+	 */
+	void function reset( required string name, required string actor ) {
+		variables.store.exec( "DELETE FROM app_settings WHERE name = :name", { name : arguments.name } )
+		audit( arguments.actor, "#arguments.name#.reset", "" )
+	}
+
+	/**
+	 * @actor Who
+	 * @action What was done
+	 * @detail With what
+	 */
+	private void function audit( required string actor, required string action, required string detail ) {
+		variables.store.exec(
+			"INSERT INTO audit ( at, actor, action, target, outcome, reason ) VALUES ( :at, :actor, :action, 'settings', 'ok', :reason )",
+			{ at : stamp(), actor : left( arguments.actor, 255 ), action : arguments.action, reason : left( arguments.detail, 500 ) }
+		)
+	}
+
+	/**
+	 * @return Now, as the text the tables keep
+	 */
+	private string function stamp() {
+		return dateTimeFormat( now(), "yyyy-MM-dd HH:mm:ss" )
+	}
+
+}
