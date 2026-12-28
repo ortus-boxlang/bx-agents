@@ -48,6 +48,9 @@ class {
 		var warnings = []
 
 		validateDuplicateNames( arguments.discovery, errors )
+		if ( arguments.resolvedConfig.keyExists( "middleware" ) ) {
+			errors.append( new "models.guard.MiddlewareSettings@bxagents"().problems( arguments.resolvedConfig.middleware ), true )
+		}
 		if ( arguments.resolvedConfig.keyExists( "router" ) ) {
 			errors.append( new "models.router.RouterSettings@bxagents"().problems( arguments.resolvedConfig.router, arguments.resolvedConfig ), true )
 		}
@@ -1466,7 +1469,7 @@ class {
 	private void function validateAiSettings( required struct config, required array errors, required string label, array profileNames = [], boolean isRoot = true ) {
 		if ( !arguments.isRoot ) {
 			// bx-ai's settings are global to the app, so these belong to the root Agent.yml
-			for ( var key in [ "params", "options", "providers", "profiles", "defaultProfile", "embeddings", "speech", "transcription", "image", "decisions", "usage", "tracing", "router", "tui", "extensions", "data", "volumes" ] ) {
+			for ( var key in [ "params", "options", "providers", "profiles", "defaultProfile", "embeddings", "speech", "transcription", "image", "decisions", "usage", "tracing", "router", "middleware", "tui", "extensions", "data", "volumes" ] ) {
 				if ( arguments.config.keyExists( key ) ) {
 					arguments.errors.append( "#arguments.label#: '#key#' applies to the whole app, so it belongs in the project's own Agent.yml. A subagent can set model or profile" )
 				}

@@ -167,6 +167,12 @@ There are 91 routes (100 verb and path pairs); the token routes are there only w
 | `GET /volumes` | Caller | The folders the agent may use, by name and mode. |
 | `POST /decisions/ask` | Admin | Asks a decision model a question about a text. Nothing is stored. |
 | `GET /decisions` | Admin | The decision providers, whether each has its key, and which is configured. |
+| `GET /guard` | Admin | The guard's settings. |
+| `POST /guard` | Admin | Saves `{ enabled, shadow, reviewAbove, rejectAbove, tools, toolResults, input, output }`, which then wins over `Agent.yml`. |
+| `POST /guard/reset` | Admin | Goes back to `Agent.yml`. |
+| `GET /guard/review` | Admin | What the guard held or blocked in the last 30 days, with what it judged. |
+| `POST /guard/review/mark` | Admin | `{ id, correct }`: whether the guard was right. |
+| `GET /audit` | Admin | The newest 200 audit lines. |
 | `GET /router` | Admin | The router's settings and the profiles it can pick. |
 | `POST /router` | Admin | Saves `{ enabled, from, minConfidence, descriptions }`, which then wins over `Agent.yml`. |
 | `POST /router/reset` | Admin | Goes back to `Agent.yml`. |

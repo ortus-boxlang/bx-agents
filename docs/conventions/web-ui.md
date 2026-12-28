@@ -151,6 +151,12 @@ Shown to an admin when `Agent.yml` has a [`decisions`](models.md#decisions) bloc
 
 **Router** turns [the model router](models.md#the-router) on or off, sets its confidence, chooses its profiles and their descriptions, and tries a message. In the chat, an answer the router chose for says which profile it used.
 
+**Guard** sets what [the guard](models.md#the-guard) checks and how strict it is. **Review** lists what it held or blocked, to mark each **Correct** or **Wrong**. When a held call waits for approval, the chat shows the reason to the people who run the agent, not to visitors of an embed.
+
+### Audit
+
+For admins. Who approved, denied, blocked or changed what, newest first: names and short reasons, never message content.
+
 ### Gateways
 
 For admins. Each [gateway](gateways/index.md) with its state (connected, stopped, failing or not registered), which of its credentials are set (the names, never a value), when it last had a conversation, its last error and the chats it has talked to. **Reconnect** stops and starts one gateway in place, so a fixed credential does not need an app restart. A run already going is not cancelled.

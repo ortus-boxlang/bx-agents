@@ -1,0 +1,37 @@
+<!--- The Guard tab: what the guard checks and how strict it is. State and actions: guardPanel
+      (resources/assets/js/components/admin/GuardPanel.js). --->
+<bx:output>
+<div class="stack" x-data="guardPanel">
+	<form class="card stack" @submit.prevent="save()">
+		<p class="pg-note" x-text="source === 'web' ? 'Saved here, and used instead of Agent.yml.' : ( source === 'file' ? 'From Agent.yml.' : 'Not set up yet.' )"></p>
+		<label><input type="checkbox" x-model="enabled"> Check with the guard</label>
+		<label><input type="checkbox" x-model="shadow"> Shadow mode: record only, block nothing</label>
+		<div class="pg-actions">
+			<label>Ask a person from
+				<input type="number" min="0" max="1" step="0.05" x-model="reviewAbove">
+			</label>
+			<label>Block from
+				<input type="number" min="0" max="1" step="0.05" x-model="rejectAbove">
+			</label>
+		</div>
+		<p class="pg-note">Write each as a yes or no question, where yes means risky. Leave one empty to skip that check.</p>
+		<label class="stack">Before a tool runs
+			<input type="text" x-model="tools">
+		</label>
+		<label class="stack">What a tool returns
+			<input type="text" x-model="toolResults">
+		</label>
+		<label class="stack">What a person sends (blocked from the second number, it cannot wait)
+			<input type="text" x-model="input">
+		</label>
+		<label class="stack">What the agent replies (not on streamed replies)
+			<input type="text" x-model="output">
+		</label>
+		<div class="pg-actions">
+			<button type="submit" class="btn primary" :disabled="busy">Save</button>
+			<button type="button" class="btn" @click="reset()" :disabled="busy" x-show="source === 'web'" x-cloak>Reset to file</button>
+		</div>
+	</form>
+	<p class="pg-status" role="status" x-text="status"></p>
+</div>
+</bx:output>

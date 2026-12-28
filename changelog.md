@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **New: the decision guard.** `decisions.guard` in `Agent.yml` has a decision model check tool calls, tool results, input and output, in shadow mode until you turn it off. The web app gets **Decisions > Guard** and **Review** and an **Audit** page, `bxAgents add guard` writes the block, and `bxAgents decide test` scores your own cases.
+- **New: middleware.** `middleware:` in `Agent.yml` adds `maxToolCalls`, `guardrail` and `logging`, and the classes in `middleware/` run after them. `bxAgents add middleware` writes one.
+
 - **New: a model router.** `router: { models: { from: [fast, planner] } }` lets the decision model pick the profile for each message, on every surface. The web app gets **Decisions > Router** (`GET`/`POST /router`, `/router/reset`, `/router/try`), the chat shows the profile used, Activity shows the route as a step, and `bxAgents add router` writes the block.
 
 - **New: run tracing.** `tracing: { enabled: true }` in `Agent.yml` records each agent run and its model and tool calls (names, counts and times, never content) for the admin **Activity** page (`GET /runs`, `GET /runs/get`). Log lines of a run end with `run=<id>`. Old runs are removed after `keepDays` (30).

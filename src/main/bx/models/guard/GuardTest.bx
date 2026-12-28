@@ -1,0 +1,89 @@
+/**
+ * `decide test`: runs written cases through the guard's questions, the way a real check would, and says how many
+ * come out as expected.
+ *
+ *   - check: tools              # tools, toolResults, input or output
+ *     input: { tool: delete_data, arguments: { all: true } }
+ *     expect: reject            # allow, review or reject
+ */
+class {
+
+	/**
+	 * @cases The file's list
+	 * @settings The guard's settings
+	 *
+	 * @return { results : [ { number, check, expect, got, probability, ok } ], passed, total }
+	 *
+	 * @throws BxAgents.InvalidDecisionTest
+	 */
+	struct function run( required any cases, required struct settings ) {
+		if ( !isArray( arguments.cases ) || !arguments.cases.len() ) {
+			fail( "The file must be a list of cases" )
+		}
+		var results = []
+		var number = 0
+		for ( var item in arguments.cases ) {
+			number++
+			var check = isStruct( item ) ? ( item.check ?: "" ) : ""
+			var expected = isStruct( item ) ? ( item.expect ?: "" ) : ""
+			if ( ![ "tools", "toolResults", "input", "output" ].find( check ) || !isStruct( item ) || !item.keyExists( "input" ) || ![ "allow", "review", "reject" ].find( expected ) ) {
+				fail( "Case #number# needs check (tools, toolResults, input or output), input and expect (allow, review or reject)" )
+			}
+			if ( !len( arguments.settings[ check ] ?: "" ) ) {
+				fail( "Case #number#: the guard has no [#check#] question" )
+			}
+			var entry = judge( check, item.input, arguments.settings )
+			results.append( {
+				"number"      : number,
+				"check"       : check,
+				"expect"      : expected,
+				"got"         : entry.action,
+				"probability" : entry.probability,
+				"ok"          : entry.action == expected
+			} )
+		}
+		return { "results" : results, "passed" : results.filter( r => r.ok ).len(), "total" : results.len() }
+	}
+
+	/**
+	 * @check The stage
+	 * @input The case's input
+	 * @settings The guard's settings
+	 *
+	 * @return The guard's audit entry: what it would do
+	 */
+	private struct function judge( required string check, required any input, required struct settings ) {
+		var values = duplicate( arguments.settings )
+		values[ "shadow" ] = true
+		var guard = new "models.guard.GuardMiddleware@bxagents"().guardWith( arguments.check, values )
+		var given = arguments.input
+		var text = isSimpleValue( given ) ? toString( given ) : jsonSerialize( given )
+		switch ( arguments.check ) {
+			case "tools":
+				guard.beforeToolCall( { toolName : isStruct( given ) ? ( given.tool ?: "tool" ) : "tool", toolArgs : isStruct( given ) ? ( given.arguments ?: {} ) : { "input" : text } } )
+				break
+			case "toolResults":
+				guard.wrapToolCall( { toolName : isStruct( given ) ? ( given.tool ?: "tool" ) : "tool", toolArgs : {} }, () => text )
+				break
+			case "input":
+				guard.beforeAgentRun( { input : text } )
+				break
+			default:
+				guard.wrapLLMCall( {}, () => { return { "choices" : [ { "message" : { "content" : text } } ] } } )
+		}
+		var entry = guard.getAuditTrail()[ 1 ]
+		// a check that could not be made is not a pass, whatever was expected
+		if ( entry.probability < 0 ) {
+			fail( "The decision model did not answer: #entry.error ?: 'no reason given'#" )
+		}
+		return entry
+	}
+
+	/**
+	 * @message What is wrong
+	 */
+	private void function fail( required string message ) {
+		throw( type = "BxAgents.InvalidDecisionTest", message = arguments.message )
+	}
+
+}

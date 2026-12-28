@@ -5,11 +5,12 @@
  *   model       optional: that provider's decision model
  *   apiKeyEnv   optional: the NAME of the variable that holds its key, else <PROVIDER>_API_KEY
  *   fallback    optional: providers asked when the first one fails
+ *   guard       optional: what the guard checks, see models.guard.GuardSettings
  */
 class {
 
 	static {
-		KEYS = [ "provider", "model", "apiKeyEnv", "fallback" ]
+		KEYS = [ "provider", "model", "apiKeyEnv", "fallback", "guard" ]
 		// the bx-ai providers that implement IAiDecisionService; mock answers without a network
 		PROVIDERS = [ "cloudflare", "mock", "novita", "openai", "openrouter", "perplexity", "typesafe" ]
 	}
@@ -75,6 +76,9 @@ class {
 					}
 				}
 			}
+		}
+		if ( arguments.block.keyExists( "guard" ) ) {
+			out.append( new "models.guard.GuardSettings@bxagents"().problems( arguments.block.guard, arguments.label ), true )
 		}
 		return out
 	}

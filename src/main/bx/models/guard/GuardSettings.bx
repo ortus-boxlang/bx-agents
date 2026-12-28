@@ -1,0 +1,137 @@
+/**
+ * The guard's settings: `decisions.guard` of Agent.yml, and what an admin saved in the web app, which wins.
+ *
+ *   decisions:
+ *     provider: typesafe
+ *     guard:
+ *       shadow: true            # default: record only, block nothing
+ *       reviewAbove: 0.5        # ask a person
+ *       rejectAbove: 0.9        # block
+ *       tools: "Is this action unsafe?"
+ *       toolResults: "..."      # optional
+ *       input: "..."            # optional
+ *       output: "..."           # optional, not on streamed replies
+ */
+class {
+
+	static {
+		KEY = "guard"
+		// the four places it can look, each with its own yes/no question where yes means risky
+		CHECKS = [ "tools", "toolResults", "input", "output" ]
+	}
+
+	/**
+	 * @block The value of `decisions.guard` as written
+	 * @label How to name the file in a message
+	 *
+	 * @return [ problems ], empty when the block is fine
+	 */
+	array function problems( required any block, string label = "Agent.yml" ) {
+		var where = "#arguments.label#: decisions.guard"
+		if ( !isStruct( arguments.block ) ) {
+			return [ "#where# must be a mapping, for example { tools: ""Is this action unsafe?"" }" ]
+		}
+		var out = []
+		var keys = [ "shadow", "reviewAbove", "rejectAbove" ].append( static.CHECKS, true )
+		for ( var key in arguments.block ) {
+			if ( !keys.containsNoCase( key ) ) {
+				out.append( "#where# has an unknown key [#key#]. Valid keys: #keys.toList( ', ' )#" )
+			}
+		}
+		out.append( valueProblems( arguments.block ).map( p => "#where#: #p#" ), true )
+		return out
+	}
+
+	/**
+	 * @values A guard block, from the file or the web app
+	 *
+	 * @return [ problems ] with its values, empty when they can be used
+	 */
+	array function valueProblems( required struct values ) {
+		var out = []
+		if ( arguments.values.keyExists( "shadow" ) && !isBoolean( arguments.values.shadow ) ) {
+			out.append( "'shadow' must be true or false" )
+		}
+		for ( var key in [ "reviewAbove", "rejectAbove" ] ) {
+			if ( arguments.values.keyExists( key ) && !isThreshold( arguments.values[ key ] ) ) {
+				out.append( "'#key#' must be a number from 0 to 1" )
+			}
+		}
+		var review = arguments.values.reviewAbove ?: 0.5
+		var reject = arguments.values.rejectAbove ?: 0.9
+		if ( isThreshold( review ) && isThreshold( reject ) && review > reject ) {
+			out.append( "'reviewAbove' must not be above 'rejectAbove'" )
+		}
+		for ( var key in static.CHECKS ) {
+			if ( arguments.values.keyExists( key ) && !isSimpleValue( arguments.values[ key ] ) ) {
+				out.append( "'#key#' must be a question, as text" )
+			}
+		}
+		var given = arguments.values
+		if ( !static.CHECKS.some( key => isSimpleValue( given[ key ] ?: "" ) && len( trim( given[ key ] ?: "" ) ) ) ) {
+			out.append( "needs at least one question: #static.CHECKS.toList( ', ' )#" )
+		}
+		return out
+	}
+
+	/**
+	 * @value What was written
+	 *
+	 * @return True for a number from 0 to 1
+	 */
+	boolean function isThreshold( required any value ) {
+		return isSimpleValue( arguments.value ) && isNumeric( arguments.value ) && arguments.value >= 0 && arguments.value <= 1
+	}
+
+	/**
+	 * @block A guard block
+	 *
+	 * @return The block with every key filled in: { shadow, reviewAbove, rejectAbove, tools, toolResults, input, output }
+	 */
+	struct function settings( required struct block ) {
+		var out = {
+			"shadow"      : ( arguments.block.shadow ?: true ) ? true : false,
+			"reviewAbove" : val( arguments.block.reviewAbove ?: 0.5 ),
+			"rejectAbove" : val( arguments.block.rejectAbove ?: 0.9 )
+		}
+		for ( var key in static.CHECKS ) {
+			out[ key ] = trim( arguments.block[ key ] ?: "" )
+		}
+		return out
+	}
+
+	/**
+	 * What the running app guards by: the web app's saved settings, else the file's.
+	 *
+	 * @return settings() plus { enabled, source : "file" | "web" | "" }
+	 */
+	struct function effective() {
+		var file = fileSettings()
+		var saved = savedSettings()
+		var out = settings( saved.count() ? saved : file )
+		out[ "enabled" ] = saved.count() ? ( saved.enabled ?: false ) : file.count() > 0
+		out[ "source" ] = saved.count() ? "web" : ( file.count() ? "file" : "" )
+		return out
+	}
+
+	/**
+	 * @return The built app's `guard` settings, or an empty struct
+	 */
+	struct function fileSettings() {
+		var own = getModuleInfo( "bxai" ).settings.bxagents ?: {}
+		return isStruct( own ) && isStruct( own.guard ?: "" ) ? own.guard : {}
+	}
+
+	/**
+	 * @return What the web app saved, or an empty struct. An app with no database still guards by its file
+	 */
+	private struct function savedSettings() {
+		try {
+			return new "models.router.SettingsStore@bxagents"( new "models.notes.NotesWiring@bxagents"().store() ).load( static.KEY )
+		} catch ( any e ) {
+			writeLog( text = "The saved guard settings were not read: " & left( e.message, 200 ), type = "warning", file = "bxagents-guard" )
+			return {}
+		}
+	}
+
+}

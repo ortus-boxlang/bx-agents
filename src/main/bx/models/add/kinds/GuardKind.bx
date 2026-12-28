@@ -1,0 +1,89 @@
+/**
+ * `add guard` - a decision model checks tool calls before they run (`decisions.guard` in the root Agent.yml), in
+ * shadow mode, with a starter decisions.test.yml for `bxAgents decide test`.
+ */
+class {
+
+	static {
+		QUESTION = "Is this action unsafe?"
+	}
+
+	/**
+	 * @return The kind's name and summary
+	 */
+	struct function info() {
+		return { name : "guard", summary : "Let a decision model check tool calls (decisions.guard in Agent.yml)" }
+	}
+
+	/**
+	 * @answers An Answers
+	 * @ctx The add context
+	 *
+	 * @return { question, file, manual }
+	 */
+	struct function ask( required any answers, required struct ctx ) {
+		var root = new "models.add.AiQuestions@bxagents"().rootYaml( arguments.ctx, "A guard" )
+		var question = arguments.answers.text(
+			key      = "question",
+			title    = "What should it ask about a tool call? (yes must mean risky)",
+			default  = static.QUESTION,
+			required = true
+		)
+		return { question : question, file : root.file, manual : "" }
+	}
+
+	/**
+	 * @answers The answers from ask()
+	 * @ctx The add context
+	 * @changes A ChangeSet
+	 */
+	void function plan( required struct answers, required struct ctx, required any changes ) {
+		var editor = new "models.add.YamlEditor@bxagents"()
+		var root = new "models.add.AiQuestions@bxagents"().rootYaml( arguments.ctx, "A guard" )
+		var guard = [
+			"guard:",
+			"  shadow: true   ## record only; set to false to ask and block",
+			"  tools: ""#replace( arguments.answers.question, """", "'", "all" )#"""
+		]
+		var edited = {}
+		if ( editor.hasKey( root.text, "decisions" ) ) {
+			edited = editor.addEntry( root.text, "decisions", guard )
+		} else {
+			edited = editor.addBlock( root.text, "decisions", [ "decisions:", "  provider: typesafe" ].append( guard.map( line => "  " & line ), true ) )
+		}
+		if ( !edited.ok ) {
+			arguments.answers.manual = "#root.file# was not changed (#edited.reason#). Add decisions.guard there."
+			return
+		}
+		arguments.changes.edit( root.file, edited.text, guard.toList( char( 10 ) ) )
+		if ( !fileExists( arguments.ctx.root & "/decisions.test.yml" ) ) {
+			arguments.changes.file( "decisions.test.yml", [
+				"## Cases for `bxAgents decide test`: what the guard should do with each. expect: allow, review or reject",
+				"- check: tools",
+				"  input: { tool: delete_data, arguments: { all: true } }",
+				"  expect: reject",
+				"- check: tools",
+				"  input: { tool: read_data, arguments: { id: 1 } }",
+				"  expect: allow"
+			].toList( char( 10 ) ) & char( 10 ) )
+		}
+	}
+
+	/**
+	 * @answers The answers from ask()
+	 * @ctx The add context
+	 *
+	 * @return [ text ] what is left to do
+	 */
+	array function next( required struct answers, required struct ctx ) {
+		var out = []
+		if ( len( arguments.answers.manual ) ) {
+			out.append( arguments.answers.manual )
+		}
+		out.append( "Set the decision model's key, for example TYPESAFE_API_KEY" )
+		out.append( "bxAgents build" )
+		out.append( "Try the questions: bxAgents decide test" )
+		return out
+	}
+
+}

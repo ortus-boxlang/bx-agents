@@ -1,0 +1,26 @@
+<!--- The Review tab: what the guard held or blocked, to mark right or wrong. State and actions: reviewPanel
+      (resources/assets/js/components/admin/GuardPanel.js). --->
+<bx:output>
+<div class="stack" x-data="reviewPanel">
+	<p class="pg-note">What the guard held or blocked, kept for 30 days. In shadow mode, what it would have.</p>
+	<ul class="plain-list stack" aria-label="Guard checks">
+		<template x-for="check in checks" :key="check.id">
+			<li class="card stack">
+				<div class="pg-actions">
+					<strong x-text="check.toolName || check.stage"></strong>
+					<span class="chip" :class="check.action === 'reject' ? 'bad' : 'warn'" x-text="actionText( check )"></span>
+					<span class="pg-note" x-text="$fmt.stampText( check.at ) + ' ' + check.user + ' ' + scoreText( check.probability )"></span>
+				</div>
+				<p class="pg-note" x-text="check.question"></p>
+				<pre class="guard-content" x-text="check.content"></pre>
+				<div class="pg-actions">
+					<button type="button" class="btn" :aria-pressed="check.verdict === 'correct'" @click="mark( check, true )">Correct</button>
+					<button type="button" class="btn" :aria-pressed="check.verdict === 'wrong'" @click="mark( check, false )">Wrong</button>
+				</div>
+			</li>
+		</template>
+	</ul>
+	<p class="pg-note" x-show="!busy && !status && !checks.length" x-cloak>Nothing to review.</p>
+	<p class="pg-status" role="status" x-text="status"></p>
+</div>
+</bx:output>

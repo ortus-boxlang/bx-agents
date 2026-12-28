@@ -1,0 +1,180 @@
+/**
+ * The guard on a BX Agents agent. It reads the settings in force for every check, so a change in the web app applies to
+ * the next one, and hands the judging to bx-ai's DecisionGuardMiddleware. What that one holds or blocks is audited and
+ * kept for review.
+ */
+import bxModules.bxai.models.middleware.AiMiddlewareResult;
+
+class extends="bxModules.bxai.models.middleware.BaseAiMiddleware" {
+
+	/**
+	 * @return The middleware
+	 */
+	function init() {
+		variables.name = "GuardMiddleware"
+		variables.description = "Checks input, tool calls and output with a decision model"
+		return this
+	}
+
+	/**
+	 * @context The hook context, with the input
+	 *
+	 * @return Continue or cancel. A held input cannot be resumed, so it is blocked instead
+	 */
+	AiMiddlewareResult function beforeAgentRun( required struct context ) {
+		var guard = guardFor( "input" )
+		if ( isNull( guard ) ) {
+			return proceed()
+		}
+		var result = guard.beforeAgentRun( arguments.context )
+		keep( guard, arguments.context.input ?: "" )
+		return result.isSuspended() ? AiMiddlewareResult.cancel( "The decision guard could not clear this request" ) : result
+	}
+
+	/**
+	 * @context The hook context, with the tool and its arguments
+	 *
+	 * @return Continue, reject or suspend
+	 */
+	AiMiddlewareResult function beforeToolCall( required struct context ) {
+		var guard = guardFor( "tools" )
+		if ( isNull( guard ) ) {
+			return proceed()
+		}
+		var result = guard.beforeToolCall( arguments.context )
+		keep( guard, jsonSerialize( arguments.context.toolArgs ?: {} ) )
+		return result
+	}
+
+	/**
+	 * @context The hook context
+	 * @handler Runs the tool
+	 *
+	 * @return The tool's result, or a notice that it was withheld
+	 */
+	any function wrapToolCall( required struct context, required function handler ) {
+		var guard = guardFor( "toolResults" )
+		if ( isNull( guard ) ) {
+			return arguments.handler()
+		}
+		var seen = { text : "" }
+		var run = arguments.handler
+		var result = guard.wrapToolCall( arguments.context, () => {
+			var made = run()
+			if ( !isNull( made ) ) {
+				seen.text = isSimpleValue( made ) ? toString( made ) : jsonSerialize( made )
+				return made
+			}
+		} )
+		keep( guard, seen.text )
+		if ( !isNull( result ) ) {
+			return result
+		}
+	}
+
+	/**
+	 * @context The hook context
+	 * @handler Calls the model
+	 *
+	 * @return The model's response, with risky text withheld
+	 */
+	any function wrapLLMCall( required struct context, required function handler ) {
+		var guard = guardFor( "output" )
+		if ( isNull( guard ) ) {
+			return arguments.handler()
+		}
+		var seen = { text : "" }
+		var run = arguments.handler
+		var result = guard.wrapLLMCall( arguments.context, () => {
+			var made = run()
+			// taken before the guard replaces it
+			seen.text = isStruct( made ) ? jsonSerialize( made ) : toString( made )
+			return made
+		} )
+		keep( guard, seen.text )
+		return result
+	}
+
+	/**
+	 * @return The result that changes nothing
+	 */
+	private AiMiddlewareResult function proceed() {
+		return AiMiddlewareResult.continue()
+	}
+
+	/**
+	 * A guard for one check, made new each time: it holds only this check's entries, and the settings in force now.
+	 *
+	 * @stage input, tools, toolResults or output
+	 *
+	 * @return The bx-ai guard, or null when the guard is off or has no question for that stage
+	 */
+	private any function guardFor( required string stage ) {
+		var settings = new "models.guard.GuardSettings@bxagents"().effective()
+		if ( !settings.enabled || !len( settings[ arguments.stage ] ) ) {
+			return nullValue()
+		}
+		return guardWith( arguments.stage, settings )
+	}
+
+	/**
+	 * @stage input, tools, toolResults or output
+	 * @settings The guard's settings, with a question for that stage
+	 *
+	 * @return The bx-ai guard for them
+	 */
+	any function guardWith( required string stage, required struct settings ) {
+		var settings = arguments.settings
+		var guard = new bxModules.bxai.models.middleware.security.DecisionGuardMiddleware()
+			.withDecision( new "models.decisions.DecisionRunner@bxagents"().decision() )
+			.reviewAbove( settings.reviewAbove )
+			.rejectAbove( settings.rejectAbove )
+			.shadow( settings.shadow )
+		switch ( arguments.stage ) {
+			case "input":
+				// an input cannot wait for a person, so only the reject threshold counts
+				guard.checkInput( settings.input, { reviewAbove : settings.rejectAbove } )
+				break
+			case "tools":
+				guard.checkTools( settings.tools )
+				break
+			case "toolResults":
+				guard.checkToolResults( settings.toolResults )
+				break
+			default:
+				guard.checkOutput( settings.output )
+		}
+		return guard
+	}
+
+	/**
+	 * Audits and keeps what the check did not simply allow.
+	 *
+	 * @guard The bx-ai guard that just ran
+	 * @content What it judged
+	 */
+	private void function keep( required any guard, required any content ) {
+		for ( var entry in arguments.guard.getAuditTrail() ) {
+			if ( entry.action == "allow" ) {
+				continue
+			}
+			var blocked = entry.action == "reject"
+			var outcome = entry.shadow ? "shadow" : ( blocked ? "blocked" : "held" )
+			new "models.guard.AuditLog@bxagents"().record(
+				"guard",
+				blocked ? "guard.block" : "guard.hold",
+				len( entry.toolName ) ? entry.toolName : entry.stage,
+				entry.runId,
+				outcome,
+				entry.probability < 0 ? "could not check" : "scored #entry.probability#"
+			)
+			try {
+				new "models.guard.GuardStore@bxagents"( new "models.notes.NotesWiring@bxagents"().store() )
+					.add( entry, isSimpleValue( arguments.content ) ? toString( arguments.content ) : jsonSerialize( arguments.content ) )
+			} catch ( any e ) {
+				writeLog( text = "A guard check was not kept: " & left( e.message, 200 ), type = "warning", file = "bxagents-guard" )
+			}
+		}
+	}
+
+}

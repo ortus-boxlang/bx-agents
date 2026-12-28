@@ -75,6 +75,19 @@ class {
 			ApiContract::route( "/runs", "runs", "About the agent", { get : {
 				summary : "The traced runs, newest first. enabled is false until the project turns tracing on. Admin only",
 				query : { days : "integer?", agent : "string?", status : "string?", limit : "integer?" }, returns : "json" } }, false, true ),
+			ApiContract::route( "/guard/reset", "resetGuard", "About the agent", { post : {
+				summary : "Forgets the guard settings saved in the web app, so Agent.yml applies again. Admin only", returns : "json" } }, false, true ),
+			ApiContract::route( "/guard/review/mark", "markGuardCheck", "About the agent", { post : {
+				summary : "Says whether the guard was right about one check. Admin only",
+				body : { id : "string", correct : "boolean" }, returns : "json" } }, false, true ),
+			ApiContract::route( "/guard/review", "guardReview", "About the agent", { get : {
+				summary : "What the guard held or blocked in the last 30 days, with what it judged. Admin only", returns : "json" } }, false, true ),
+			ApiContract::route( "/guard", "guard", "About the agent", {
+				get  : { summary : "The guard's settings. Admin only", returns : "json" },
+				post : { summary : "Saves the guard's settings, which then win over Agent.yml. Admin only",
+					body : { enabled : "boolean", shadow : "boolean", reviewAbove : "number", rejectAbove : "number", tools : "string?", toolResults : "string?", input : "string?", output : "string?" }, returns : "json" } }, false, true ),
+			ApiContract::route( "/audit", "audit", "About the agent", { get : {
+				summary : "Who approved, denied, blocked or changed what, newest first. Admin only", returns : "json" } }, false, true ),
 			ApiContract::route( "/router/reset", "resetRouter", "About the agent", { post : {
 				summary : "Forgets the router settings saved in the web app, so Agent.yml applies again. Admin only", returns : "json" } }, false, true ),
 			ApiContract::route( "/router/try", "tryRouter", "About the agent", { post : {

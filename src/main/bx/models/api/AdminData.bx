@@ -67,7 +67,7 @@ class {
 			{ key : "agents", title : "Sub-agents", count : nodes.len() - 1, detail : nodes.filter( n => len( n.parent ) ).map( n => n.name ).toList( ", " ) },
 			{ key : "memory", title : "Memory", count : config.memoryCount ?: 0, detail : "" },
 			{ key : "mcp", title : "MCP servers", count : ( config.mcpServers ?: [] ).len(), detail : "" },
-			{ key : "middleware", title : "Middleware", count : config.middlewareCount ?: 0, detail : ( config.middleware ?: [] ).map( m => isStruct( m ) ? ( m.name ?: "" ) : toString( m ) ).toList( ", " ) },
+			{ key : "middleware", title : "Middleware", count : middlewareOf( variables.agent ).len(), detail : middlewareOf( variables.agent ).map( m => middlewareName( m ) ).toList( ", " ) },
 			{ key : "volumes", title : "Volumes", count : isNull( variables.appData ) ? 0 : variables.appData.listing().len(), detail : "" }
 		]
 
@@ -118,6 +118,15 @@ class {
 			}
 		}
 		return names.sort( "text" )
+	}
+
+	/**
+	 * @middleware A middleware of an agent
+	 *
+	 * @return What to call it: its class name
+	 */
+	private string function middlewareName( required any middleware ) {
+		return isObject( arguments.middleware ) ? listLast( getMetadata( arguments.middleware ).name, "." ) : toString( arguments.middleware )
 	}
 
 	/**

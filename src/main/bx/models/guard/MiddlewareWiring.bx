@@ -1,0 +1,73 @@
+/**
+ * Gives an agent its middleware: the `middleware:` list first, in order, then the project's own classes from the
+ * middleware/ folder, by name, and, when the project has a decision model, the guard.
+ */
+class {
+
+	/**
+	 * @agent The AiAgent
+	 * @list The `middleware:` list
+	 * @folder The app's middleware/ folder
+	 *
+	 * @return The agent
+	 */
+	any function attach( required any agent, array list = [], string folder = "" ) {
+		var settings = new "models.guard.MiddlewareSettings@bxagents"()
+		for ( var item in arguments.list ) {
+			arguments.agent.withMiddleware( make( settings.nameOf( item ), settings.optionsOf( item ) ) )
+		}
+		for ( var file in files( arguments.folder ) ) {
+			var context = createObject( "java", "ortus.boxlang.runtime.BoxRuntime" ).getInstance().getRuntimeContext()
+			arguments.agent.withMiddleware( createObject( "java", "ortus.boxlang.bxagents.build.DynamicClassLoader" ).instantiate( arguments.folder & "/" & file & ".bx", context ) )
+		}
+		return arguments.agent
+	}
+
+	/**
+	 * Attaches the guard. It goes on last, and does nothing while the guard is off, so the web app can turn it on.
+	 *
+	 * @agent The AiAgent
+	 *
+	 * @return The agent
+	 */
+	any function guard( required any agent ) {
+		if ( len( new "models.decisions.DecisionRunner@bxagents"().configured() ) ) {
+			arguments.agent.withMiddleware( new "models.guard.GuardMiddleware@bxagents"() )
+		}
+		return arguments.agent
+	}
+
+	/**
+	 * @folder The middleware/ folder
+	 *
+	 * @return The class names in it, by name
+	 */
+	private array function files( required string folder ) {
+		if ( !len( arguments.folder ) || !directoryExists( arguments.folder ) ) {
+			return []
+		}
+		return directoryList( path = arguments.folder, recurse = false, listInfo = "name", filter = "*.bx" )
+			.map( name => reReplaceNoCase( name, "\.bx$", "" ) )
+			.sort( "textnocase" )
+	}
+
+	/**
+	 * @name A built-in middleware's name
+	 * @options Its options
+	 *
+	 * @return The bx-ai middleware
+	 */
+	private any function make( required string name, required struct options ) {
+		switch ( arguments.name ) {
+			case "maxToolCalls":
+				return new bxModules.bxai.models.middleware.core.MaxToolCallsMiddleware( argumentCollection = arguments.options )
+			case "guardrail":
+				return new bxModules.bxai.models.middleware.core.GuardrailMiddleware( argumentCollection = arguments.options )
+			case "logging":
+				return new bxModules.bxai.models.middleware.core.LoggingMiddleware( argumentCollection = arguments.options )
+			default:
+				throw( type = "BxAgents.UnknownMiddleware", message = "There is no middleware [#arguments.name#]" )
+		}
+	}
+
+}
