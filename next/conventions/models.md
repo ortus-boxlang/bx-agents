@@ -104,6 +104,28 @@ decisions:
 
 Without `apiKeyEnv` the key is read from `<PROVIDER>_API_KEY`. `doctor` says when it is not set. Try it with [`bxAgents decide`](../cli-reference.md#decide), `/decide` in the terminal chat, or the **Decisions** page of the web app. Under `bxAgents test` it runs on the `mock` provider.
 
+## The router
+
+A decision model can pick the profile for each message:
+
+```yaml
+profiles:
+  fast:  { description: "Greetings and short questions", provider: openai, model: gpt-5-mini }
+  coder: { description: "Writing and fixing code", provider: claude, model: claude-sonnet-4 }
+defaultProfile: fast
+decisions:
+  provider: typesafe
+router:
+  models: { from: [ fast, coder ] }
+  minConfidence: 0.6
+```
+
+It reads the new message and the two before it, and picks by the profiles' descriptions. That text goes to the decision provider. Below `minConfidence`, or when the provider fails, `defaultProfile` answers, else the agent's own model. A picture is only sent to a profile that does not say `vision: false`.
+
+It runs for the web app, the API, the terminal, gateways, routines and schedules. It stays out when a request or an embed names a profile, after `/profile` in the terminal (until `/default`), and for subagent runs.
+
+`bxAgents add router` writes the block. In the web app, **Decisions > Router** changes it; what is saved there wins over `Agent.yml` until **Reset to file**.
+
 ## Validation and tests
 
 `bxAgents build` checks all of the above by bx-ai's own rules and names the file and the key. Under `bxAgents test` every profile runs on the `mock` provider, so a test never reaches the network.
