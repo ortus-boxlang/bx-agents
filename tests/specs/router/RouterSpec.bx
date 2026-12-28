@@ -42,7 +42,7 @@ class extends="testbox.system.BaseSpec" {
 				live.profiles = duplicate( static.PROFILES )
 				live.decisions = { defaultProvider : "mock" }
 				live.defaultProfile = "fast"
-				variables.router = new bxModules.bxagents.models.router.RouterInterceptor()
+				variables.router = new "models.router.RouterInterceptor@bxagents"()
 				BoxRegisterInterceptor( router, [ "beforeAIAgentRun" ] )
 			} )
 
@@ -97,16 +97,16 @@ class extends="testbox.system.BaseSpec" {
 				var open = context( {} )
 				router.beforeAIAgentRun( open )
 				expect( [ "fast", "coder" ] ).toInclude( open.options.profile )
-				expect( bxModules.bxagents.models.router.RouterInterceptor::take( "t-1" ).profile ).toBe( open.options.profile )
+				expect( router.take( "t-1" ).profile ).toBe( open.options.profile )
 
 				var chosen = context( { profile : "mine" } )
 				router.beforeAIAgentRun( chosen )
 				expect( chosen.options.profile ).toBe( "mine" )
 
-				bxModules.bxagents.models.router.RouterInterceptor::pin( "routed", true )
+				router.pin( "routed", true )
 				var held = context( {} )
 				router.beforeAIAgentRun( held )
-				bxModules.bxagents.models.router.RouterInterceptor::pin( "routed", false )
+				router.pin( "routed", false )
 				expect( held.options ).toBeEmpty()
 			} )
 
@@ -138,9 +138,18 @@ class extends="testbox.system.BaseSpec" {
 
 				expect( settings.seeing( { vision : "no" }, "routed" ).vision ).toBe( "" )
 
-				bxModules.bxagents.models.router.RouterInterceptor::pin( "routed", true )
+				router.pin( "routed", true )
 				expect( settings.seeing( { vision : "no" }, "routed" ).vision ).toBe( "no" )
-				bxModules.bxagents.models.router.RouterInterceptor::pin( "routed", false )
+				router.pin( "routed", false )
+			} )
+
+			it( "lists the profiles a run can name, with the chosen ones marked", function() {
+				var settings = new bxagents.models.router.RouterSettings()
+
+				var listed = settings.profiles( { from : [ "coder" ], descriptions : {} } )
+
+				expect( listed.map( p => p.name ) ).toBe( [ "coder", "fast" ] )
+				expect( listed.map( p => p.chosen ) ).toBe( [ true, false ] )
 			} )
 
 			it( "adds the route as a step of the traced run", function() {

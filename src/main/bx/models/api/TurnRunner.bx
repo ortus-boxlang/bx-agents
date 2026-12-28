@@ -267,7 +267,7 @@ class {
 		var turn = prepared.data()
 		try {
 			var answered = { output : turn.run(), threadId : turn.threadId }
-			var route = bxModules.bxagents.models.router.RouterInterceptor::take( turn.scoped )
+			var route = new "models.router.RouterInterceptor@bxagents"().take( turn.scoped )
 			if ( len( route.profile ?: "" ) ) {
 				answered[ "profile" ] = route.profile
 			}
@@ -328,7 +328,7 @@ class {
 		// which profile the router picked is known once the run has begun, and is told before anything the run says
 		var admin = arguments.turn.admin ?: false
 		var sendRoute = () => {
-			var route = bxModules.bxagents.models.router.RouterInterceptor::take( agentThread )
+			var route = new "models.router.RouterInterceptor@bxagents"().take( agentThread )
 			if ( len( route.profile ?: "" ) && open() ) {
 				send( "route", admin ? { "profile" : route.profile, "scores" : route.scores, "reason" : route.reason } : { "profile" : route.profile } )
 			}

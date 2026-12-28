@@ -117,14 +117,15 @@ class {
 	array function profiles( required struct settings ) {
 		var facts = new "models.runtime.ModelFacts@bxagents"()
 		var out = []
-		for ( var p in aiProfiles() ) {
+		// bx-ai lists the app's own model as "default", which is not a profile a run can name
+		for ( var p in aiProfiles().filter( p => p.name != "default" ) ) {
 			out.append( {
 				"name"        : p.name,
 				"description" : arguments.settings.descriptions[ p.name ] ?: ( p.description ?: "" ),
 				"provider"    : p.provider,
 				"model"       : p.model ?: "",
 				"vision"      : facts.of( p.name ).vision,
-				"chosen"      : arguments.settings.from.containsNoCase( p.name ) > 0
+				"chosen"      : arrayFindNoCase( arguments.settings.from, p.name ) > 0
 			} )
 		}
 		return out.filter( p => p.chosen ).append( out.filter( p => !p.chosen ), true )
@@ -152,7 +153,7 @@ class {
 	 * @return The same facts, with vision unknown when the router may send the picture elsewhere
 	 */
 	struct function seeing( required struct facts, required string agentName ) {
-		if ( arguments.facts.vision == "no" && !bxModules.bxagents.models.router.RouterInterceptor::isPinned( arguments.agentName ) && mayAcceptImages() ) {
+		if ( arguments.facts.vision == "no" && !new "models.router.RouterInterceptor@bxagents"().isPinned( arguments.agentName ) && mayAcceptImages() ) {
 			arguments.facts.vision = ""
 		}
 		return arguments.facts

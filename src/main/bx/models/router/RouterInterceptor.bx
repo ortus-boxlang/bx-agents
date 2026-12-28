@@ -5,6 +5,9 @@
  * A run is left alone when it already names a profile (a request, an embed, a resumed run), when it is a subagent's,
  * or when someone at the terminal pinned one with /profile.
  *
+ * What it remembers is static, so ask it through `new "models.router.RouterInterceptor@bxagents"()`: in a built app a
+ * `bxModules.bxagents...::` path loads a second class, with a memory of its own.
+ *
  * Routing must never break a chat: anything that goes wrong is logged and the run goes on with its own model.
  */
 class {
@@ -41,7 +44,7 @@ class {
 	 * @agentName The agent
 	 * @on True while pinned
 	 */
-	static void function pin( required string agentName, required boolean on ) {
+	void function pin( required string agentName, required boolean on ) {
 		if ( arguments.on ) {
 			static.pinned[ arguments.agentName ] = true
 		} else {
@@ -54,7 +57,7 @@ class {
 	 *
 	 * @return True while a person holds it on one profile
 	 */
-	static boolean function isPinned( required string agentName ) {
+	boolean function isPinned( required string agentName ) {
 		return static.pinned.keyExists( arguments.agentName )
 	}
 
@@ -63,7 +66,7 @@ class {
 	 *
 	 * @return The route chosen for it, once, or an empty struct
 	 */
-	static struct function take( required string threadId ) {
+	struct function take( required string threadId ) {
 		var route = static.routes[ arguments.threadId ] ?: {}
 		static.routes.delete( arguments.threadId )
 		return route

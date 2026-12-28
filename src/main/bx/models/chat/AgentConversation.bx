@@ -246,7 +246,7 @@ class {
 		}
 		variables.agent.withProfile( found[ 1 ].name )
 		// a chosen profile holds until /default hands the choice back to the router
-		bxModules.bxagents.models.router.RouterInterceptor::pin( variables.agent.getAgentName(), true )
+		new "models.router.RouterInterceptor@bxagents"().pin( variables.agent.getAgentName(), true )
 		return { ok : true, profile : found[ 1 ].name, provider : found[ 1 ].provider, model : modelName(), hasApiKey : found[ 1 ].hasApiKey }
 	}
 
@@ -255,7 +255,7 @@ class {
 	 */
 	struct function useDefault() {
 		var outcome = useProfile( profiles().filter( p => p.isDefault )[ 1 ].name )
-		bxModules.bxagents.models.router.RouterInterceptor::pin( variables.agent.getAgentName(), false )
+		new "models.router.RouterInterceptor@bxagents"().pin( variables.agent.getAgentName(), false )
 		return outcome
 	}
 
