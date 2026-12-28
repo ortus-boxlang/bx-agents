@@ -108,7 +108,8 @@ class extends="testbox.system.BaseSpec" {
 			it( "adds the route as a step of the traced run", function() {
 				live.bxagents.tracing = { keepDays : 30 }
 				var recorder = new bxagents.models.tracing.TraceRecorder()
-				var events = [ "beforeAIAgentRun", "onAIAgentRunEnd", "onBxAgentsRoute" ]
+				// every point the recorder listens on: one left out stays registered for the specs that follow
+				var events = [ "beforeAIAgentRun", "onAIAgentRunEnd", "onAIChatResponse", "onAITokenCount", "afterAIToolExecute", "onAIToolError", "onBxAgentsRoute" ]
 				// the recorder first, so the run is there when the router reports
 				BoxUnregisterInterceptor( router, [ "beforeAIAgentRun" ] )
 				BoxRegisterInterceptor( recorder, events )

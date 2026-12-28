@@ -90,7 +90,7 @@ class {
 	 */
 	struct function effective() {
 		var file = fileSettings()
-		var saved = store().load( static.KEY )
+		var saved = savedSettings()
 		var from = saved.from ?: ( file.from ?: [] )
 		return {
 			"enabled"       : saved.count() ? ( saved.enabled ?: false ) : file.count() > 0,
@@ -134,8 +134,24 @@ class {
 	 * @return True when the router is on and one of its profiles may read an image, so a turn with one is let through
 	 */
 	boolean function mayAcceptImages() {
+		// without a decision model nothing is routed, so there is nothing to ask the database about
+		if ( !len( new "models.decisions.DecisionRunner@bxagents"().configured() ) ) {
+			return false
+		}
 		var settings = effective()
 		return settings.enabled && profiles( settings ).some( p => p.chosen && p.vision != "no" )
+	}
+
+	/**
+	 * @return What the web app saved, or an empty struct. An app with no database still routes by its file
+	 */
+	private struct function savedSettings() {
+		try {
+			return store().load( static.KEY )
+		} catch ( any e ) {
+			writeLog( text = "The saved router settings were not read: " & left( e.message, 200 ), type = "warning", file = "bxagents-router" )
+			return {}
+		}
 	}
 
 	/**
