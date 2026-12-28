@@ -452,22 +452,6 @@ Writes `middleware/<Name>.bx`, your own [middleware](conventions/agent-yaml.md#m
 bxAgents add middleware BusinessHours
 ```
 
-#### `add guard`
-
-Lets a [decision model check tool calls](conventions/models.md#the-guard): writes `decisions.guard` in the root `Agent.yml`, in shadow mode, and a starter `decisions.test.yml`.
-
-```bash
-bxAgents add guard                              # asks
-```
-
-#### `add middleware`
-
-Writes `middleware/<Name>.bx`, your own [middleware](conventions/agent-yaml.md#middleware).
-
-```bash
-bxAgents add middleware BusinessHours
-```
-
 #### `add profile`
 
 Adds a named combination of provider, model, settings and key variable under `profiles:` in the root `Agent.yml` (bx-ai's `profiles` setting). An agent picks it with `profile: <name>`, and `defaultProfile` names the one the app starts on.
@@ -1079,8 +1063,6 @@ bxAgents decide ask --question="Which team?" --text="How much is it?" --choices=
 ```
 
 With `--choices` the question is a choice, unless `--type=score` says they are levels from low to high. `ask` exits `1` when a provider does not answer.
-
-`test` asks [the guard's](conventions/models.md#the-guard) questions about the cases in `decisions.test.yml` and exits `1` when fewer than `--minAccuracy` come out as expected.
 
 `test` asks [the guard's](conventions/models.md#the-guard) questions about the cases in `decisions.test.yml` and exits `1` when fewer than `--minAccuracy` come out as expected.
 
