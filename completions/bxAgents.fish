@@ -141,7 +141,9 @@ for cmd in bxAgents bxagents
     complete -c $cmd -n '__bxagents_using_verb data' -a '(__fish_complete_directories)'
     complete -c $cmd -n '__bxagents_using_verb decide' -l choices -x
     complete -c $cmd -n '__bxagents_using_verb decide' -l compare -x
+    complete -c $cmd -n '__bxagents_using_verb decide' -l file -x
     complete -c $cmd -n '__bxagents_using_verb decide' -l json
+    complete -c $cmd -n '__bxagents_using_verb decide' -l minAccuracy -x
     complete -c $cmd -n '__bxagents_using_verb decide' -l projectRoot -x -a '(__fish_complete_directories)'
     complete -c $cmd -n '__bxagents_using_verb decide' -l provider -x
     complete -c $cmd -n '__bxagents_using_verb decide' -l question -x

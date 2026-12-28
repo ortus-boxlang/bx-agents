@@ -460,9 +460,10 @@ class {
 		if ( !state.isEmpty() && ownerOf( state ) != arguments.caller.id() ) {
 			return Outcome::done( { "pending" : false } )
 		}
+		var visitor = arguments.caller.isEmbed()
 		return Outcome::done( {
 			"pending"        : !state.isEmpty(),
-			"pendingActions" : ( state.suspendData.pendingActions ?: [] ).map( action => shownTo( arguments.caller.isEmbed(), action ) ),
+			"pendingActions" : ( state.suspendData.pendingActions ?: [] ).map( action => shownTo( visitor, action ) ),
 			"threadId"       : arguments.threadId
 		} )
 	}
