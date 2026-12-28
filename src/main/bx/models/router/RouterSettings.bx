@@ -1,0 +1,148 @@
+/**
+ * The model router's settings: the `router:` block of Agent.yml, and what an admin saved in the web app, which wins.
+ *
+ *   router:
+ *     models: { from: [ fast, planner, coder ] }   # the profiles it may pick, at least two
+ *     minConfidence: 0.6                           # below this the default profile is used
+ */
+class {
+
+	static {
+		KEY = "router"
+		DEFAULT_CONFIDENCE = 0.6
+	}
+
+	/**
+	 * @block The value of `router:` as written
+	 * @config The resolved root settings, for the profiles and the decision provider
+	 * @label How to name the file in a message
+	 *
+	 * @return [ problems ], empty when the block is fine
+	 */
+	array function problems( required any block, required struct config, string label = "Agent.yml" ) {
+		var where = "#arguments.label#: router"
+		if ( !isStruct( arguments.block ) || !isStruct( arguments.block.models ?: "" ) || !isArray( arguments.block.models.from ?: "" ) ) {
+			return [ "#where# must be a mapping with models: { from: [ profile, profile ] }" ]
+		}
+		var out = []
+		for ( var key in arguments.block ) {
+			if ( ![ "models", "minConfidence" ].containsNoCase( key ) ) {
+				out.append( "#where# has an unknown key [#key#]. It takes models and minConfidence" )
+			}
+		}
+		if ( arguments.block.keyExists( "minConfidence" ) && !isConfidence( arguments.block.minConfidence ) ) {
+			out.append( "#where#: 'minConfidence' must be a number from 0 to 1" )
+		}
+		out.append( choiceProblems( arguments.block.models.from, arguments.config.profiles ?: {} ).map( p => "#where#: #p#" ), true )
+		if ( !len( ( arguments.config.decisions ?: {} ).provider ?: "" ) ) {
+			out.append( "#where# needs a decision model to choose with. Add decisions.provider" )
+		}
+		return out
+	}
+
+	/**
+	 * @from The profile names to choose between
+	 * @profiles The profiles there are, by name
+	 * @descriptions Descriptions that replace the profiles' own
+	 *
+	 * @return [ problems ], empty when a choice can be made between them
+	 */
+	array function choiceProblems( required array from, required struct profiles, struct descriptions = {} ) {
+		var out = []
+		if ( arguments.from.len() < 2 ) {
+			out.append( "list at least two profiles to choose between" )
+		}
+		for ( var name in arguments.from ) {
+			if ( !isSimpleValue( name ) || !arguments.profiles.keyExists( name ) ) {
+				out.append( "there is no profile [#isSimpleValue( name ) ? name : 'entry'#]" )
+			} else if ( !len( trim( arguments.descriptions[ name ] ?: ( arguments.profiles[ name ].description ?: "" ) ) ) ) {
+				out.append( "profile [#name#] needs a description, which is what the router chooses by" )
+			}
+		}
+		return out
+	}
+
+	/**
+	 * @value What was written
+	 *
+	 * @return True for a number from 0 to 1
+	 */
+	boolean function isConfidence( required any value ) {
+		return isSimpleValue( arguments.value ) && isNumeric( arguments.value ) && arguments.value >= 0 && arguments.value <= 1
+	}
+
+	/**
+	 * @block A valid `router:` block
+	 *
+	 * @return What the built app carries: { from, minConfidence }
+	 */
+	struct function settings( required struct block ) {
+		return {
+			"from"          : duplicate( arguments.block.models.from ),
+			"minConfidence" : val( arguments.block.minConfidence ?: static.DEFAULT_CONFIDENCE )
+		}
+	}
+
+	/**
+	 * What the running app routes by: the web app's saved settings, else the file's.
+	 *
+	 * @return { enabled, source : "file" | "web" | "", from, minConfidence, descriptions }
+	 */
+	struct function effective() {
+		var file = fileSettings()
+		var saved = store().load( static.KEY )
+		var from = saved.from ?: ( file.from ?: [] )
+		return {
+			"enabled"       : saved.count() ? ( saved.enabled ?: false ) : file.count() > 0,
+			"source"        : saved.count() ? "web" : ( file.count() ? "file" : "" ),
+			"from"          : from,
+			"minConfidence" : val( saved.minConfidence ?: ( file.minConfidence ?: static.DEFAULT_CONFIDENCE ) ),
+			"descriptions"  : saved.descriptions ?: {}
+		}
+	}
+
+	/**
+	 * @return The built app's `router` settings, or an empty struct
+	 */
+	struct function fileSettings() {
+		var own = getModuleInfo( "bxai" ).settings.bxagents ?: {}
+		return isStruct( own ) && isStruct( own.router ?: "" ) ? own.router : {}
+	}
+
+	/**
+	 * @settings An effective() result
+	 *
+	 * @return [ { name, description, provider, model, vision, chosen } ] for every profile, the chosen ones first
+	 */
+	array function profiles( required struct settings ) {
+		var facts = new "models.runtime.ModelFacts@bxagents"()
+		var out = []
+		for ( var p in aiProfiles() ) {
+			out.append( {
+				"name"        : p.name,
+				"description" : arguments.settings.descriptions[ p.name ] ?: ( p.description ?: "" ),
+				"provider"    : p.provider,
+				"model"       : p.model ?: "",
+				"vision"      : facts.of( p.name ).vision,
+				"chosen"      : arguments.settings.from.containsNoCase( p.name ) > 0
+			} )
+		}
+		return out.filter( p => p.chosen ).append( out.filter( p => !p.chosen ), true )
+	}
+
+	/**
+	 * @return True when the router is on and one of its profiles may read an image, so a turn with one is let through
+	 */
+	boolean function mayAcceptImages() {
+		var settings = effective()
+		return settings.enabled && profiles( settings ).some( p => p.chosen && p.vision != "no" )
+	}
+
+	/**
+	 * @return Where saved settings are kept
+	 */
+	private any function store() {
+		return new "models.router.SettingsStore@bxagents"( new "models.notes.NotesWiring@bxagents"().store() )
+	}
+
+}

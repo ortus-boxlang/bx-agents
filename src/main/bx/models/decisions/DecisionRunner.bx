@@ -137,13 +137,14 @@ class {
 	}
 
 	/**
-	 * @q A normalized query
-	 * @provider Who to ask
+	 * The configured provider, with its key, model and fallback, waiting for its questions.
+	 *
+	 * @provider Who to ask; the configured one when not given
 	 * @useFallback True to add the configured fallback
 	 *
-	 * @return The decision, ready to run
+	 * @return An AiDecision
 	 */
-	private any function build( required struct q, required string provider, required boolean useFallback ) {
+	any function decision( string provider = configured(), boolean useFallback = true ) {
 		var own = ( variables.settings.bxagents ?: {} ).decisions ?: {}
 		var options = {}
 		// the named key belongs to the configured provider only
@@ -158,6 +159,18 @@ class {
 		if ( arguments.useFallback && arguments.provider == configured() && ( own.fallback ?: [] ).len() ) {
 			decision.fallback( own.fallback )
 		}
+		return decision
+	}
+
+	/**
+	 * @q A normalized query
+	 * @provider Who to ask
+	 * @useFallback True to add the configured fallback
+	 *
+	 * @return The decision, ready to run
+	 */
+	private any function build( required struct q, required string provider, required boolean useFallback ) {
+		var decision = this.decision( arguments.provider, arguments.useFallback )
 		switch ( arguments.q.type ) {
 			case "yesno" :
 				return decision.yesNo( static.QUESTION, arguments.q.question )

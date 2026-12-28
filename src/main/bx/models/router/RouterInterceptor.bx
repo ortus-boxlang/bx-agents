@@ -1,0 +1,124 @@
+/**
+ * Routes every agent run, from whichever surface it came: the web app, the API, the terminal, a gateway, a routine or
+ * a schedule. bx-ai picks a run's model after `beforeAIAgentRun`, so setting `options.profile` there is enough.
+ *
+ * A run is left alone when it already names a profile (a request, an embed, a resumed run), when it is a subagent's,
+ * or when someone at the terminal pinned one with /profile.
+ *
+ * Routing must never break a chat: anything that goes wrong is logged and the run goes on with its own model.
+ */
+class {
+
+	static {
+		started = false
+		// agent name to true while a person holds it on one profile
+		pinned = {}
+		// thread id to the route of its run, until the surface that started it asks
+		routes = {}
+		MAX_ROUTES = 500
+		HISTORY = 2
+	}
+
+	/**
+	 * Starts listening, when the project has a decision model and it is not already listening in this process. The
+	 * router can be turned on later in the web app, so it listens even while it is off.
+	 */
+	void function start() {
+		if ( static.started || !len( new "models.decisions.DecisionRunner@bxagents"().configured() ) ) {
+			return
+		}
+		lock name="bxagents-router" type="exclusive" timeout="30" {
+			if ( !static.started ) {
+				BoxRegisterInterceptor( this, [ "beforeAIAgentRun" ] )
+				static.started = true
+			}
+		}
+	}
+
+	/**
+	 * A person chose a profile for this agent, or went back to the default, which hands it back to the router.
+	 *
+	 * @agentName The agent
+	 * @on True while pinned
+	 */
+	static void function pin( required string agentName, required boolean on ) {
+		if ( arguments.on ) {
+			static.pinned[ arguments.agentName ] = true
+		} else {
+			static.pinned.delete( arguments.agentName )
+		}
+	}
+
+	/**
+	 * @threadId A run's thread id
+	 *
+	 * @return The route chosen for it, once, or an empty struct
+	 */
+	static struct function take( required string threadId ) {
+		var route = static.routes[ arguments.threadId ] ?: {}
+		static.routes.delete( arguments.threadId )
+		return route
+	}
+
+	/**
+	 * A run is about to choose its model.
+	 *
+	 * @data The agent context: { runId, parentRunId, agent, userId, threadId, messages, options }
+	 */
+	void function beforeAIAgentRun( required struct data ) {
+		try {
+			if ( len( data.parentRunId ?: "" ) || len( data.options.profile ?: "" ) || static.pinned.keyExists( data.agent.getAgentName() ) ) {
+				return
+			}
+			var settings = new "models.router.RouterSettings@bxagents"().effective()
+			if ( !settings.enabled ) {
+				return
+			}
+			var seen = read( data.messages )
+			var route = new "models.router.ModelRouter@bxagents"( settings ).pick( seen.texts, seen.hasImages )
+			if ( len( route.profile ) ) {
+				data.options.profile = route.profile
+			}
+			if ( static.routes.count() >= static.MAX_ROUTES ) {
+				static.routes.clear()
+			}
+			static.routes[ data.threadId ] = route
+			BoxAnnounce( "onBxAgentsRoute", { runId : data.runId, threadId : data.threadId, route : route } )
+		} catch ( any e ) {
+			writeLog( text = "A run was not routed: " & left( e.message, 200 ), type = "warning", file = "bxagents-router" )
+		}
+	}
+
+	/**
+	 * @messages The run's messages: instructions, history, then the new one
+	 *
+	 * @return { texts : the last user messages, oldest first, hasImages }
+	 */
+	private struct function read( required array messages ) {
+		var texts = []
+		var hasImages = false
+		for ( var message in arguments.messages ) {
+			var content = message.content ?: ""
+			var text = ""
+			if ( isArray( content ) ) {
+				for ( var part in content ) {
+					var type = part.type ?: ""
+					hasImages = hasImages || findNoCase( "image", type ) > 0
+					if ( type == "text" ) {
+						text &= part.text ?: ""
+					}
+				}
+			} else if ( isSimpleValue( content ) ) {
+				text = content
+			}
+			if ( ( message.role ?: "" ) == "user" && len( trim( text ) ) ) {
+				texts.append( text )
+			}
+		}
+		return {
+			texts     : texts.len() > static.HISTORY + 1 ? texts.slice( texts.len() - static.HISTORY ) : texts,
+			hasImages : hasImages
+		}
+	}
+
+}

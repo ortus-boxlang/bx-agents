@@ -42,13 +42,13 @@ class {
 	 * One thing a run did.
 	 *
 	 * @runId The run
-	 * @step { type : model|tool, name, ms, status, tokens }
+	 * @step { type : model|tool|route, name, ms, status, tokens, score }
 	 */
 	void function step( required string runId, required struct step ) {
 		var id = arguments.runId
 		var tokens = val( arguments.step.tokens ?: 0 )
 		variables.store.exec(
-			"INSERT INTO spans ( runId, seq, type, name, at, ms, status, tokens ) SELECT :runId, COALESCE( MAX( seq ), 0 ) + 1, :type, :name, :at, :ms, :status, :tokens FROM spans WHERE runId = :runId",
+			"INSERT INTO spans ( runId, seq, type, name, at, ms, status, tokens, score ) SELECT :runId, COALESCE( MAX( seq ), 0 ) + 1, :type, :name, :at, :ms, :status, :tokens, :score FROM spans WHERE runId = :runId",
 			{
 				runId  : id,
 				type   : left( arguments.step.type, 16 ),
@@ -56,7 +56,8 @@ class {
 				at     : stamp( now() ),
 				ms     : val( arguments.step.ms ?: 0 ),
 				status : left( arguments.step.status ?: "ok", 16 ),
-				tokens : tokens
+				tokens : tokens,
+				score  : val( arguments.step.score ?: 0 )
 			}
 		)
 		if ( tokens > 0 ) {
@@ -137,11 +138,11 @@ class {
 		if ( !found.len() ) {
 			return {}
 		}
-		var steps = variables.store.rows( "SELECT type, name, at, ms, status, tokens FROM spans WHERE runId = :runId ORDER BY seq", { runId : arguments.runId } )
+		var steps = variables.store.rows( "SELECT type, name, at, ms, status, tokens, score FROM spans WHERE runId = :runId ORDER BY seq", { runId : arguments.runId } )
 		var children = variables.store.rows( "SELECT runId FROM runs WHERE parentRunId = :runId ORDER BY at, rowid", { runId : arguments.runId } )
 		return {
 			"run"      : shape( found[ 1 ] ),
-			"steps"    : steps.map( s => { "type" : s.type, "name" : s.name, "at" : s.at, "ms" : val( s.ms ), "status" : s.status, "tokens" : val( s.tokens ) } ),
+			"steps"    : steps.map( s => { "type" : s.type, "name" : s.name, "at" : s.at, "ms" : val( s.ms ), "status" : s.status, "tokens" : val( s.tokens ), "score" : val( s.score ?: 0 ) } ),
 			"children" : children.map( c => this.get( c.runId ) )
 		}
 	}

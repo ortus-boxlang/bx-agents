@@ -1,0 +1,39 @@
+<!--- The Router tab: which profiles a decision model may pick between. State and actions: routerPanel
+      (resources/assets/js/components/admin/RouterPanel.js). --->
+<bx:output>
+<div class="stack" x-data="routerPanel">
+	<form class="card stack" @submit.prevent="save()">
+		<p class="pg-note" x-text="source === 'web' ? 'Saved here, and used instead of Agent.yml.' : ( source === 'file' ? 'From Agent.yml.' : 'Not set up yet.' )"></p>
+		<label><input type="checkbox" x-model="enabled"> Pick a profile for each message</label>
+		<label>Use the default profile below this confidence
+			<input type="number" min="0" max="1" step="0.05" x-model="minConfidence">
+		</label>
+		<ul class="plain-list stack" aria-label="Profiles">
+			<template x-for="p in profiles" :key="p.name">
+				<li class="pg-actions">
+					<label><input type="checkbox" x-model="p.chosen"> <strong x-text="p.name"></strong></label>
+					<input class="grow" type="text" x-model="p.description" :aria-label="'What ' + p.name + ' is for'">
+					<span class="pg-note" x-text="p.provider + ' ' + p.model"></span>
+				</li>
+			</template>
+		</ul>
+		<p class="pg-note" x-show="profiles.length < 2" x-cloak>Add at least two profiles to Agent.yml first.</p>
+		<div class="pg-actions">
+			<button type="submit" class="btn primary" :disabled="busy">Save</button>
+			<button type="button" class="btn" @click="reset()" :disabled="busy" x-show="source === 'web'" x-cloak>Reset to file</button>
+		</div>
+	</form>
+	<form class="card stack" @submit.prevent="tryIt()">
+		<label class="stack">Try a message
+			<textarea rows="3" x-model="text" required></textarea>
+		</label>
+		<div class="pg-actions">
+			<button type="submit" class="btn" :disabled="busy">Which profile?</button>
+		</div>
+		<template x-if="tried">
+			<p><strong x-text="tried.profile || 'the default model'"></strong> <span class="pg-note" x-text="tried.reason + ' ' + scoresText( tried.scores )"></span></p>
+		</template>
+	</form>
+	<p class="pg-status" role="status" x-text="status"></p>
+</div>
+</bx:output>

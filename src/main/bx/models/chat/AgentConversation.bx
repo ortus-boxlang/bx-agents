@@ -245,6 +245,8 @@ class {
 			return { ok : false, reason : "There is no profile [#arguments.name#]. You can use: #names.toList( ', ' )#" }
 		}
 		variables.agent.withProfile( found[ 1 ].name )
+		// a chosen profile holds until /default hands the choice back to the router
+		bxModules.bxagents.models.router.RouterInterceptor::pin( variables.agent.getAgentName(), true )
 		return { ok : true, profile : found[ 1 ].name, provider : found[ 1 ].provider, model : modelName(), hasApiKey : found[ 1 ].hasApiKey }
 	}
 
@@ -252,7 +254,9 @@ class {
 	 * Changes the agent's model to the app's default: bx-ai's defaultProfile, else the provider and model at the top of Agent.yml.
 	 */
 	struct function useDefault() {
-		return useProfile( profiles().filter( p => p.isDefault )[ 1 ].name )
+		var outcome = useProfile( profiles().filter( p => p.isDefault )[ 1 ].name )
+		bxModules.bxagents.models.router.RouterInterceptor::pin( variables.agent.getAgentName(), false )
+		return outcome
 	}
 
 	/**

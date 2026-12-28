@@ -115,6 +115,10 @@ class {
 		}
 		if ( images.len() ) {
 			var facts = new "models.runtime.ModelFacts@bxagents"().of( len( options.profile ?: "" ) ? options.profile : ( variables.agent.getConfig().profile ?: "" ) )
+			// with the router on, a picture goes to a profile that can see it, whatever the default can do
+			if ( facts.vision == "no" && !len( options.profile ?: "" ) && new "models.router.RouterSettings@bxagents"().mayAcceptImages() ) {
+				facts.vision = ""
+			}
 			var built = new "models.chat.MessageBuilder@bxagents"().build( input, images, facts )
 			if ( !built.ok ) {
 				return Outcome::failed( "bad_attachment", built.reason )
@@ -152,6 +156,8 @@ class {
 		return Outcome::done( {
 			threadId : threadId,
 			scoped   : options.threadId,
+			// an admin also sees how the router scored each profile
+			admin    : arguments.caller.isAdmin(),
 			// a visitor of an embed (an anonymous person on another website) is never told why a turn failed, see failureText()
 			visitor  : arguments.caller.isEmbed(),
 			work     : ( onChunk ) => {
@@ -252,7 +258,7 @@ class {
 	/**
 	 * One whole turn without frames.
 	 *
-	 * @return An Outcome: { output, threadId }, or the refusal from prepareTurn
+	 * @return An Outcome: { output, threadId, profile? } (profile when the router picked one), or the refusal from prepareTurn
 	 */
 	any function run( required any caller, required struct request ) {
 		var prepared = prepareTurn( arguments.caller, arguments.request )
@@ -261,7 +267,12 @@ class {
 		}
 		var turn = prepared.data()
 		try {
-			return Outcome::done( { output : turn.run(), threadId : turn.threadId } )
+			var answered = { output : turn.run(), threadId : turn.threadId }
+			var route = bxModules.bxagents.models.router.RouterInterceptor::take( turn.scoped )
+			if ( len( route.profile ?: "" ) ) {
+				answered[ "profile" ] = route.profile
+			}
+			return Outcome::done( answered )
 		} catch ( any e ) {
 			var diagnostic = bxModules.bxagents.models.runtime.ErrorReport::describe( e, bxModules.bxagents.models.runtime.ErrorReport::forAgent( variables.agent ) )
 			Logger::log( "agent", "error", "A turn failed (from #arguments.caller.source()#): " & diagnostic )
@@ -315,12 +326,21 @@ class {
 		var calls = {}
 		var counter = { value : 0 }
 		send( "thread", { "threadId" : threadId } )
+		// which profile the router picked is known once the run has begun, and is told before anything the run says
+		var admin = arguments.turn.admin ?: false
+		var sendRoute = () => {
+			var route = bxModules.bxagents.models.router.RouterInterceptor::take( agentThread )
+			if ( len( route.profile ?: "" ) && open() ) {
+				send( "route", admin ? { "profile" : route.profile, "scores" : route.scores, "reason" : route.reason } : { "profile" : route.profile } )
+			}
+		}
 
 		// bx-ai announces every tool call in the process. Only this thread's are sent on.
 		var interceptor = InterceptorRegistration::register( ( data ) => {
 			if ( !open() || !belongsToThread( data, agentThread ) ) {
 				return
 			}
+			sendRoute()
 			var name = data.name
 			// ties a log line to its run on the Activity page
 			var runId = isNull( data.chatRequest ) ? "" : ( data.chatRequest.getRunId() ?: "" )
@@ -352,6 +372,7 @@ class {
 				if ( !open() ) {
 					return
 				}
+				sendRoute()
 				send( "chunk", chunk )
 				// the sentinel for a run that stops on a human decision
 				if ( isStruct( chunk ) && ( chunk.type ?: "" ) == "middleware_stop" ) {

@@ -5,6 +5,7 @@
  *
  *   { type : "delta", text }                the answer so far, a piece at a time
  *   { type : "reasoning", text }            the model's thinking, a piece at a time
+ *   { type : "route", profile }             the profile the router picked, before the answer
  *   { type : "tool", id, name, summary, status : "running" | "ok", ms }
  *   { type : "notice", text }  { type : "error", text }
  *
@@ -134,6 +135,9 @@ class extends="models.chat.AgentConversation@bxagents" {
 		var summary = new models.cli.chat.ToolSummary@bxagents()
 		return ( name, data ) => {
 			switch ( name ) {
+				case "route":
+					screen.push( { type : "route", profile : data.profile } )
+					return
 				case "tool":
 					screen.push( { type : "tool", id : data.id, name : data.name, summary : summary.of( data.arguments ), status : data.status, ms : data.ms } )
 					return

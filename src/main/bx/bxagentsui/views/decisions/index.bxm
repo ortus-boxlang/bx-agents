@@ -7,8 +7,12 @@
 		note  : "Ask a decision model a question about a text. Nothing you type here is stored."
 	} )#
 	<nav class="pg-tabs" aria-label="Decision tools">
-		<a aria-current="page" :href="$store.session.config.basePath + '/decisions'">Try it</a>
+		<a <bx:if prc.tab neq "router">aria-current="page"</bx:if> :href="$store.session.config.basePath + '/decisions'">Try it</a>
+		<a <bx:if prc.tab eq "router">aria-current="page"</bx:if> :href="$store.session.config.basePath + '/decisions/router'">Router</a>
 	</nav>
+	<bx:if prc.tab eq "router">
+		#view( view = "decisions/_router", module = "bxagentsui" )#
+	<bx:else>
 	<form class="card stack" @submit.prevent="ask()">
 		<label class="stack">Content
 			<textarea rows="4" x-model="text" required></textarea>
@@ -66,6 +70,7 @@
 			</li>
 		</template>
 	</ul>
+	</bx:if>
 	<p class="pg-status" role="status" x-text="failed"></p>
 </div>
 </bx:output>

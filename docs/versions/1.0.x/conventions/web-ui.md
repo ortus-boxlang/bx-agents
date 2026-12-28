@@ -149,6 +149,8 @@ Each run of the agent is a row: when, who, which agent and model, how it ended (
 
 Shown to an admin when `Agent.yml` has a [`decisions`](models.md#decisions) block. **Try it** asks a yes or no, choice or score question about a text, and a second provider with **Compare with**, and shows each answer with its score. Nothing typed there is stored.
 
+**Router** turns [the model router](models.md#the-router) on or off, sets its confidence, chooses its profiles and their descriptions, and tries a message. In the chat, an answer the router chose for says which profile it used.
+
 ### Gateways
 
 For admins. Each [gateway](gateways/index.md) with its state (connected, stopped, failing or not registered), which of its credentials are set (the names, never a value), when it last had a conversation, its last error and the chats it has talked to. **Reconnect** stops and starts one gateway in place, so a fixed credential does not need an app restart. A run already going is not cancelled.

@@ -790,6 +790,40 @@ class {
 	}
 
 	/**
+	 * GET the router's settings; POST { enabled, from, minConfidence?, descriptions? } saves them. Admin only.
+	 */
+	function router( event, rc, prc ) {
+		if ( refused( event ) ) {
+			return
+		}
+		if ( event.getHTTPMethod() == "POST" ) {
+			answer( event, service().saveRouter( callerOf( event ), bodyOf( event ) ) )
+			return
+		}
+		answer( event, service().router( callerOf( event ) ) )
+	}
+
+	/**
+	 * Goes back to the router settings of Agent.yml. Admin only.
+	 */
+	function resetRouter( event, rc, prc ) {
+		if ( refused( event ) ) {
+			return
+		}
+		answer( event, service().resetRouter( callerOf( event ) ) )
+	}
+
+	/**
+	 * Body: { text }. Which profile the router would pick. Admin only.
+	 */
+	function tryRouter( event, rc, prc ) {
+		if ( refused( event ) ) {
+			return
+		}
+		answer( event, service().tryRouter( callerOf( event ), bodyOf( event ) ) )
+	}
+
+	/**
 	 * The decision providers and which one is configured. Admin only.
 	 */
 	function decisions( event, rc, prc ) {

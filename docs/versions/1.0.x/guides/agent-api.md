@@ -167,6 +167,10 @@ There are 91 routes (100 verb and path pairs); the token routes are there only w
 | `GET /volumes` | Caller | The folders the agent may use, by name and mode. |
 | `POST /decisions/ask` | Admin | Asks a decision model a question about a text. Nothing is stored. |
 | `GET /decisions` | Admin | The decision providers, whether each has its key, and which is configured. |
+| `GET /router` | Admin | The router's settings and the profiles it can pick. |
+| `POST /router` | Admin | Saves `{ enabled, from, minConfidence, descriptions }`, which then wins over `Agent.yml`. |
+| `POST /router/reset` | Admin | Goes back to `Agent.yml`. |
+| `POST /router/try` | Admin | Which profile a `{ text }` would get. Nothing is stored. |
 | `GET /runs` | Admin | The traced runs, newest first. Query: `days`, `agent`, `status`, `limit`. |
 | `GET /runs/get?id=` | Admin | One run with its steps and subagent runs. |
 | `GET /logs/stream` | Admin | One log, live: lines frames with what is written from now on, and reset when the file was rotated. Ends after ten minutes. |
