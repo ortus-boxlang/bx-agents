@@ -655,6 +655,14 @@ bxAgents add provider                           # asks
 <pre><code class="language-bash">bxAgents add router fast planner
 bxAgents add router                             # asks
 </code></pre>
+<h4 id="add-guard"><a href="#add-guard" id="add-guard" name="add-guard" class="anchor"></a><code>add guard</code></h4>
+<p>Lets a <a href="/next/conventions/models/index.html#the-guard">decision model check tool calls</a>: writes <code>decisions.guard</code> in the root <code>Agent.yml</code>, in shadow mode, and a starter <code>decisions.test.yml</code>.</p>
+<pre><code class="language-bash">bxAgents add guard                              # asks
+</code></pre>
+<h4 id="add-middleware"><a href="#add-middleware" id="add-middleware" name="add-middleware" class="anchor"></a><code>add middleware</code></h4>
+<p>Writes <code>middleware/&lt;Name&gt;.bx</code>, your own <a href="/next/conventions/agent-yaml/index.html#middleware">middleware</a>.</p>
+<pre><code class="language-bash">bxAgents add middleware BusinessHours
+</code></pre>
 <h4 id="add-profile"><a href="#add-profile" id="add-profile" name="add-profile" class="anchor"></a><code>add profile</code></h4>
 <p>Adds a named combination of provider, model, settings and key variable under <code>profiles:</code> in the root <code>Agent.yml</code> (bx-ai's <code>profiles</code> setting). An agent picks it with <code>profile: &lt;name&gt;</code>, and <code>defaultProfile</code> names the one the app starts on.</p>
 <pre><code class="language-bash">bxAgents add profile fast --provider=openai --model=gpt-5-mini --temperature=0.2 --default
@@ -1541,9 +1549,10 @@ bxAgents decide ask --question=&quot;Is this spam?&quot; --text=&quot;Buy follow
 bxAgents decide ask --question=&quot;Which team?&quot; --text=&quot;How much is it?&quot; --choices=sales,support --compare=openai
 </code></pre>
 <p>With <code>--choices</code> the question is a choice, unless <code>--type=score</code> says they are levels from low to high. <code>ask</code> exits <code>1</code> when a provider does not answer.</p>
+<p><code>test</code> asks <a href="/next/conventions/models/index.html#the-guard">the guard's</a> questions about the cases in <code>decisions.test.yml</code> and exits <code>1</code> when fewer than <code>--minAccuracy</code> come out as expected.</p>
 <!-- cli:decide -->
 <p><strong>Usage:</strong> <code>bxAgents decide &lt;action&gt; [options]</code></p>
-<p><strong>Actions:</strong> <code>providers</code>, <code>ask</code></p>
+<p><strong>Actions:</strong> <code>providers</code>, <code>ask</code>, <code>test</code></p>
 <div class="bxsites-table-wrap"><table class="table">
 <thead>
 <tr><th>Option</th><th>What it does</th></tr>
@@ -1555,10 +1564,12 @@ bxAgents decide ask --question=&quot;Which team?&quot; --text=&quot;How much is 
 <tr><td><code>--type=&lt;type&gt;</code></td><td>yesno, choice or score. Default: choice with --choices, else yesno.</td></tr>
 <tr><td><code>--provider=&lt;name&gt;</code></td><td>Ask this provider instead of the configured one.</td></tr>
 <tr><td><code>--compare=&lt;name&gt;</code></td><td>Also ask this provider.</td></tr>
+<tr><td><code>--file=&lt;path&gt;</code></td><td>test: the cases. Default: decisions.test.yml.</td></tr>
+<tr><td><code>--minAccuracy=&lt;0-1&gt;</code></td><td>test: fail below this share of cases as expected. Default: 1.</td></tr>
 <tr><td><code>--json</code></td><td>Print results as JSON.</td></tr>
 </tbody>
 </table></div>
-<p><strong>Examples:</strong> <code>bxAgents decide providers</code>, <code>bxAgents decide ask --question=&quot;Is this spam?&quot; --text=&quot;Buy followers now&quot;</code></p>
+<p><strong>Examples:</strong> <code>bxAgents decide providers</code>, <code>bxAgents decide test --minAccuracy=0.9</code>, <code>bxAgents decide ask --question=&quot;Is this spam?&quot; --text=&quot;Buy followers now&quot;</code></p>
 <p>Uses the last build. Asking makes real provider calls. Nothing you type is stored.</p>
 <!-- /cli:decide -->
 <h3 id="routines"><a href="#routines" id="routines" name="routines" class="anchor"></a><code>routines</code></h3>

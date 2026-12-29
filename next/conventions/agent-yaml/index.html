@@ -250,7 +250,7 @@
 		
 		
 		
-			<details class="bxsites-toc-mobile toc-mobile d-xl-none"><summary class="toc-mobile__summary"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v16"/><path d="M6 8h6"/><path d="M6 14h9"/><path d="M6 20h4"/></svg> On this page</summary><ul class="list-unstyled"><li class="toc-level-2"><a href="#settings">Settings</a></li><li class="toc-level-2"><a href="#tools">Tools</a></li><li class="toc-level-3"><a href="#tool-options">Tool options</a></li><li class="toc-level-3"><a href="#file-tools">File tools</a></li><li class="toc-level-2"><a href="#notes">Notes</a></li><li class="toc-level-2"><a href="#instructions">Instructions</a></li><li class="toc-level-2"><a href="#environments">Environments</a></li><li class="toc-level-2"><a href="#requirements">Requirements</a></li><li class="toc-level-2"><a href="#yaml-or-agentbx">YAML or Agent.bx&#x3f;</a></li></ul></details>
+			<details class="bxsites-toc-mobile toc-mobile d-xl-none"><summary class="toc-mobile__summary"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v16"/><path d="M6 8h6"/><path d="M6 14h9"/><path d="M6 20h4"/></svg> On this page</summary><ul class="list-unstyled"><li class="toc-level-2"><a href="#settings">Settings</a></li><li class="toc-level-2"><a href="#tools">Tools</a></li><li class="toc-level-3"><a href="#tool-options">Tool options</a></li><li class="toc-level-3"><a href="#file-tools">File tools</a></li><li class="toc-level-2"><a href="#notes">Notes</a></li><li class="toc-level-2"><a href="#instructions">Instructions</a></li><li class="toc-level-2"><a href="#middleware">Middleware</a></li><li class="toc-level-2"><a href="#environments">Environments</a></li><li class="toc-level-2"><a href="#requirements">Requirements</a></li><li class="toc-level-2"><a href="#yaml-or-agentbx">YAML or Agent.bx&#x3f;</a></li></ul></details>
 		
 
 		
@@ -337,6 +337,7 @@ environments:
 <tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>usage</code></td><td>boolean</td><td>Records what each model call used (the time, who, the provider, the model and the tokens), for <a href="/next/cli-reference/index.html#stats"><code>bxAgents stats</code></a> and <code>/stats</code>. <strong>Off by default</strong>: set <code>usage: true</code> to turn it on. Counts only, never what was said. A person can turn it on in their own files, and it applies when the app starts.</td></tr>
 <tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>tracing</code></td><td>block</td><td>Records each agent run and its steps for the admin <a href="/next/conventions/web-ui/index.html#activity">Activity page</a>: <code>enabled</code> (<strong>off by default</strong>) and <code>keepDays</code> (30). Names, counts and times only, never a message, a tool's arguments or its result. Root only.</td></tr>
 <tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>router</code></td><td>mapping</td><td>Lets the decision model pick the profile for each message: <code>models: { from: [profiles] }</code> and <code>minConfidence</code> (0.6). See <a href="/next/conventions/models/index.html#the-router">the router</a>. Needs <code>decisions</code>. Root only.</td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>middleware</code></td><td>list</td><td>bx-ai middleware run around every agent's model and tool calls, in order. See <a href="#middleware">Middleware</a>. Root only.</td></tr>
 <tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>tui</code></td><td>mapping</td><td>How the terminal chat looks and behaves: <code>{ prompt, widgets: { top, bottom }, fullscreen, header, spacing, theme, animations, thinking, tools, markdown, menuRows, notify, terminalTitle }</code>, all optional. The settings after <code>widgets</code> are listed in <a href="/next/guides/terminal-ui/index.html#settings">Settings</a>; this block is the project's suggestion, and a person's own files win over it. <code>prompt</code> is <code>bars</code> (default), <code>bars-hints</code>, <code>rule</code>, <code>box</code> or <code>panel</code>; <code>widgets</code> list what goes in the top bar and at the bottom (<code>agent</code>, <code>profile</code>, <code>model</code>, <code>folder</code>, <code>user</code>, <code>clock</code>, <code>machine</code>, <code>git</code>, <code>date</code>, <code>session</code>, <code>elapsed</code>, <code>ctx</code>). A wrong name is refused and the valid ones are listed. See <a href="/next/cli-reference/index.html#the-prompt-and-the-tables">The prompt and the tables</a>.</td></tr>
 <tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>extensions</code></td><td>mapping</td><td>Values for the project's <a href="/next/conventions/extensions/index.html">extensions</a>, by extension name, and what to turn off: <code>{ disable: [ roll, &quot;deploy:deploy&quot; ], deploy: { target: production } }</code>. Each extension's block is merged over the defaults its <code>configure()</code> sets. A person's own files can set values too, and theirs win.</td></tr>
 <tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>environments</code></td><td>mapping</td><td>Per-environment overrides. See <a href="#environments">Environments</a>.</td></tr>
@@ -465,6 +466,23 @@ instructions: |
   Keep it to one sentence.
 </code></pre>
 <p>If both exist, <strong><code>instructions.md</code> wins</strong> - the file is the more deliberate choice, so a stray <code>instructions:</code> line cannot override it. If neither exists, <code>build</code> fails and says so.</p>
+<h2 id="middleware"><a href="#middleware" id="middleware" name="middleware" class="anchor"></a>Middleware</h2>
+<pre><code class="language-yaml">middleware:                      # runs in this order
+  - maxToolCalls: { maxCalls: 10 }
+  - guardrail: { blockedTools: [ delete_data ] }
+  - logging: { logLevel: info }
+</code></pre>
+<div class="bxsites-table-wrap"><table class="table">
+<thead>
+<tr><th>Name</th><th>Options</th></tr>
+</thead>
+<tbody>
+<tr><td><code>maxToolCalls</code></td><td><code>maxCalls</code> (10)</td></tr>
+<tr><td><code>guardrail</code></td><td><code>blockedTools</code>, <code>argPatterns</code></td></tr>
+<tr><td><code>logging</code></td><td><code>logLevel</code>, <code>logToFile</code>, <code>logToConsole</code>, <code>prefix</code></td></tr>
+</tbody>
+</table></div>
+<p>Your own goes in <code>middleware/Name.bx</code>, extending bx-ai's <code>BaseAiMiddleware</code>; <code>bxAgents add middleware Name</code> writes one. These run after the list, by name, and <a href="/next/conventions/models/index.html#the-guard">the guard</a> runs last. Every agent of the project gets them, each its own copy. The <strong>Agent</strong> page lists them.</p>
 <h2 id="environments"><a href="#environments" id="environments" name="environments" class="anchor"></a>Environments</h2>
 <p><code>environments</code> holds overrides keyed by environment name. It is the YAML spelling of the environment-override methods (<code>production()</code>) an <code>Agent.bx</code> can declare:</p>
 <pre><code class="language-yaml">name: support
@@ -555,7 +573,7 @@ environments:
 			
 			
 				<aside class="col-xl-2 toc-sidebar d-none d-xl-block">
-					<nav class="toc bxsites-toc mb-4" aria-label="On this page"><div class="toc-title bxsites-toc__title"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v16"/><path d="M6 8h6"/><path d="M6 14h9"/><path d="M6 20h4"/></svg> On this page</div><ul class="list-unstyled"><li class="toc-level-2"><a href="#settings">Settings</a></li><li class="toc-level-2"><a href="#tools">Tools</a></li><li class="toc-level-3"><a href="#tool-options">Tool options</a></li><li class="toc-level-3"><a href="#file-tools">File tools</a></li><li class="toc-level-2"><a href="#notes">Notes</a></li><li class="toc-level-2"><a href="#instructions">Instructions</a></li><li class="toc-level-2"><a href="#environments">Environments</a></li><li class="toc-level-2"><a href="#requirements">Requirements</a></li><li class="toc-level-2"><a href="#yaml-or-agentbx">YAML or Agent.bx&#x3f;</a></li></ul></nav>
+					<nav class="toc bxsites-toc mb-4" aria-label="On this page"><div class="toc-title bxsites-toc__title"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v16"/><path d="M6 8h6"/><path d="M6 14h9"/><path d="M6 20h4"/></svg> On this page</div><ul class="list-unstyled"><li class="toc-level-2"><a href="#settings">Settings</a></li><li class="toc-level-2"><a href="#tools">Tools</a></li><li class="toc-level-3"><a href="#tool-options">Tool options</a></li><li class="toc-level-3"><a href="#file-tools">File tools</a></li><li class="toc-level-2"><a href="#notes">Notes</a></li><li class="toc-level-2"><a href="#instructions">Instructions</a></li><li class="toc-level-2"><a href="#middleware">Middleware</a></li><li class="toc-level-2"><a href="#environments">Environments</a></li><li class="toc-level-2"><a href="#requirements">Requirements</a></li><li class="toc-level-2"><a href="#yaml-or-agentbx">YAML or Agent.bx&#x3f;</a></li></ul></nav>
 				</aside>
 			
 		</div>

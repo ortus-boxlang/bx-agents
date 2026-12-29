@@ -476,6 +476,22 @@ bxAgents add router fast planner
 bxAgents add router                             # asks
 ```
 
+#### `add guard`
+
+Lets a [decision model check tool calls](conventions/models.md#the-guard): writes `decisions.guard` in the root `Agent.yml`, in shadow mode, and a starter `decisions.test.yml`.
+
+```bash
+bxAgents add guard                              # asks
+```
+
+#### `add middleware`
+
+Writes `middleware/<Name>.bx`, your own [middleware](conventions/agent-yaml.md#middleware).
+
+```bash
+bxAgents add middleware BusinessHours
+```
+
 #### `add profile`
 
 Adds a named combination of provider, model, settings and key variable under `profiles:` in the root `Agent.yml` (bx-ai's `profiles` setting). An agent picks it with `profile: <name>`, and `defaultProfile` names the one the app starts on.
@@ -1430,10 +1446,12 @@ bxAgents decide ask --question="Which team?" --text="How much is it?" --choices=
 
 With `--choices` the question is a choice, unless `--type=score` says they are levels from low to high. `ask` exits `1` when a provider does not answer.
 
+`test` asks [the guard's](conventions/models.md#the-guard) questions about the cases in `decisions.test.yml` and exits `1` when fewer than `--minAccuracy` come out as expected.
+
 <!-- cli:decide -->
 **Usage:** `bxAgents decide <action> [options]`
 
-**Actions:** `providers`, `ask`
+**Actions:** `providers`, `ask`, `test`
 
 | Option | What it does |
 |---|---|
@@ -1443,9 +1461,11 @@ With `--choices` the question is a choice, unless `--type=score` says they are l
 | `--type=<type>` | yesno, choice or score. Default: choice with --choices, else yesno. |
 | `--provider=<name>` | Ask this provider instead of the configured one. |
 | `--compare=<name>` | Also ask this provider. |
+| `--file=<path>` | test: the cases. Default: decisions.test.yml. |
+| `--minAccuracy=<0-1>` | test: fail below this share of cases as expected. Default: 1. |
 | `--json` | Print results as JSON. |
 
-**Examples:** `bxAgents decide providers`, `bxAgents decide ask --question="Is this spam?" --text="Buy followers now"`
+**Examples:** `bxAgents decide providers`, `bxAgents decide test --minAccuracy=0.9`, `bxAgents decide ask --question="Is this spam?" --text="Buy followers now"`
 
 Uses the last build. Asking makes real provider calls. Nothing you type is stored.
 
