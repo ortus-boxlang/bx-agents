@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **Fixed: a held tool call could be rewritten by whoever approved it.** `POST /resume` also took bx-ai's `edit`, which ran the call with new arguments that no rule had checked. It now takes `approve`, `approve_session` or `reject` only, and `editedData` is gone.
+- **Fixed: approving a call could run a tool that `middleware:` or the guard blocks.** The approval of notes, skills, routines and of a class agent's own came first in the chain, so the rules were never asked. Approvals now come last.
 - **New: quiet routines.** A routine can send its answer only when something needs attention: ask for it in chat, or use `--quiet=true`, the API's `quiet` or the Routines page. It replies `ALL_OK` when all is well, which is not sent, and its chat is told when it fails.
 - **Fixed: a tool approval could not be answered from a chat app.** The chat got an empty reply. Now it is told what is waiting, and the person who asked answers with `/approve` or `/deny`. This covers approvals and guard holds on every gateway. A routine held for approval now tells its chat, and its owner there can answer it. With more than one call waiting they are picked by number, a paused run survives a restart, approvals are kept as long as `approvalTimeout`, and a run whose approval is lost, fails or is stopped is recorded as failed, not ok.
 - **New: the decision guard.** `decisions.guard` in `Agent.yml` has a decision model check tool calls, tool results, input and output, in shadow mode until you turn it off. The web app gets **Decisions > Guard** and **Review** and an **Audit** page, `bxAgents add guard` writes the block, and `bxAgents decide test` scores your own cases.

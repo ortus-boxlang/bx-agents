@@ -1244,7 +1244,7 @@ class {
 	 * @appDir The generated app dir, or "" when rendering without one
 	 * @projectRoot The root project's folder
 	 *
-	 * @return The statements, none for a project with no middleware and no decision model
+	 * @return The statements; the last one always puts the approvals at the end of the chain
 	 */
 	private array function middlewareStatements( required string varName, required string appDir, required string projectRoot ) {
 		var out = []
@@ -1256,6 +1256,8 @@ class {
 		if ( variables.projectGuarded ) {
 			out.append( 'new "models.guard.MiddlewareWiring@bxagents"().guard( #arguments.varName# )' )
 		}
+		// whichever wiring or class attached an approval, the rules above decide first
+		out.append( 'new "models.guard.MiddlewareWiring@bxagents"().approvalsLast( #arguments.varName# )' )
 		return out
 	}
 
