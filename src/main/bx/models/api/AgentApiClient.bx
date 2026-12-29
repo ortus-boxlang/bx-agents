@@ -391,8 +391,9 @@ class {
 	 * @prompt What to tell the agent each time
 	 * @destination Blank for the default, routine, or gateway:<name>
 	 * @chat The chat id on that chat app, when asked for
+	 * @quiet Send the answer only when something needs attention
 	 */
-	struct function createRoutine( required string name, required string schedule, required string prompt, string destination = "", string chat = "" ) {
+	struct function createRoutine( required string name, required string schedule, required string prompt, string destination = "", string chat = "", boolean quiet = false ) {
 		var body = { "name" : arguments.name, "schedule" : arguments.schedule, "prompt" : arguments.prompt }
 		if ( len( arguments.destination ) ) {
 			body[ "destination" ] = arguments.destination
@@ -400,13 +401,16 @@ class {
 		if ( len( arguments.chat ) ) {
 			body[ "chat" ] = arguments.chat
 		}
+		if ( arguments.quiet ) {
+			body[ "quiet" ] = true
+		}
 		return post( "routines", body )
 	}
 
-	/** Changes a routine. Pass only what changes: schedule, prompt, destination, chat. */
+	/** Changes a routine. Pass only what changes: schedule, prompt, destination, chat, quiet. */
 	struct function updateRoutine( required string name, struct changes = {} ) {
 		var body = { "name" : arguments.name }
-		for ( var key in [ "schedule", "prompt", "destination", "chat" ] ) {
+		for ( var key in [ "schedule", "prompt", "destination", "chat", "quiet" ] ) {
 			if ( arguments.changes.keyExists( key ) ) {
 				body[ key ] = arguments.changes[ key ]
 			}

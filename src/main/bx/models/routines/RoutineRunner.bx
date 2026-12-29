@@ -6,7 +6,10 @@
  *   2. run a turn as the owner in the conversation `routine-<name>-<id>`
  *   3. if a tool needs an approval the run stops and the routine WAITS: its chat is told, a person answers in that
  *      conversation, and the answer is then sent like any other
- *   4. settle: ok, or failed (three failures in a row pause the routine)
+ *   4. settle: ok, quiet, or failed (three failures in a row pause the routine)
+ *
+ * A quiet routine is asked to reply ALL_OK when nothing needs attention, and that reply alone is not sent. Its chat is
+ * told when it fails instead, so that no message never means a broken routine.
  *
  * `turns` is a TurnRunner, or anything with run(), pending() and cancel() of the same shape. A routine's run is
  * remembered by its thread id, so the routine tools can refuse to work inside one: a routine cannot make routines.
@@ -17,6 +20,8 @@ import bxModules.bxagents.models.logs.Logger;
 class {
 
 	static {
+		// the whole answer of a quiet run with nothing to report, allowing Markdown marks and a closing . or !
+		ALL_OK = "^[\s*_`]*ALL_OK[\s*_`.!]*$"
 		// routine runs in flight or waiting for an approval, by thread id: { id, name, ownerId, files : [ reports saved so far ] }
 		active = {}
 	}
@@ -122,7 +127,7 @@ class {
 	/**
 	 * @row A row from Routines.due() or byId()
 	 *
-	 * @return { started : false } when someone else holds it, otherwise { started : true, status : ok | failed | waiting, error? }
+	 * @return { started : false } when someone else holds it, otherwise { started : true, status : ok | quiet | failed | waiting, error? }
 	 */
 	struct function run( required struct row ) {
 		var threadId = createUUID()
@@ -140,7 +145,7 @@ class {
 				threadId       : threadId
 			} )
 			if ( !outcome.succeeded() ) {
-				variables.routines.settle( arguments.row.id, "failed", outcome.reason() )
+				failed( arguments.row, outcome.reason() )
 				return { started : true, status : "failed", error : outcome.reason() }
 			}
 			var asked = variables.turns.pending( owner, threadId )
@@ -151,15 +156,9 @@ class {
 				Logger::log( "routines", "info", "[#arguments.row.name#] is waiting for an approval", arguments.row.ownerId )
 				return { started : true, status : "waiting" }
 			}
-			var told = tell( arguments.row, outcome.data().output ?: "", static.active[ threadId ].files )
-			if ( !told.ok ) {
-				variables.routines.settle( arguments.row.id, "failed", told.reason )
-				return { started : true, status : "failed", error : told.reason }
-			}
-			variables.routines.settle( arguments.row.id, "ok" )
-			return { started : true, status : "ok" }
+			return finish( arguments.row, outcome.data().output ?: "", static.active[ threadId ].files )
 		} catch ( any e ) {
-			variables.routines.settle( arguments.row.id, "failed", e.message )
+			failed( arguments.row, e.message )
 			return { started : true, status : "failed", error : e.message }
 		} finally {
 			if ( !waiting ) {
@@ -173,7 +172,7 @@ class {
 	 *
 	 * @row A row from Routines.waiting()
 	 *
-	 * @return ok | failed | waiting
+	 * @return ok | quiet | failed | waiting
 	 */
 	string function checkWaiting( required struct row ) {
 		var owner = ownerOf( arguments.row )
@@ -203,7 +202,7 @@ class {
 				// the routine is settled either way
 			}
 			forget( arguments.row, threadId )
-			variables.routines.settle( arguments.row.id, "failed", "No one approved the request in time." )
+			failed( arguments.row, "No one approved the request in time." )
 			return "failed"
 		}
 		return "waiting"
@@ -217,26 +216,68 @@ class {
 	 *
 	 * @row The routine's row
 	 *
-	 * @return ok | failed | waiting
+	 * @return ok | quiet | failed | waiting
 	 */
 	private string function answered( required struct row ) {
 		var run = static.active[ arguments.row.threadId ] ?: {}
 		if ( run.keyExists( "answer" ) ) {
 			forget( arguments.row, arguments.row.threadId )
-			var told = tell( arguments.row, run.answer, run.files )
-			if ( !told.ok ) {
-				variables.routines.settle( arguments.row.id, "failed", told.reason )
-				return "failed"
-			}
-			variables.routines.settle( arguments.row.id, "ok" )
-			return "ok"
+			return finish( arguments.row, run.answer, run.files ).status
 		}
 		if ( ( run.resumed ?: false ) && !run.keyExists( "failure" ) ) {
 			return "waiting"
 		}
 		forget( arguments.row, arguments.row.threadId )
-		variables.routines.settle( arguments.row.id, "failed", run.failure ?: "The approval was gone before anyone answered it." )
+		failed( arguments.row, run.failure ?: "The approval was gone before anyone answered it." )
 		return "failed"
+	}
+
+	/**
+	 * Sends a finished run's answer, unless the routine is quiet and there is nothing to report, and settles it.
+	 *
+	 * @row The routine's row
+	 * @output The answer
+	 * @files The reports the run saved
+	 *
+	 * @return { started : true, status : ok | quiet | failed, error? }
+	 */
+	private struct function finish( required struct row, required any output, required array files ) {
+		if ( isQuiet( arguments.row ) && reFindNoCase( static.ALL_OK, textOf( arguments.output ) ) ) {
+			variables.routines.settle( arguments.row.id, "quiet" )
+			return { started : true, status : "quiet" }
+		}
+		var told = tell( arguments.row, arguments.output, arguments.files )
+		if ( !told.ok ) {
+			variables.routines.settle( arguments.row.id, "failed", told.reason )
+			return { started : true, status : "failed", error : told.reason }
+		}
+		variables.routines.settle( arguments.row.id, "ok" )
+		return { started : true, status : "ok" }
+	}
+
+	/**
+	 * Settles a failed run and, for a quiet routine, says so in its chat. The reason stays out of the chat: an error
+	 * message can carry what only the people who run the agent should read.
+	 *
+	 * @row The routine's row
+	 * @reason What went wrong, kept as the routine's last error
+	 */
+	private void function failed( required struct row, required string reason ) {
+		variables.routines.settle( arguments.row.id, "failed", arguments.reason )
+		if ( isQuiet( arguments.row ) ) {
+			tell( arguments.row, "This run failed. Its last error says why.", [] )
+		}
+	}
+
+	/**
+	 * Tells a quiet routine's chat about a run a restart cut off, which would otherwise look like all is well.
+	 *
+	 * @row The routine's row
+	 */
+	void function interrupted( required struct row ) {
+		if ( isQuiet( arguments.row ) ) {
+			tell( arguments.row, "This run was cut off by a restart. It will run again at its next time.", [] )
+		}
 	}
 
 	/**
@@ -248,6 +289,15 @@ class {
 		if ( !isNull( variables.approvals ) ) {
 			variables.approvals.remove( bxModules.bxagents.models.api.TurnRunner::scope( arguments.row.ownerId, arguments.threadId ) )
 		}
+	}
+
+	/**
+	 * @row The routine's row
+	 *
+	 * @return True when it sends only what needs attention
+	 */
+	private boolean function isQuiet( required struct row ) {
+		return ( arguments.row.quiet ?: 0 ) == 1
 	}
 
 	/**
@@ -277,8 +327,19 @@ class {
 		if ( isNull( variables.notifier ) ) {
 			return { ok : true }
 		}
-		var text = isSimpleValue( arguments.output ) ? arguments.output & "" : ( isStruct( arguments.output ) ? ( arguments.output.content ?: jsonSerialize( arguments.output ) ) : arguments.output.toString() )
-		return variables.notifier.deliver( arguments.row, text, arguments.files )
+		return variables.notifier.deliver( arguments.row, textOf( arguments.output ), arguments.files )
+	}
+
+	/**
+	 * @output What a turn answered: text, a message, or anything else
+	 *
+	 * @return The words of it
+	 */
+	private string function textOf( required any output ) {
+		if ( isSimpleValue( arguments.output ) ) {
+			return arguments.output & ""
+		}
+		return isStruct( arguments.output ) ? ( arguments.output.content ?: jsonSerialize( arguments.output ) ) : arguments.output.toString()
 	}
 
 	private any function ownerOf( required struct row ) {
@@ -291,7 +352,8 @@ class {
 	}
 
 	private string function framing( required struct row ) {
-		return "This is a scheduled routine named #arguments.row.name#. No person is watching right now: do the task and report the result." & char( 10 ) & char( 10 )
+		var quiet = isQuiet( arguments.row ) ? " If nothing needs the person's attention, reply with exactly ALL_OK and nothing else." : ""
+		return "This is a scheduled routine named #arguments.row.name#. No person is watching right now: do the task and report the result." & quiet & char( 10 ) & char( 10 )
 	}
 
 }

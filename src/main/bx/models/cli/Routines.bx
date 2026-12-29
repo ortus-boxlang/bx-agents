@@ -33,6 +33,7 @@ class extends="BaseVerb" {
 				{ name : "prompt", display : "--prompt=<text>", description : "Message to send to the agent.", takesValue : true },
 				{ name : "destination", display : "--destination=<target>", description : "routine or gateway:<name>.", takesValue : true },
 				{ name : "chat", display : "--chat=<id>", description : "Gateway chat to deliver to.", takesValue : true },
+				{ name : "quiet", display : "--quiet=<true|false>", description : "Send the answer only when something needs attention.", takesValue : true },
 				{ name : "older-than", display : "--older-than=<age>", description : "Report age for clean, such as 30d.", takesValue : true },
 				{ name : "all", description : "List every owner's routines, or clean all reports." },
 				{ name : "yes", description : "Confirm deleting a routine or cleaning reports." },
@@ -76,10 +77,10 @@ class extends="BaseVerb" {
 			case "show":
 				return showing( manager.get( who, ref ) )
 			case "add":
-				return changed( manager.create( who, option( "name" ), option( "schedule" ), option( "prompt" ), option( "destination" ), option( "chat" ) ), "Made" )
+				return changed( manager.create( who, option( "name" ), option( "schedule" ), option( "prompt" ), option( "destination" ), option( "chat" ), hasOption( "quiet" ) ? variables.options.quiet : false ), "Made" )
 			case "edit":
 				var fields = {}
-				for ( var key in [ "schedule", "prompt", "destination", "chat" ] ) {
+				for ( var key in [ "schedule", "prompt", "destination", "chat", "quiet" ] ) {
 					if ( hasOption( key ) ) {
 						fields[ key ] = variables.options[ key ]
 					}
@@ -160,6 +161,9 @@ class extends="BaseVerb" {
 			"Last run:  " & ( len( r.lastRunText ) ? r.lastRunText & ", " & r.lastStatus : "never" ),
 			"Answers:   " & ( r.destination == "routine" ? "its own conversation (" & r.conversationId & ")" : r.destination & " " & r.destinationChat )
 		]
+		if ( r.quiet ) {
+			report.append( "Quiet:     yes, sends only what needs attention" )
+		}
 		if ( len( r.lastError ) ) {
 			report.append( "Last error: " & r.lastError )
 		}

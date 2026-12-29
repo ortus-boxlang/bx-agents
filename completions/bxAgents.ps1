@@ -304,6 +304,7 @@ Register-ArgumentCompleter -Native -CommandName 'bxAgents', 'bxagents' -ScriptBl
 			@{ Name = 'older-than'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'projectRoot'; Value = $true; Choices = @(); Dir = $true }
 			@{ Name = 'prompt'; Value = $true; Choices = @(); Dir = $false }
+			@{ Name = 'quiet'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'schedule'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'yes'; Value = $false; Choices = @(); Dir = $false }
 		)

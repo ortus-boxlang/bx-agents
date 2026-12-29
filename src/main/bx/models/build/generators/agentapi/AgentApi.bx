@@ -1044,13 +1044,13 @@ class {
 	}
 
 	/**
-	 * GET: the caller's routines (all=1 adds everyone's for an admin). POST makes one. Body: { name, schedule, prompt, destination?, chat? }
+	 * GET: the caller's routines (all=1 adds everyone's for an admin). POST makes one. Body: { name, schedule, prompt, destination?, chat?, quiet? }
 	 */
 	function routines( event, rc, prc ) {
 		var body = bodyOf( event )
 		var verb = event.getHTTPMethod()
 		routineAction( event, ( manager, who ) => verb == "POST"
-			? manager.create( who, toString( body.name ?: "" ), toString( body.schedule ?: "" ), toString( body.prompt ?: "" ), toString( body.destination ?: "" ), toString( body.chat ?: "" ) )
+			? manager.create( who, toString( body.name ?: "" ), toString( body.schedule ?: "" ), toString( body.prompt ?: "" ), toString( body.destination ?: "" ), toString( body.chat ?: "" ), body.quiet ?: false )
 			: ( queryFlag( rc.all ?: "" ) && !who.isAdmin()
 				? failed( "forbidden", "Only an admin may list everyone's routines" )
 				: manager.list( who, queryFlag( rc.all ?: "" ) ) ) )
@@ -1061,7 +1061,7 @@ class {
 		routineAction( event, ( manager, who ) => manager.get( who, toString( rc.name ?: "" ) ) )
 	}
 
-	/** Body: { name, schedule?, prompt?, destination?, chat? } */
+	/** Body: { name, schedule?, prompt?, destination?, chat?, quiet? } */
 	function updateRoutine( event, rc, prc ) {
 		var body = bodyOf( event )
 		routineAction( event, ( manager, who ) => manager.update( who, toString( body.name ?: "" ), body ) )

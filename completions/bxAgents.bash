@@ -108,7 +108,7 @@ _bxagents_complete() {
 			notes) flags="--file= --id= --json --projectRoot= --scope= --text= --user=" ;;
 			package) flags="--projectRoot= --version=" ;;
 			restore) flags="--home= --projectRoot=" ;;
-			routines) flags="--all --chat= --destination= --json --name= --older-than= --projectRoot= --prompt= --schedule= --yes" ;;
+			routines) flags="--all --chat= --destination= --json --name= --older-than= --projectRoot= --prompt= --quiet= --schedule= --yes" ;;
 			serve) flags="--host= --port= --projectRoot=" ;;
 			sessions) flags="--agent= --file= --json --name= --projectRoot= --q= --session= --user=" ;;
 			skills) flags="--dry-run --json --limit= --projectRoot= --registry=" ;;

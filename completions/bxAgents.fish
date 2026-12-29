@@ -271,6 +271,7 @@ for cmd in bxAgents bxagents
     complete -c $cmd -n '__bxagents_using_verb routines' -l older-than -x
     complete -c $cmd -n '__bxagents_using_verb routines' -l projectRoot -x -a '(__fish_complete_directories)'
     complete -c $cmd -n '__bxagents_using_verb routines' -l prompt -x
+    complete -c $cmd -n '__bxagents_using_verb routines' -l quiet -x
     complete -c $cmd -n '__bxagents_using_verb routines' -l schedule -x
     complete -c $cmd -n '__bxagents_using_verb routines' -l yes
     complete -c $cmd -n '__bxagents_using_verb serve' -l host -x

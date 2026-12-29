@@ -172,6 +172,70 @@ class extends="testbox.system.BaseSpec" {
 
 			} );
 
+			describe( "a quiet routine", function() {
+
+				beforeEach( function() {
+					variables.told = [];
+					variables.sending = new bxModules.bxagents.models.routines.RoutineRunner( routines = routines, turns = fakeTurns, settings = settings, clock = () => clockNow, notifier = { deliver : ( r, text, files ) => { told.append( text ); return { ok : true }; } } );
+					routines.update( ada, "check-build", { quiet : true } );
+					variables.clockNow += 10 * 60000;
+				} );
+
+				/**
+				 * Runs the routine once with the given answer.
+				 *
+				 * @text The answer
+				 */
+				function answering( required string text ) {
+					var said = arguments.text;
+					fakeTurns.run = ( who, req ) => {
+						seen.append( { caller : who, request : req } );
+						return Outcome::done( { output : said, threadId : req.threadId } );
+					};
+					return sending.run( row() );
+				}
+
+				it( "is asked for ALL_OK, and that reply alone is not sent", function() {
+					expect( answering( " **ALL_OK**. " ).status ).toBe( "quiet" );
+					expect( seen[ 1 ].request.input ).toInclude( "reply with exactly ALL_OK" );
+					expect( told ).toBeEmpty();
+					expect( row().lastStatus ).toBe( "quiet" );
+					expect( row().failures ).toBe( 0 );
+					expect( routines.get( ada, "check-build" ).data().routine.statusText ).toBe( "ok, nothing to report" );
+				} );
+
+				it( "reads ALL_OK from an answer that is a message", function() {
+					fakeTurns.run = ( who, req ) => Outcome::done( { output : { content : "ALL_OK" }, threadId : req.threadId } );
+					expect( sending.run( row() ).status ).toBe( "quiet" );
+					expect( told ).toBeEmpty();
+				} );
+
+				it( "tells a quiet routine's chat about a run a restart cut off, and no other chat", function() {
+					sending.interrupted( row() );
+					expect( told ).toHaveLength( 1 );
+					expect( told[ 1 ] ).toInclude( "cut off by a restart" );
+				} );
+
+				it( "sends anything else", function() {
+					expect( answering( "ALL_OK, but the disk is nearly full." ).status ).toBe( "ok" );
+					expect( told ).toHaveLength( 1 );
+				} );
+
+				it( "says that a run failed, without the reason", function() {
+					mode = "fail";
+					sending.run( row() );
+					expect( told ).toBe( [ "This run failed. Its last error says why." ] );
+					expect( row().lastError ).toBe( "model unavailable" );
+				} );
+
+				it( "is not the default", function() {
+					routines.create( ada, "other", "every 10m", "Look." );
+					expect( routines.get( ada, "other" ).data().routine.quiet ).toBeFalse();
+					expect( routines.update( ada, "other", { quiet : "maybe" } ).succeeded() ).toBeFalse();
+				} );
+
+			} );
+
 			describe( "waiting for an approval", function() {
 
 				beforeEach( function() {
