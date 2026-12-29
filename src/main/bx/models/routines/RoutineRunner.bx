@@ -75,6 +75,18 @@ class {
 	}
 
 	/**
+	 * Remembers what a resumed run answered. checkWaiting() sends it on.
+	 *
+	 * @threadId A run's thread id
+	 * @text The answer
+	 */
+	static void function noteAnswer( required string threadId, required string text ) {
+		if ( static.active.keyExists( arguments.threadId ) ) {
+			static.active[ arguments.threadId ].answer = arguments.text
+		}
+	}
+
+	/**
 	 * @row A row from Routines.due() or byId()
 	 *
 	 * @return { started : false } when someone else holds it, otherwise { started : true, status : ok | quiet | failed | waiting, error? }
@@ -102,7 +114,6 @@ class {
 			if ( asked.succeeded() && ( asked.data().pending ?: false ) ) {
 				variables.routines.markWaiting( arguments.row.id )
 				waiting = true
-				static.active[ threadId ].mark = variables.turns.lastAnswer( owner, conversationOf( arguments.row ) ).data().mark
 				tellWaiting( arguments.row, asked.data().pendingActions ?: [] )
 				Logger::log( "routines", "info", "[#arguments.row.name#] is waiting for an approval", arguments.row.ownerId )
 				return { started : true, status : "waiting" }
@@ -131,7 +142,7 @@ class {
 		var asked = variables.turns.pending( owner, threadId )
 		var stillPending = asked.succeeded() && ( asked.data().pending ?: false )
 		if ( !stillPending ) {
-			return answered( arguments.row, owner )
+			return answered( arguments.row )
 		}
 		var waitedMs = variables.clock() - ( isNumeric( arguments.row.waitingSince ?: "" ) ? arguments.row.waitingSince : variables.clock() )
 		if ( waitedMs >= variables.settings.approvalTimeout * 60000 ) {
@@ -151,26 +162,23 @@ class {
 
 	/**
 	 * Sends the answer of a run whose approval was answered. The approval is gone from the moment the run starts again,
-	 * so while the conversation has not changed yet the run is given time to finish. After a restart there is nothing to
-	 * compare with, and the routine is settled without sending.
+	 * so while its answer has not arrived the run is given time to finish. Approved somewhere this process cannot see
+	 * (another process, or before a restart), the answer stays in the conversation.
 	 *
 	 * @row The routine's row
-	 * @owner Its owner
 	 *
 	 * @return ok | quiet | failed | waiting
 	 */
-	private string function answered( required struct row, required any owner ) {
+	private string function answered( required struct row ) {
 		var run = static.active[ arguments.row.threadId ] ?: {}
-		if ( run.keyExists( "mark" ) ) {
-			var last = variables.turns.lastAnswer( arguments.owner, conversationOf( arguments.row ) ).data()
-			if ( last.mark == run.mark ) {
-				run.answeredAt = run.answeredAt ?: variables.clock()
-				if ( variables.clock() - run.answeredAt < static.ANSWER_GRACE_MS ) {
-					return "waiting"
-				}
-			} else {
-				structDelete( static.active, arguments.row.threadId )
-				return finish( arguments.row, last.text, run.files ).status
+		if ( run.keyExists( "answer" ) ) {
+			structDelete( static.active, arguments.row.threadId )
+			return finish( arguments.row, run.answer, run.files ).status
+		}
+		if ( run.count() ) {
+			run.resumedAt = run.resumedAt ?: variables.clock()
+			if ( variables.clock() - run.resumedAt < static.ANSWER_GRACE_MS ) {
+				return "waiting"
 			}
 		}
 		structDelete( static.active, arguments.row.threadId )

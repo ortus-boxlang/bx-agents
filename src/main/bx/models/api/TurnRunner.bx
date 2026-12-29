@@ -218,7 +218,21 @@ class {
 		return Outcome::done( {
 			threadId : threadId,
 			scoped   : agentThread,
-			work     : ( onChunk ) => thisAgent.resumeStream( onChunk, decision, agentThread, edited, decidedBy, reason )
+			work     : ( onChunk ) => {
+				// a routine that was waiting is told what this run answers, so it can send it on
+				var said = { text : "", paused : false }
+				thisAgent.resumeStream( ( chunk ) => {
+					if ( isStruct( chunk ) && ( chunk.type ?: "" ) == "middleware_stop" ) {
+						said.paused = true
+					} else if ( isStruct( chunk ) && ( chunk.choices ?: [] ).len() ) {
+						said.text &= chunk.choices[ 1 ].delta.content ?: ""
+					}
+					onChunk( chunk )
+				}, decision, agentThread, edited, decidedBy, reason )
+				if ( !said.paused ) {
+					bxModules.bxagents.models.routines.RoutineRunner::noteAnswer( threadId, said.text )
+				}
+			}
 		} )
 	}
 
@@ -466,26 +480,6 @@ class {
 			"pendingActions" : ( state.suspendData.pendingActions ?: [] ).map( action => shownTo( visitor, action ) ),
 			"threadId"       : arguments.threadId
 		} )
-	}
-
-	/**
-	 * What a conversation last answered, for a caller that was not there to hear it (a routine that waited for an approval).
-	 *
-	 * @caller Whose conversation
-	 * @conversationId The conversation
-	 *
-	 * @return An Outcome: { text : the last answer or "", mark : changes whenever the conversation does }
-	 */
-	any function lastAnswer( required any caller, required string conversationId ) {
-		var messages = variables.agent.getMemoryMessages( arguments.caller.id(), arguments.conversationId )
-		var text = ""
-		for ( var i = messages.len(); i > 0; i-- ) {
-			if ( ( messages[ i ].role ?: "" ) == "assistant" && isSimpleValue( messages[ i ].content ?: {} ) && len( messages[ i ].content ?: "" ) ) {
-				text = messages[ i ].content
-				break
-			}
-		}
-		return Outcome::done( { "text" : text, "mark" : hash( jsonSerialize( messages ) ) } )
 	}
 
 	/**
