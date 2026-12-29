@@ -121,7 +121,7 @@ Gateways belong to the person who runs the agent. A person writing from a gatewa
 
 What is sent is a summary: the answer cut to `summaryLength` characters, headed `Routine <name>:`, and a last line naming the reports the run saved. The whole answer is in the routine's conversation. A message that cannot be sent (the gateway is not connected, the chat is unknown, the platform refuses) counts as a failed run, so three in a row pause the routine, and `routines.log` says why. The log never holds the text.
 
-A run that stopped for an approval is not sent anywhere once a person answers: its answer is in its conversation.
+A routine with a chat destination tells that chat when it stops for an approval, and sends the answer once a person approves or denies it in its conversation. If the server restarts in between, the answer is only in the conversation.
 
 ## Reports
 

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- **Fixed: a tool approval could not be answered from a chat app.** The chat got an empty reply. Now it is told what is waiting, and the person who asked answers with `/approve` or `/deny`. This covers approvals and guard holds on every gateway.
+- **Fixed: a tool approval could not be answered from a chat app.** The chat got an empty reply. Now it is told what is waiting, and the person who asked answers with `/approve` or `/deny`. This covers approvals and guard holds on every gateway. A routine held for approval now tells its chat, and sends the answer once it is approved.
 - **New: the decision guard.** `decisions.guard` in `Agent.yml` has a decision model check tool calls, tool results, input and output, in shadow mode until you turn it off. The web app gets **Decisions > Guard** and **Review** and an **Audit** page, `bxAgents add guard` writes the block, and `bxAgents decide test` scores your own cases.
 - **New: middleware.** `middleware:` in `Agent.yml` adds `maxToolCalls`, `guardrail` and `logging`, and the classes in `middleware/` run after them. `bxAgents add middleware` writes one.
 

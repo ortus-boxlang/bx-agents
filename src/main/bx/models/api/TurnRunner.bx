@@ -469,6 +469,26 @@ class {
 	}
 
 	/**
+	 * What a conversation last answered, for a caller that was not there to hear it (a routine that waited for an approval).
+	 *
+	 * @caller Whose conversation
+	 * @conversationId The conversation
+	 *
+	 * @return An Outcome: { text : the last answer or "", mark : changes whenever the conversation does }
+	 */
+	any function lastAnswer( required any caller, required string conversationId ) {
+		var messages = variables.agent.getMemoryMessages( arguments.caller.id(), arguments.conversationId )
+		var text = ""
+		for ( var i = messages.len(); i > 0; i-- ) {
+			if ( ( messages[ i ].role ?: "" ) == "assistant" && isSimpleValue( messages[ i ].content ?: {} ) && len( messages[ i ].content ?: "" ) ) {
+				text = messages[ i ].content
+				break
+			}
+		}
+		return Outcome::done( { "text" : text, "mark" : hash( jsonSerialize( messages ) ) } )
+	}
+
+	/**
 	 * Why a call was held is for the people who run the agent, not for a visitor of an embed.
 	 *
 	 * @visitor True for a visitor of an embed

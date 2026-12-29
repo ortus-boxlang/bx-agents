@@ -4,7 +4,8 @@
  *
  *   1. claim the routine (one statement decides, so it never runs twice at once)
  *   2. run a turn as the owner in the conversation `routine-<name>-<id>`
- *   3. if a tool needs an approval the run stops and the routine WAITS; a person answers in that conversation
+ *   3. if a tool needs an approval the run stops and the routine WAITS: its chat is told, a person answers in that
+ *      conversation, and the answer is then sent like any other
  *   4. settle: ok, or failed (three failures in a row pause the routine)
  *
  * `turns` is a TurnRunner, or anything with run(), pending() and cancel() of the same shape. A routine's run is
@@ -16,6 +17,8 @@ import bxModules.bxagents.models.logs.Logger;
 class {
 
 	static {
+		// how long a run whose approval was answered is given to finish writing its answer
+		ANSWER_GRACE_MS = 600000
 		// routine runs in flight or waiting for an approval, by thread id: { id, name, ownerId, files : [ reports saved so far ] }
 		active = {}
 	}
@@ -94,6 +97,8 @@ class {
 			if ( asked.succeeded() && ( asked.data().pending ?: false ) ) {
 				variables.routines.markWaiting( arguments.row.id )
 				waiting = true
+				static.active[ threadId ].mark = variables.turns.lastAnswer( owner, conversationOf( arguments.row ) ).data().mark
+				tellWaiting( arguments.row, asked.data().pendingActions ?: [] )
 				Logger::log( "routines", "info", "[#arguments.row.name#] is waiting for an approval", arguments.row.ownerId )
 				return { started : true, status : "waiting" }
 			}
@@ -127,9 +132,7 @@ class {
 		var asked = variables.turns.pending( owner, threadId )
 		var stillPending = asked.succeeded() && ( asked.data().pending ?: false )
 		if ( !stillPending ) {
-			structDelete( static.active, threadId )
-			variables.routines.settle( arguments.row.id, "ok" )
-			return "ok"
+			return answered( arguments.row, owner )
 		}
 		var waitedMs = variables.clock() - ( isNumeric( arguments.row.waitingSince ?: "" ) ? arguments.row.waitingSince : variables.clock() )
 		if ( waitedMs >= variables.settings.approvalTimeout * 60000 ) {
@@ -146,6 +149,51 @@ class {
 	}
 
 	// ----------------------------------------------------------------------------------
+
+	/**
+	 * Sends the answer of a run whose approval was answered. The approval is gone from the moment the run starts again,
+	 * so while the conversation has not changed yet the run is given time to finish. After a restart there is nothing to
+	 * compare with, and the routine is settled without sending.
+	 *
+	 * @row The routine's row
+	 * @owner Its owner
+	 *
+	 * @return ok | failed | waiting
+	 */
+	private string function answered( required struct row, required any owner ) {
+		var run = static.active[ arguments.row.threadId ] ?: {}
+		if ( run.keyExists( "mark" ) ) {
+			var last = variables.turns.lastAnswer( arguments.owner, conversationOf( arguments.row ) ).data()
+			if ( last.mark == run.mark ) {
+				run.answeredAt = run.answeredAt ?: variables.clock()
+				if ( variables.clock() - run.answeredAt < static.ANSWER_GRACE_MS ) {
+					return "waiting"
+				}
+			} else {
+				var told = tell( arguments.row, last.text, run.files )
+				if ( !told.ok ) {
+					structDelete( static.active, arguments.row.threadId )
+					variables.routines.settle( arguments.row.id, "failed", told.reason )
+					return "failed"
+				}
+			}
+		}
+		structDelete( static.active, arguments.row.threadId )
+		variables.routines.settle( arguments.row.id, "ok" )
+		return "ok"
+	}
+
+	/**
+	 * Tells the routine's chat that it is waiting. A chat that cannot be reached is logged by the notifier and changes
+	 * nothing: the routine waits either way.
+	 *
+	 * @row The routine's row
+	 * @actions The pending actions
+	 */
+	private void function tellWaiting( required struct row, required array actions ) {
+		var lines = arguments.actions.map( a => ( a.toolName ?: "a tool" ) & " " & left( jsonSerialize( a.toolArgs ?: {} ), 200 ) )
+		tell( arguments.row, "Waiting for your approval: " & lines.toList( "; " ) & char( 10 ) & "Answer it in the conversation " & conversationOf( arguments.row ) & " on the web page or in the terminal.", [] )
+	}
 
 	/** Sends the answer to the routine's destination. A routine with no notifier, or that keeps its answer, sends nothing. */
 	private struct function tell( required struct row, required any output, required array files ) {

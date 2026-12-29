@@ -165,7 +165,7 @@ Approval needed. wipe {"all":true}
 Reply /approve or /deny
 ```
 
-`/approve` runs it and `/deny` (with a reason if you like) refuses it. Only the person who asked can answer, in a group chat too, and the answer is written to the audit log. Until then their chat takes no new message. An approval that nobody answers expires with the paused run, after 30 minutes by default. The two commands work even with `commands.enabled: false`, with the gateway's own command prefix.
+`/approve` runs it and `/deny` (with a reason if you like) refuses it. Only the person who asked can answer, in a group chat too, and the answer is written to the audit log. Until then their chat takes no new message. An approval that nobody answers lapses when the paused run expires. The two commands work even with `commands.enabled: false`, with the gateway's own command prefix.
 
 ## The nine push-style platforms
 

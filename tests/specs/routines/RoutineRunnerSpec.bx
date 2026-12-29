@@ -22,6 +22,7 @@ class extends="testbox.system.BaseSpec" {
 				variables.pendingNow = false;
 				variables.cancelled = [];
 				variables.inFlight = [];
+				variables.answer = "";
 				variables.fakeTurns = {
 					run     : ( caller, req ) => {
 						seen.append( { caller : caller, request : req } );
@@ -32,6 +33,7 @@ class extends="testbox.system.BaseSpec" {
 						return Outcome::done( { output : "done", threadId : req.threadId } );
 					},
 					pending : ( caller, threadId ) => Outcome::done( { pending : pendingNow, threadId : threadId } ),
+					lastAnswer : ( caller, conversationId ) => Outcome::done( { text : answer, mark : answer } ),
 					cancel  : ( caller, threadId, reason = "" ) => { cancelled.append( threadId ); pendingNow = false; return Outcome::done( { cancelled : true } ); }
 				};
 				variables.runner = new bxModules.bxagents.models.routines.RoutineRunner( routines, fakeTurns, settings, () => clockNow );
@@ -140,7 +142,7 @@ class extends="testbox.system.BaseSpec" {
 					expect( row().failures ).toBe( 1 );
 				} );
 
-				it( "does not deliver a failed run, or one waiting for an approval", function() {
+				it( "does not deliver a failed run, and tells the chat about one waiting for an approval", function() {
 					mode = "fail";
 					sending.run( row() );
 					expect( told ).toBeEmpty();
@@ -149,7 +151,20 @@ class extends="testbox.system.BaseSpec" {
 					routines.settle( id, "ok" );
 					clockNow += 10 * 60000;
 					sending.run( row() );
-					expect( told ).toBeEmpty();
+					expect( told ).toHaveLength( 1 );
+					expect( told[ 1 ].text ).toInclude( "Waiting for your approval" );
+				} );
+
+				it( "sends the answer once the approval is given", function() {
+					mode = "approval";
+					sending.run( row() );
+					pendingNow = false;
+					// the approved run is still writing its answer
+					expect( sending.checkWaiting( row() ) ).toBe( "waiting" );
+					answer = "Wiped.";
+					expect( sending.checkWaiting( row() ) ).toBe( "ok" );
+					expect( told ).toHaveLength( 2 );
+					expect( told[ 2 ].text ).toBe( "Wiped." );
 				} );
 
 				it( "reads the text of an answer that is not a plain string", function() {
@@ -182,6 +197,7 @@ class extends="testbox.system.BaseSpec" {
 				it( "settles ok once a person has answered", function() {
 					var thread = row().threadId;
 					pendingNow = false;
+					answer = "Done.";
 					expect( runner.checkWaiting( row() ) ).toBe( "ok" );
 					expect( row().status ).toBe( "idle" );
 					expect( row().lastStatus ).toBe( "ok" );
@@ -202,6 +218,27 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 			describe( "with a real agent", function() {
+
+				it( "tells the chat it is waiting, and sends what was answered after the approval", function() {
+					var agent = aiAgent(
+						name         : "careful",
+						model        : new bxModules.bxai.models.runnables.AiModel( service : aiService( "mock" ).setResponses( [ { toolCalls : [ { name : "wipe", arguments : {} } ] }, "All wiped." ] ) ),
+						tools        : [ aiTool( "wipe", "Wipes", () => "wiped" ) ],
+						checkpointer : aiMemory( "cache" ),
+						middleware   : [ new bxModules.bxai.models.middleware.core.HumanInTheLoopMiddleware( toolsRequiringApproval : [ "wipe" ], mode : "web" ) ]
+					);
+					var turns = new bxagents.models.api.TurnRunner( agent, new bxagents.models.store.SessionStore( store ) );
+					var sent = [];
+					var real = new bxModules.bxagents.models.routines.RoutineRunner( routines = routines, turns = turns, settings = settings, clock = () => clockNow, notifier = { deliver : ( r, text, files ) => { sent.append( text ); return { ok : true }; } } );
+
+					expect( real.run( row() ).status ).toBe( "waiting" );
+					expect( sent[ 1 ] ).toInclude( "wipe" );
+
+					var approved = turns.resume( new bxagents.models.api.Caller( id = "ada" ), row().threadId, { decision : "approve" }, ( name, data ) => {} );
+					expect( approved.succeeded() ).toBeTrue();
+					expect( real.checkWaiting( row() ) ).toBe( "ok" );
+					expect( sent[ 2 ] ).toBe( "All wiped." );
+				} );
 
 				it( "answers in the routine's conversation, listed for its owner as a routine", function() {
 					var agent = aiAgent(
