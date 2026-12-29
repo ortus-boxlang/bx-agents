@@ -979,7 +979,7 @@ bxAgents chat --session=2                      # open one by its number in /sess
 </thead>
 <tbody>
 <tr><td><code>/model</code></td><td>Show the model in use (<code>provider/model</code>), its profile and, when the project says them, its context window and whether it can see images</td></tr>
-<tr><td><code>/decide &lt;question&gt; [\| text]</code></td><td>Ask a <a href="/next/conventions/models/index.html#decisions">decision model</a> a yes or no question about the last message, or about the text after the bar. <code>/decide model [name]</code> and <code>/decide compare &lt;name\|off&gt;</code> change who is asked</td></tr>
+<tr><td><code>/decide &lt;question&gt; [\| text]</code></td><td>Ask a <a href="/next/conventions/models/index.html#decisions">decision model</a> a yes or no question about the last message, or about the text after the bar. <code>/decide model [name]</code> and <code>/decide compare &lt;name\|off&gt;</code> change who is asked, and <code>/decide compare &lt;a&gt; &lt;b&gt;</code> picks both. <code>/decide last &lt;question&gt;</code> is the same as <code>/decide &lt;question&gt;</code>. <code>/decide save &lt;tools\|toolResults\|input\|output&gt;</code> prints the <code>Agent.yml</code> lines that make the last question a guard check, and writes nothing</td></tr>
 <tr><td><code>/ping [profile]</code></td><td>Test that the model answers, with one tiny question: it says how long it took, or why it did not (no key, a wrong model name, the service unreachable). A result is kept for 30 seconds, so a repeat is not another request</td></tr>
 <tr><td><code>/profile</code></td><td>Pick a profile from a list: its provider and model, its description, which is the default and which is in use</td></tr>
 <tr><td><code>/profile &lt;name&gt;</code></td><td>Switch straight to one. A profile whose provider has no key set is switched to with a warning, since the next message would fail</td></tr>
@@ -1547,6 +1547,7 @@ planner       claude/claude-opus-4            context ?  images ?  key MISSING
 <pre><code class="language-bash">bxAgents decide providers [--json]
 bxAgents decide ask --question=&quot;Is this spam?&quot; --text=&quot;Buy followers now&quot;
 bxAgents decide ask --question=&quot;Which team?&quot; --text=&quot;How much is it?&quot; --choices=sales,support --compare=openai
+bxAgents decide ask --question=&quot;Is this spam?&quot; --text=&quot;Buy followers now&quot; --compare=typesafe,openai
 </code></pre>
 <p>With <code>--choices</code> the question is a choice, unless <code>--type=score</code> says they are levels from low to high. <code>ask</code> exits <code>1</code> when a provider does not answer.</p>
 <p><code>test</code> asks <a href="/next/conventions/models/index.html#the-guard">the guard's</a> questions about the cases in <code>decisions.test.yml</code> and exits <code>1</code> when fewer than <code>--minAccuracy</code> come out as expected. The checks marked in the web app run too. From all the scores it suggests <code>reviewAbove</code> and <code>rejectAbove</code>, or says why no limit separates the cases; it changes nothing.</p>
@@ -1563,7 +1564,7 @@ bxAgents decide ask --question=&quot;Which team?&quot; --text=&quot;How much is 
 <tr><td><code>--choices=&lt;a,b&gt;</code></td><td>Options to pick from, or score levels from low to high.</td></tr>
 <tr><td><code>--type=&lt;type&gt;</code></td><td>yesno, choice or score. Default: choice with --choices, else yesno.</td></tr>
 <tr><td><code>--provider=&lt;name&gt;</code></td><td>Ask this provider instead of the configured one.</td></tr>
-<tr><td><code>--compare=&lt;name&gt;</code></td><td>Also ask this provider.</td></tr>
+<tr><td><code>--compare=&lt;name&gt;</code></td><td>Also ask this provider; a,b asks those two.</td></tr>
 <tr><td><code>--file=&lt;path&gt;</code></td><td>test: the cases. Default: decisions.test.yml.</td></tr>
 <tr><td><code>--minAccuracy=&lt;0-1&gt;</code></td><td>test: fail below this share of cases as expected. Default: 1.</td></tr>
 <tr><td><code>--json</code></td><td>Print results as JSON.</td></tr>
