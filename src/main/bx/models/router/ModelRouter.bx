@@ -27,11 +27,13 @@ class {
 	 * @texts What the person wrote, oldest first; the last one is the message to route
 	 * @hasImages True when the message or the history holds an image, which rules out profiles that can not see
 	 *
+	 * @own The agent's own profile, used when the router is unsure; "" for the default profile
+	 *
 	 * @return See the class comment
 	 */
-	struct function pick( required array texts, boolean hasImages = false ) {
+	struct function pick( required array texts, boolean hasImages = false, string own = "" ) {
 		var started = getTickCount()
-		var fallback = getModuleInfo( "bxai" ).settings.defaultProfile ?: ""
+		var fallback = len( arguments.own ) ? arguments.own : ( getModuleInfo( "bxai" ).settings.defaultProfile ?: "" )
 		var result = { "profile" : fallback, "score" : 0, "scores" : {}, "ms" : 0, "reason" : "unsure" }
 		var candidates = new "models.router.RouterSettings@bxagents"().profiles( variables.settings )
 			.filter( p => p.chosen && len( trim( p.description ) ) && ( !hasImages || p.vision != "no" ) )

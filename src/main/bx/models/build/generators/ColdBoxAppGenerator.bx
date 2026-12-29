@@ -1153,7 +1153,7 @@ class {
 			statements.append( 'var #arguments.varName#SignIn = new "models.connect.ConnectionWiring@bxagents"().signInEntries( rootSettings.mcpServers ?: [] )' )
 			statements.append( 'if ( #arguments.varName#SignIn.len() ) { new "models.connect.ConnectionWiring@bxagents"().attach( #arguments.varName#, #arguments.varName#SignIn ) }' )
 			statements.append( 'new "models.connectors.ConnectorWiring@bxagents"().attach( #arguments.varName#, new "models.connectors.ConnectorWiring@bxagents"().configFrom( rootSettings, "#Strings::bxLiteral( webUiPathOf( arguments.discovery ) )#" ) )' )
-			statements.append( middlewareStatements( arguments.varName, arguments.appDir, arguments.rootProjectRoot ), true )
+			statements.append( middlewareStatements( arguments.varName, arguments.appDir, arguments.rootProjectRoot, !arguments.accessorPath.isEmpty() ), true )
 			return { statements : statements, nodes : nodes }
 		}
 
@@ -1187,7 +1187,7 @@ class {
 			}
 		}
 
-		statements.append( middlewareStatements( arguments.varName, arguments.appDir, arguments.rootProjectRoot ), true )
+		statements.append( middlewareStatements( arguments.varName, arguments.appDir, arguments.rootProjectRoot, !arguments.accessorPath.isEmpty() ), true )
 
 		return { statements : statements, nodes : nodes }
 	}
@@ -1243,10 +1243,11 @@ class {
 	 * @varName The agent's variable
 	 * @appDir The generated app dir, or "" when rendering without one
 	 * @projectRoot The root project's folder
+	 * @subagent True for a subagent
 	 *
 	 * @return The statements; the last one always puts the approvals at the end of the chain
 	 */
-	private array function middlewareStatements( required string varName, required string appDir, required string projectRoot ) {
+	private array function middlewareStatements( required string varName, required string appDir, required string projectRoot, boolean subagent = false ) {
 		var out = []
 		if ( variables.projectMiddleware.len() || variables.projectHasMiddlewareFolder ) {
 			var fallback = Strings::normalizePath( len( arguments.appDir ) ? arguments.appDir : arguments.projectRoot ) & "/middleware"
@@ -1257,7 +1258,7 @@ class {
 			out.append( 'new "models.guard.MiddlewareWiring@bxagents"().guard( #arguments.varName# )' )
 		}
 		// whichever wiring or class attached an approval, the rules above decide first
-		out.append( 'new "models.guard.MiddlewareWiring@bxagents"().approvalsLast( #arguments.varName# )' )
+		out.append( 'new "models.guard.MiddlewareWiring@bxagents"().approvalsLast( #arguments.varName#, #arguments.subagent# )' )
 		return out
 	}
 

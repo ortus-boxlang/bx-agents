@@ -181,6 +181,22 @@ class extends="testbox.system.BaseSpec" {
 
 			} );
 
+			it( "takes a deleted routine's paused run with it, so nobody can approve it later", function() {
+				var id = make().data().routine.id
+				routines.claim( id, "run-1" )
+				routines.markWaiting( id )
+				new bxagents.models.gateways.WaitingApprovals( store ).add( "chat", "c-1", "ada", "u:ada:run-1", "run-1" )
+				var forgotten = []
+				var seen = forgotten
+				bxagents.models.routines.Routines::forgetWith( ( ownerId, threadId ) => seen.append( "#ownerId#/#threadId#" ) )
+
+				expect( routines.delete( ada, "check-build" ).succeeded() ).toBeTrue()
+
+				expect( new bxagents.models.gateways.WaitingApprovals( store ).inChat( "chat", "c-1" ) ).toBeEmpty()
+				expect( forgotten ).toBe( [ "ada/run-1" ] )
+				bxagents.models.routines.Routines::forgetWith( ( ownerId, threadId ) => {} )
+			} )
+
 			describe( "changing", function() {
 
 				beforeEach( function() {

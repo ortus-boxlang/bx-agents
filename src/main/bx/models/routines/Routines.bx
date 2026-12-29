@@ -247,8 +247,35 @@ class {
 			return missing( arguments.ref )
 		}
 		variables.store.exec( "DELETE FROM routines WHERE id = :id", { id : found.id } )
+		forgetWaiting( found )
 		Logger::log( "routines", "info", "Deleted [#found.name#]", found.ownerId )
 		return Outcome::done( { deleted : found.name } )
+	}
+
+	/**
+	 * Says how to throw away a paused run. The running app sets it: only it has the agent's checkpoints.
+	 *
+	 * @forget Called as forget( ownerId, threadId )
+	 */
+	static void function forgetWith( required function forget ) {
+		static.forget = arguments.forget
+	}
+
+	/**
+	 * A deleted routine takes its paused run with it, so nobody can approve it afterwards.
+	 *
+	 * @row The routine that was deleted
+	 */
+	private void function forgetWaiting( required struct row ) {
+		var threadId = arguments.row.threadId ?: ""
+		if ( !len( threadId ) ) {
+			return
+		}
+		variables.store.exec( "DELETE FROM pending_approvals WHERE routineThread = :threadId OR threadId = :threadId", { threadId : threadId } )
+		if ( !isNull( static.forget ) ) {
+			var forget = static.forget
+			forget( arguments.row.ownerId, threadId )
+		}
 	}
 
 	/**

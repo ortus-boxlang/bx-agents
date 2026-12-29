@@ -61,7 +61,7 @@ test( "a paused tool call asks for approval, and Approve streams the rest of the
 			"[DONE]"
 		] )
 	} ) );
-	await page.route( "**/__bxagents/pending?*", route => route.fulfill( { json: { pending: true, pendingActions: [ { name: "delete_file", arguments: { path: "/tmp/x" } } ] } } ) );
+	await page.route( "**/__bxagents/pending?*", route => route.fulfill( { json: { pending: true, pendingActions: [ { toolName: "delete_file", toolArgs: { path: "/tmp/x" } } ] } } ) );
 	let resumed = null;
 	await page.route( "**/__bxagents/resume", route => {
 		resumed = route.request().postDataJSON();
@@ -89,6 +89,18 @@ test( "a paused tool call asks for approval, and Approve streams the rest of the
 	await expect( card ).toHaveCount( 0 );
 	expect( resumed.decision ).toBe( "approve" );
 	expect( resumed.threadId ).toBeTruthy();
+} );
+
+test( "a run that was stopped says why, with no approval to answer", async( { page } ) => {
+	await page.route( "**/__bxagents/stream", route => route.fulfill( {
+		contentType : "text/event-stream",
+		body        : sse( [ { type: "middleware_stop" } ] ) + "event: error\ndata: {\"message\":\"The run was stopped: no tools today\"}\n\n"
+	} ) );
+	await freshChat( page, "./" );
+	await page.fill( "#input", "delete it" );
+	await page.click( "#sendBtn" );
+	await expect( page.getByText( "The run was stopped: no tools today" ) ).toBeVisible();
+	await expect( page.getByRole( "group", { name: "Approval" } ) ).toHaveCount( 0 );
 } );
 
 test( "a vault request opens the Vault page with the ask", async( { page } ) => {

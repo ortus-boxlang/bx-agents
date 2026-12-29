@@ -128,6 +128,20 @@ class extends="testbox.system.BaseSpec" {
 				expect( store.get( id ).run.source ).toBe( "web" )
 			} )
 
+			it( "counts a subagent's tokens in the run that delegated to it", function() {
+				store.finish( { runId : "top", agent : "a" } )
+				store.finish( { runId : "sub", parentRunId : "top", agent : "b" } )
+				store.finish( { runId : "subsub", parentRunId : "sub", agent : "c" } )
+				var db = bxagents.models.store.ChatStore::forFile( file )
+				db.exec( "UPDATE runs SET tokens = 5 WHERE runId = 'top'" )
+				db.exec( "UPDATE runs SET tokens = 7 WHERE runId = 'sub'" )
+				db.exec( "UPDATE runs SET tokens = 11 WHERE runId = 'subsub'" )
+
+				expect( store.list( {} )[ 1 ].tokens ).toBe( 23 )
+				expect( store.get( "top" ).run.tokens ).toBe( 23 )
+				expect( store.get( "sub" ).run.tokens ).toBe( 18 )
+			} )
+
 			it( "lists runs of the same second newest first, and prunes a run with its subagent runs", function() {
 				store.finish( { runId : "parent", agent : "a" } )
 				store.finish( { runId : "later", agent : "a" } )
