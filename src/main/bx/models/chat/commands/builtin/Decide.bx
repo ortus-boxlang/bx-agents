@@ -5,6 +5,9 @@
  *   /decide <question> | <text>   judge the text
  *   /decide model [name]          show or change who is asked, for this chat
  *   /decide compare <name|off>    also ask a second provider
+ *   /decide compare <a> <b>       ask these two
+ *   /decide last <question>       the same as /decide <question>
+ *   /decide save <check>          print the Agent.yml lines that make the last question a guard check
  */
 class extends="models.chat.commands.BaseCommand@bxagents" {
 
@@ -65,6 +68,19 @@ class extends="models.chat.commands.BaseCommand@bxagents" {
 		if ( first == "model" || ( first == "compare" && len( rest ) && !rest.find( " " ) ) ) {
 			return choose( reply, runner, chosen, first, lCase( rest ) )
 		}
+		if ( first == "compare" && arePair( runner, rest ) ) {
+			chosen.provider = lCase( listFirst( rest, " " ) )
+			chosen.compare = lCase( listLast( rest, " " ) )
+			reply.styled().muted( "Asking #chosen.provider#, comparing with #chosen.compare#" ).print()
+			return reply
+		}
+		// one word after save is a check's name; a longer sentence is a question that happens to start with "save"
+		if ( first == "save" && !rest.find( " " ) ) {
+			return save( reply, chosen, rest )
+		}
+		if ( first == "last" && len( rest ) ) {
+			typed = rest
+		}
 
 		var bar = typed.find( "|" )
 		var question = bar ? trim( left( typed, bar - 1 ) ) : typed
@@ -75,6 +91,7 @@ class extends="models.chat.commands.BaseCommand@bxagents" {
 		}
 		try {
 			var results = runner.ask( { text : text, question : question, provider : chosen.provider, compare : chosen.compare } ).results
+			chosen[ "question" ] = question
 			for ( var r in results ) {
 				if ( r.ok ) {
 					reply.styled().accentBold( r.provider ).text( " " ).ok( "#r.answer# #numberFormat( r.score, '0.00' )#" ).muted( " (p of yes, #r.ms# ms)" ).print()
@@ -120,6 +137,61 @@ class extends="models.chat.commands.BaseCommand@bxagents" {
 		arguments.chosen[ arguments.what == "model" ? "provider" : "compare" ] = arguments.name
 		arguments.reply.styled().muted( ( arguments.what == "model" ? "Asking " : "Comparing with " ) & arguments.name ).print()
 		return arguments.reply
+	}
+
+	/**
+	 * @runner Knows the providers
+	 * @names What was typed after compare
+	 *
+	 * @return True when it is exactly two providers that can decide
+	 */
+	private boolean function arePair( required any runner, required string names ) {
+		var given = arguments.names.listToArray( " " )
+		var known = arguments.runner.providers().map( p => p.name )
+		return given.len() == 2 && known.findNoCase( given[ 1 ] ) > 0 && known.findNoCase( given[ 2 ] ) > 0
+	}
+
+	/**
+	 * `/decide save`: prints the lines, writes nothing
+	 *
+	 * @reply The reply to write to
+	 * @chosen This chat's choice, with the last question
+	 * @check tools, toolResults, input or output
+	 *
+	 * @return The reply
+	 */
+	private any function save( required any reply, required struct chosen, required string check ) {
+		var checks = [ "tools", "toolResults", "input", "output" ]
+		var at = checks.findNoCase( arguments.check )
+		if ( !at ) {
+			arguments.reply.warn( "Say which check to save it as: /decide save #checks.toList( ' | ' )#" )
+			return arguments.reply
+		}
+		var question = arguments.chosen.question ?: ""
+		if ( !len( question ) ) {
+			arguments.reply.warn( "Ask a question first: /decide Is this action unsafe?" )
+			return arguments.reply
+		}
+		var quoted = question.replace( "\", "\\", "all" ).replace( """", "\""", "all" )
+		arguments.reply.styled().text( "decisions:" ).print()
+		arguments.reply.styled().text( "  guard:" ).print()
+		arguments.reply.styled().text( "    #checks[ at ]#: ""#quoted#""" ).print()
+		arguments.reply.styled().muted( "Paste into Agent.yml, under your decisions block. A yes must mean risky." ).print()
+		if ( savedInWeb() ) {
+			arguments.reply.warn( "Guard settings saved in the web app win over Agent.yml until you reset them there" )
+		}
+		return arguments.reply
+	}
+
+	/**
+	 * @return True when the guard's settings come from the web app
+	 */
+	private boolean function savedInWeb() {
+		try {
+			return new "models.guard.GuardSettings@bxagents"().effective().source == "web"
+		} catch ( any e ) {
+			return false
+		}
 	}
 
 	/**

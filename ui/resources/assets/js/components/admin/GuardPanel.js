@@ -1,3 +1,5 @@
+import { GUARD_DRAFT } from "./DecisionsPage.js";
+
 const FIELDS = [
 	"tools",
 	"toolResults",
@@ -50,6 +52,24 @@ export function scoreText( probability ) {
 }
 
 /**
+ * Takes the question Try it left, once.
+ *
+ * @param {Storage} storage The session storage
+ *
+ * @returns {{ check: string, question: string }|null} The check to fill, or null when there is none
+ */
+export function takeDraft( storage ) {
+	const text = storage.getItem( GUARD_DRAFT );
+	storage.removeItem( GUARD_DRAFT );
+	try {
+		const draft = JSON.parse( text );
+		return draft && FIELDS.includes( draft.check ) && draft.question ? draft : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
  * The Guard tab of the Decisions page (admin): GET and POST /guard and /guard/reset.
  *
  * @returns {object} Alpine component state and actions
@@ -82,6 +102,11 @@ export function guardPanel() {
 		/** Loads the settings. */
 		async init() {
 			this.show( await this.$api.get( "/guard" ), "" );
+			const draft = takeDraft( window.sessionStorage );
+			if ( draft ) {
+				this[ draft.check ] = draft.question;
+				this.status = "Your question is filled in but not saved. Turn the guard on and press Save to use it.";
+			}
 		},
 
 		/**

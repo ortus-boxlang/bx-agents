@@ -77,6 +77,15 @@ class {
 			provider : lCase( trim( len( arguments.query.provider ?: "" ) ? arguments.query.provider : configured() ) ),
 			compare : lCase( trim( arguments.query.compare ?: "" ) )
 		}
+		// compare may name both: "typesafe,openai"
+		var pair = q.compare.listToArray()
+		if ( pair.len() > 2 ) {
+			invalid( "Compare two providers at most" )
+		}
+		if ( pair.len() == 2 ) {
+			q.provider = trim( pair[ 1 ] )
+			q.compare = trim( pair[ 2 ] )
+		}
 		if ( !len( q.text ) ) {
 			invalid( "There is no text to judge" )
 		}

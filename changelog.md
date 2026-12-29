@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **New: Use in Guard.** A yes or no question on Decisions > Try it can be taken to the Guard tab.
+- **New: `/decide save <check>`** prints the `Agent.yml` lines that make the last question a guard check.
+- **New: compare any two.** `/decide compare a b` and `--compare=a,b`. `/decide last <question>` also works.
 - **New: audit filters.** The Audit page and `GET /audit` filter by period and person.
 - **New: tokens and the vault in the audit log.** Making or revoking a token, and every use of or change to a vault secret, writes a line. Never a value.
 - **New: guard counts and test samples.** Review shows the last 7 days counted. A check marked Correct or Wrong is kept, with its content, until an admin deletes it.
