@@ -19,6 +19,10 @@
  * Each person's chats are their own: the agent is given the person (`slack:U123`, the platform and the user id
  * there) and the thread, so memory, notes and the conversation list are kept apart, and the conversations are in
  * the same list the web page and the terminal show, marked with the platform they started on.
+ *
+ * A tool call that needs an approval stops the turn. The chat is told what is waiting, and only the person who
+ * asked can answer with /approve or /deny [reason]. Both work with commands turned off too. Until then, their
+ * chat takes no new turn: it would overwrite the paused run.
  */
 import bxModules.bxai.models.gateway.IGateway;
 import bxModules.bxagents.models.logs.Logger;
@@ -77,6 +81,11 @@ class extends="bxModules.bxai.models.gateway.GatewaySession" {
 		variables.service = new "models.chat.commands.CommandService@bxagents"( argumentCollection = serviceArgs )
 		// the choices last offered to each person in each chat, so "2" can answer a numbered list
 		variables.pendingChoices = {}
+		// the paused runs each chat can answer. Found by these rather than by the message's thread: some platforms give
+		// every message (Slack), reply (Discord, WhatsApp) or slash command a thread id of its own
+		variables.waiting = new "models.gateways.WaitingApprovals@bxagents"( isNull( arguments.store ) ? new "models.store.ChatStore@bxagents"( "" ) : arguments.store )
+		// the numbered list of waiting calls last shown to each person in each chat, so "/approve 2" means what they saw
+		variables.listed = {}
 		return this
 	}
 
@@ -116,9 +125,21 @@ class extends="bxModules.bxai.models.gateway.GatewaySession" {
 		return taken
 	}
 
+	/**
+	 * A command is answered here, /approve and /deny resume a paused run, and anything else is a turn of the agent.
+	 *
+	 * @message The inbound message
+	 * @sourceGateway The gateway it arrived on
+	 *
+	 * @return The future of the turn or resumed run this call started, or null
+	 */
 	any function handleInbound( required GatewayMessage message, required IGateway sourceGateway ) {
 		if ( arguments.message.getType() == "message" ) {
 			variables.chats.seen( arguments.message.getContext() )
+			var typed = new "models.chat.commands.CommandLine@bxagents"( arguments.message.getText(), prefixFor( arguments.message.getContext() ) )
+			if ( typed.isCommand() && listFindNoCase( "approve,deny", typed.name() ) ) {
+				return decide( arguments.message, arguments.sourceGateway, typed )
+			}
 		}
 		if ( variables.commandsOn && !( variables.menusPublished ?: false ) ) {
 			publishMenus()
@@ -225,39 +246,253 @@ class extends="bxModules.bxai.models.gateway.GatewaySession" {
 	 * (https://github.com/ortus-boxlang/bx-ai/pull/332): its turnOptions() then calls the resolveConversationId() above.
 	 */
 	private void function dispatchTurnSync( required GatewayMessage message, required IGateway sourceGateway, required string threadId ) {
-		var context           = arguments.message.getContext()
-		var supportsStreaming = arguments.sourceGateway.supports( "streaming" )
-		var accumulated       = ""
-
-		if ( supportsStreaming ) {
-			deliverStreamEvent( arguments.sourceGateway, context, GatewayEvent.TYPES.RESPONSE_STARTED, "" )
+		var context = arguments.message.getContext()
+		// checked here, not on arrival, so that a message queued behind the paused turn is held back too
+		var held = heldCall( arguments.threadId )
+		if ( !held.count() ) {
+			// a routine waiting on this person does not stop them talking; a turn of theirs in this chat does
+			var turns = waitingFor( context ).filter( w => !len( w.routineThread ) )
+			held = turns.len() ? turns[ 1 ] : {}
 		}
-
-		variables.agent.stream(
-			( chunk ) => {
-				var text = extractChunkText( chunk )
-				if ( len( text ) ) {
-					accumulated &= text
-					if ( supportsStreaming ) {
-						deliverStreamEvent( arguments.sourceGateway, context, GatewayEvent.TYPES.RESPONSE_DELTA, text )
-					}
-				}
-			},
-			arguments.message.getText(),
-			{},
-			{ threadId : arguments.threadId, userId : personOf( context ), conversationId : resolveConversationId( arguments.message, arguments.sourceGateway ) }
-		)
+		if ( held.count() ) {
+			tell(
+				arguments.message,
+				arguments.sourceGateway,
+				held.owner == personOf( context )
+					? "Still waiting for your answer. " & approvalPrompt( held.actions, context )
+					: "Waiting for another person to approve a request. Try again once it is answered."
+			)
+			return
+		}
+		var text = arguments.message.getText()
+		var thread = arguments.threadId
+		var options = { threadId : arguments.threadId, userId : personOf( context ), conversationId : resolveConversationId( arguments.message, arguments.sourceGateway ) }
+		relay( arguments.message, arguments.sourceGateway, thread, ( onChunk ) => variables.agent.stream( onChunk, text, {}, options ) )
 		// the turn may end after the list was touched (handleInbound() returns as the turn is queued)
 		settleTitle( personOf( context ), resolveConversationId( arguments.message, arguments.sourceGateway ) )
+	}
+
+	/**
+	 * Runs a turn or a resumed run and sends what it says back to the chat, with the approval question when it paused.
+	 *
+	 * @message The message being answered
+	 * @sourceGateway The gateway it arrived on
+	 * @threadId The run's thread
+	 * @work Called with the chunk handler; runs the agent
+	 */
+	private void function relay( required GatewayMessage message, required IGateway sourceGateway, required string threadId, required function work ) {
+		var context           = arguments.message.getContext()
+		var supportsStreaming = arguments.sourceGateway.supports( "streaming" )
+		var gateway           = arguments.sourceGateway
+		var said              = { text : "", actions : [] }
+		var send = ( text ) => {
+			said.text &= text
+			if ( supportsStreaming ) {
+				deliverStreamEvent( gateway, context, GatewayEvent.TYPES.RESPONSE_DELTA, text )
+			}
+		}
 
 		if ( supportsStreaming ) {
-			deliverStreamEvent( arguments.sourceGateway, context, GatewayEvent.TYPES.RESPONSE_COMPLETED, accumulated )
+			deliverStreamEvent( gateway, context, GatewayEvent.TYPES.RESPONSE_STARTED, "" )
+		}
+
+		arguments.work( ( chunk ) => {
+			if ( isStruct( chunk ) && ( chunk.type ?: "" ) == "middleware_stop" && chunk.result.isSuspended() ) {
+				said.actions = actionsOf( chunk.result.getData() )
+				return
+			}
+			var text = extractChunkText( chunk )
+			if ( len( text ) ) {
+				send( text )
+			}
+		} )
+
+		if ( said.actions.len() ) {
+			variables.waiting.add( context.getGateway(), context.getConversationID(), personOf( context ), arguments.threadId )
+			send( ( len( said.text ) ? char( 10 ) & char( 10 ) : "" ) & "Approval needed. " & approvalPrompt( said.actions, context ) )
+		}
+
+		if ( supportsStreaming ) {
+			deliverStreamEvent( gateway, context, GatewayEvent.TYPES.RESPONSE_COMPLETED, said.text )
 		} else {
-			arguments.sourceGateway.deliver(
-				new GatewayEvent( type : GatewayEvent.TYPES.RESPONSE_COMPLETED, data : { text : accumulated, content : accumulated }, context : context ),
+			gateway.deliver(
+				new GatewayEvent( type : GatewayEvent.TYPES.RESPONSE_COMPLETED, data : { text : said.text, content : said.text }, context : context ),
 				context
 			)
 		}
+	}
+
+	/**
+	 * Answers a paused run: /approve or /deny, from the person who asked and nobody else. With more than one waiting
+	 * they are listed, and the number goes first: `/approve 2`, `/deny 2 not now`.
+	 *
+	 * @message The message with the answer
+	 * @sourceGateway The gateway it arrived on
+	 * @line The parsed command
+	 *
+	 * @return The future of the resumed run, or null when there was nothing to resume
+	 */
+	private any function decide( required GatewayMessage message, required IGateway sourceGateway, required any line ) {
+		var context = arguments.message.getContext()
+		var who = personOf( context )
+		var mine = waitingFor( context )
+		var own = resolveThreadId( arguments.message, arguments.sourceGateway )
+		if ( !mine.some( w => w.threadId == own ) ) {
+			var here = heldCall( own )
+			if ( here.count() && here.owner == who ) {
+				here.append( { threadId : own, routineThread : "" } )
+				mine.append( here )
+			}
+		}
+		if ( !mine.len() ) {
+			var others = variables.waiting.inChat( context.getGateway(), context.getConversationID() ).some( w => w.person != who && heldCall( w.threadId ).count() > 0 )
+			tell( arguments.message, arguments.sourceGateway, others || heldCall( own ).count() ? "Only the person who asked can answer this." : "Nothing is waiting for approval." )
+			return nullValue()
+		}
+
+		var args = trim( arguments.line.args() )
+		var parts = reFind( "^([0-9]{1,2})(\s+|$)", args, 1, true )
+		var number = parts.pos[ 1 ] ? val( args ) : 0
+		var key = context.getGateway() & "|" & context.getConversationID() & "|" & who
+		var shown = variables.listed[ key ] ?: []
+		var chosen = {}
+		if ( number ) {
+			args = trim( mid( args, parts.len[ 1 ] + 1, len( args ) ) )
+			var wanted = number <= shown.len() ? shown[ number ] : ( !shown.len() && number == 1 && mine.len() == 1 ? mine[ 1 ].threadId : "" )
+			var found = mine.filter( w => w.threadId == wanted )
+			chosen = found.len() ? found[ 1 ] : {}
+		} else if ( mine.len() == 1 ) {
+			chosen = mine[ 1 ]
+		}
+		if ( !chosen.count() ) {
+			variables.listed[ key ] = mine.map( w => w.threadId )
+			tell( arguments.message, arguments.sourceGateway, choicePrompt( mine, context ) )
+			return nullValue()
+		}
+
+		var threadId = chosen.threadId
+		var routineThread = chosen.routineThread
+		var claimId = createUUID()
+		if ( !isNull( variables.claims.putIfAbsent( threadId, claimId ) ) ) {
+			tell( arguments.message, arguments.sourceGateway, "Still working. Send that again in a moment." )
+			return nullValue()
+		}
+		var held = heldCall( threadId )
+		if ( !held.count() || held.owner != who ) {
+			tell( arguments.message, arguments.sourceGateway, "Nothing is waiting for approval." )
+			// through the queue: a message may have lined up behind this claim while the checkpoint was read
+			return asyncRun( () => drainQueue( threadId, claimId ), "io-tasks" )
+		}
+		var decision = arguments.line.name() == "approve" ? "approve" : "reject"
+		var reason = decision == "reject" ? left( args, 200 ) : ""
+		new "models.guard.AuditLog@bxagents"().record(
+			who,
+			"approval." & decision,
+			held.actions.map( a => a.toolName ).toList( ", " ),
+			held.runId,
+			decision == "reject" ? "rejected" : "ok",
+			reason
+		)
+		var answered = arguments.message
+		var gateway = arguments.sourceGateway
+		var conversation = held.conversationId
+		return asyncRun( () => {
+			try {
+				variables.waiting.remove( threadId )
+				var work = ( onChunk ) => variables.agent.resumeStream( onChunk, decision, threadId, {}, who, reason )
+				if ( len( routineThread ) ) {
+					// the routine's runner sends the answer (or keeps quiet), so it is not sent from here too
+					tell( answered, gateway, ( decision == "approve" ? "Approved." : "Denied." ) & " The routine takes it from here." )
+					bxModules.bxagents.models.routines.RoutineRunner::resumed( routineThread, who, work, ( chunk ) => {}, true )
+				} else {
+					relay( answered, gateway, threadId, work )
+					if ( len( conversation ) ) {
+						settleTitle( who, conversation )
+					}
+				}
+			} catch ( any e ) {
+				Logger::log( "gateways", "error", "An approved run failed: #e.message#" )
+				tell( answered, gateway, "That did not work. The details are in the log." )
+			} finally {
+				drainQueue( threadId, claimId )
+			}
+		}, "io-tasks" )
+	}
+
+	/**
+	 * @threadId A run's thread id
+	 *
+	 * @return { owner, runId, conversationId, actions } of the run paused on that thread, or an empty struct
+	 */
+	private struct function heldCall( required string threadId ) {
+		var checkpointer = variables.agent.getCheckpointer()
+		if ( isNull( checkpointer ) ) {
+			return {}
+		}
+		var state = checkpointer.loadState( arguments.threadId )
+		if ( state.isEmpty() || !isStruct( state.suspendData ?: "" ) ) {
+			return {}
+		}
+		return { owner : state.options.userId ?: "", runId : state.runId ?: "", conversationId : state.options.conversationId ?: "", actions : actionsOf( state.suspendData ) }
+	}
+
+	/**
+	 * @context A message's context
+	 *
+	 * @return What this person can answer in this chat, oldest first: heldCall() plus threadId and routineThread
+	 */
+	private array function waitingFor( required any context ) {
+		var who = personOf( arguments.context )
+		var found = []
+		for ( var row in variables.waiting.inChat( arguments.context.getGateway(), arguments.context.getConversationID() ) ) {
+			if ( row.person != who ) {
+				continue
+			}
+			var held = heldCall( row.threadId )
+			if ( !held.count() || held.owner != who ) {
+				variables.waiting.remove( row.threadId )
+				continue
+			}
+			held.append( { threadId : row.threadId, routineThread : row.routineThread } )
+			found.append( held )
+		}
+		return found
+	}
+
+	/**
+	 * @waiting What waitingFor() gave
+	 * @context The message's context, for its command prefix
+	 *
+	 * @return The numbered list and how to pick from it
+	 */
+	private string function choicePrompt( required array waiting, required any context ) {
+		var prefix = prefixFor( arguments.context )
+		var lines = []
+		for ( var i = 1; i <= arguments.waiting.len(); i++ ) {
+			lines.append( i & ". " & arguments.waiting[ i ].actions.map( a => a.toolName & " " & left( jsonSerialize( a.toolArgs ?: {} ), 200 ) ).toList( "; " ) )
+		}
+		return "More than one can be waiting. Pick by number:" & char( 10 ) & lines.toList( char( 10 ) ) & char( 10 ) & "Reply #prefix#approve 1 or #prefix#deny 1"
+	}
+
+	/**
+	 * @data A suspension's data: a list of pending actions, or one tool call
+	 *
+	 * @return The pending actions, [ { toolName, toolArgs } ]
+	 */
+	private array function actionsOf( required struct data ) {
+		return arguments.data.pendingActions ?: [ { toolName : arguments.data.toolName ?: "a tool", toolArgs : arguments.data.toolArgs ?: {} } ]
+	}
+
+	/**
+	 * @actions The pending actions
+	 * @context The message's context, for its command prefix
+	 *
+	 * @return What is waiting and how to answer
+	 */
+	private string function approvalPrompt( required array actions, required any context ) {
+		var prefix = prefixFor( arguments.context )
+		var lines = arguments.actions.map( a => a.toolName & " " & left( jsonSerialize( a.toolArgs ?: {} ), 500 ) )
+		return lines.toList( char( 10 ) ) & char( 10 ) & "Reply #prefix#approve or #prefix#deny"
 	}
 
 	/**
