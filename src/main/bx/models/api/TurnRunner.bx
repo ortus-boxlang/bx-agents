@@ -181,7 +181,7 @@ class {
 	 *
 	 * @caller The Caller; it must be who started the run
 	 * @threadId The run
-	 * @request { decision : approve | approve_session | reject, reason? }
+	 * @request { decision : approve | approve_session | reject, reason?, routine? } routine when it answers a routine's run
 	 *
 	 * @return An Outcome: the turn { threadId, scoped, work }, bad_request or not_your_run (also when nothing of the caller is waiting on that id)
 	 */
@@ -210,6 +210,7 @@ class {
 		var agentThread = scoped( arguments.caller, arguments.threadId )
 		var decidedBy = arguments.caller.id()
 		var reason = arguments.request.reason ?: ""
+		var ofRoutine = isBoolean( arguments.request.routine ?: "" ) && arguments.request.routine
 		var waiting = isNull( state ) ? {} : ( state.suspendData ?: {} )
 		var tools = ( waiting.pendingActions ?: [] ).map( action => action.toolName ?: "" )
 		new "models.guard.AuditLog@bxagents"().record(
@@ -225,7 +226,7 @@ class {
 			scoped   : agentThread,
 			work     : ( onChunk ) => {
 				// a routine that was waiting is followed, so its answer or failure reaches it
-				bxModules.bxagents.models.routines.RoutineRunner::resumed( threadId, decidedBy, ( handler ) => thisAgent.resumeStream( handler, decision, agentThread, {}, decidedBy, reason ), onChunk )
+				bxModules.bxagents.models.routines.RoutineRunner::resumed( threadId, decidedBy, ( handler ) => thisAgent.resumeStream( handler, decision, agentThread, {}, decidedBy, reason ), onChunk, ofRoutine )
 			}
 		} )
 	}

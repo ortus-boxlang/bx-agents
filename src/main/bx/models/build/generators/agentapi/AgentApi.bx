@@ -879,6 +879,30 @@ class {
 	}
 
 	/**
+	 * GET the settings of the Settings tab; POST { provider?, keepDays?, middleware? } saves them. Admin only.
+	 */
+	function appSettings( event, rc, prc ) {
+		if ( refused( event ) ) {
+			return
+		}
+		if ( event.getHTTPMethod() == "POST" ) {
+			answer( event, service().saveAppSettings( callerOf( event ), bodyOf( event ) ) )
+			return
+		}
+		answer( event, service().appSettings( callerOf( event ) ) )
+	}
+
+	/**
+	 * Goes back to the settings of Agent.yml. Admin only.
+	 */
+	function resetAppSettings( event, rc, prc ) {
+		if ( refused( event ) ) {
+			return
+		}
+		answer( event, service().resetAppSettings( callerOf( event ) ) )
+	}
+
+	/**
 	 * Body: { text }. Which profile the router would pick. Admin only.
 	 */
 	function tryRouter( event, rc, prc ) {

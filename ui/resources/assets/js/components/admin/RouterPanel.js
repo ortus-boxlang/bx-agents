@@ -1,9 +1,11 @@
+import { differsText } from "./GuardPanel.js";
+
 /**
  * What POST /router takes, from the form.
  *
- * @param {{ enabled: boolean, minConfidence: number|string, profiles: Array<object> }} form The panel state
+ * @param {{ enabled: boolean, minConfidence: number|string, profiles: Array<object>, agents: Array<object> }} form The panel state
  *
- * @returns {{ enabled: boolean, minConfidence: number, from: string[], descriptions: object }} The request body
+ * @returns {{ enabled: boolean, minConfidence: number, from: string[], agents: string[], descriptions: object }} The request body
  */
 export function routerBody( form ) {
 	const chosen = form.profiles.filter( p => p.chosen );
@@ -11,6 +13,7 @@ export function routerBody( form ) {
 		enabled       : form.enabled,
 		minConfidence : Number( form.minConfidence ),
 		from          : chosen.map( p => p.name ),
+		agents        : ( form.agents || [] ).filter( a => a.chosen ).map( a => a.name ),
 		descriptions  : Object.fromEntries( chosen.map( p => [
 			p.name,
 			p.description
@@ -48,8 +51,12 @@ export function routerPanel() {
 		minConfidence : 0.6,
 		/** @type {string} "web" when saved here, "file" when from Agent.yml */
 		source        : "",
+		/** @type {string[]} What the web app holds differently from Agent.yml */
+		differs       : [],
 		/** @type {Array<object>} Every profile, with whether it may be picked */
 		profiles      : [],
+		/** @type {Array<object>} Every sub-agent, with whether it may answer */
+		agents        : [],
 		/** @type {string} A message to try */
 		text          : "",
 		/** @type {object|null} What the router would do with it */
@@ -60,6 +67,7 @@ export function routerPanel() {
 		status        : "",
 
 		scoresText,
+		differsText,
 
 		/** Loads the settings. */
 		async init() {
@@ -79,7 +87,9 @@ export function routerPanel() {
 			this.enabled = result.data.enabled;
 			this.minConfidence = result.data.minConfidence;
 			this.source = result.data.source;
+			this.differs = result.data.differs || [];
 			this.profiles = result.data.profiles || [];
+			this.agents = result.data.agents || [];
 			this.status = done;
 		},
 

@@ -70,7 +70,8 @@ class {
 		var rows = wantAll
 			? variables.store.rows( "SELECT * FROM routines ORDER BY ownerId, name" )
 			: variables.store.rows( "SELECT * FROM routines WHERE ownerId = :owner ORDER BY name", { owner : arguments.caller.id() } )
-		return Outcome::done( { routines : rows.map( r => summary( r, wantAll ) ) } )
+		var me = arguments.caller.id()
+		return Outcome::done( { routines : rows.map( r => summary( r, wantAll, me ) ) } )
 	}
 
 	/**
@@ -107,7 +108,7 @@ class {
 		if ( isNull( found ) ) {
 			return missing( arguments.ref )
 		}
-		var s = summary( found, arguments.caller.isAdmin() )
+		var s = summary( found, arguments.caller.isAdmin(), arguments.caller.id() )
 		s[ "prompt" ] = found.prompt
 		return Outcome::done( { routine : s } )
 	}
@@ -537,7 +538,7 @@ class {
 		return Schedule::next( arguments.cadence, arguments.afterMs, variables.settings.timezone )
 	}
 
-	private struct function summary( required struct row, boolean withOwner = false ) {
+	private struct function summary( required struct row, boolean withOwner = false, string callerId = "" ) {
 		var out = {
 			id          : row.id,
 			name        : row.name,
@@ -556,11 +557,14 @@ class {
 			destination : row.destination,
 			destinationChat : row.destinationChat,
 			quiet       : row.quiet == 1,
+			// the run a person can answer for; only its owner can, whoever else reads this
+			approvalThread : row.status == "waiting" ? ( row.threadId ?: "" ) : "",
 			conversationId : Routines::conversationIdOf( row ),
 			promptPreview : len( row.prompt ) > static.PREVIEW ? left( row.prompt, static.PREVIEW ) & "..." : row.prompt
 		}
 		if ( arguments.withOwner ) {
 			out[ "ownerId" ] = row.ownerId
+			out[ "mine" ] = row.ownerId == arguments.callerId
 		}
 		return out
 	}

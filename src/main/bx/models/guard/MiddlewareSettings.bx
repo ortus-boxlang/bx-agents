@@ -5,6 +5,7 @@
  *     - maxToolCalls: { maxCalls: 10 }
  *     - guardrail: { blockedTools: [ delete_data ] }
  *     - logging: { logLevel: info }
+ *     - retry: { maxRetries: 3 }
  */
 class {
 
@@ -13,7 +14,8 @@ class {
 		KINDS = {
 			"maxToolCalls" : [ "maxCalls" ],
 			"guardrail"    : [ "blockedTools", "argPatterns" ],
-			"logging"      : [ "logLevel", "logToFile", "logToConsole", "prefix" ]
+			"logging"      : [ "logLevel", "logToFile", "logToConsole", "prefix" ],
+			"retry"        : [ "maxRetries", "initialDelay", "backoffMultiplier", "maxDelay", "nonRetryableTypes" ]
 		}
 	}
 
@@ -48,6 +50,11 @@ class {
 			}
 			if ( options.keyExists( "maxCalls" ) && !( isSimpleValue( options.maxCalls ) && isNumeric( options.maxCalls ) && options.maxCalls >= 1 ) ) {
 				out.append( "#where#: [#name#] maxCalls must be a number from 1" )
+			}
+			for ( var key in [ "maxRetries", "initialDelay", "backoffMultiplier", "maxDelay" ] ) {
+				if ( options.keyExists( key ) && !( isSimpleValue( options[ key ] ) && isNumeric( options[ key ] ) && options[ key ] >= 0 ) ) {
+					out.append( "#where#: [#name#] #key# must be a number from 0" )
+				}
 			}
 			if ( options.keyExists( "blockedTools" ) && !isArray( options.blockedTools ) ) {
 				out.append( "#where#: [#name#] blockedTools must be a list of tool names" )

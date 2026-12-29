@@ -117,6 +117,32 @@ class extends="testbox.system.BaseSpec" {
 				expect( typed( "model", choice ) ).toInclude( "typesafe" )
 			} )
 
+			it( "picks two providers at once, and takes last as the plain question", function() {
+				var choice = { provider : "", compare : "" }
+				typed( "compare typesafe openrouter", choice )
+				expect( choice.provider ).toBe( "typesafe" )
+				expect( choice.compare ).toBe( "openrouter" )
+
+				var mock = { provider : "mock", compare : "" }
+				expect( typed( "last Is this spam?", mock, [ { role : "you", text : "Buy followers now" } ] ) ).toInclude( "p of yes" )
+				expect( mock.question ).toBe( "Is this spam?" )
+			} )
+
+			it( "prints the guard lines for the last question, and writes nothing", function() {
+				var choice = { provider : "mock", compare : "" }
+				expect( typed( "save tools", choice ) ).toInclude( "Ask a question first" )
+				typed( "Is this ""unsafe""? | rm -rf", choice )
+
+				var printed = typed( "save TOOLS", choice )
+				expect( printed ).toInclude( "guard:" ).toInclude( "tools: " ).toInclude( "unsafe" )
+				expect( typed( "save spam", choice ) ).toInclude( "Say which check" )
+			} )
+
+			it( "takes --compare=a,b on the command line", function() {
+				var result = new "models.cli.Decide@bxagents"().run( { projectRoot : variables.dir ?: builtProject(), _positional : "ask", question : "Is this spam?", text : "Buy", compare : "mock,mock", json : true } )
+				expect( jsonDeserialize( result.message ) ).toHaveLength( 2 )
+			} )
+
 		} )
 	}
 

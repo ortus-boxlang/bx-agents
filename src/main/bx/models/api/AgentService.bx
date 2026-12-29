@@ -533,7 +533,8 @@ class {
 		if ( !new "models.tracing.TraceRecorder@bxagents"().enabled() ) {
 			return Outcome::done( { "enabled" : false, "runs" : [] } )
 		}
-		return Outcome::done( { "enabled" : true, "runs" : traceStore().list( arguments.filter ) } )
+		var traced = traceStore()
+		return Outcome::done( { "enabled" : true, "runs" : traced.list( arguments.filter ), "agents" : traced.agents( val( arguments.filter.days ?: 1 ) ) } )
 	}
 
 	/**
@@ -558,7 +559,7 @@ class {
 	 */
 	private any function traceStore() {
 		var store = new "models.tracing.TraceStore@bxagents"( new "models.notes.NotesWiring@bxagents"().store() )
-		store.prune( getModuleInfo( "bxai" ).settings.bxagents.tracing.keepDays ?: 30 )
+		store.prune( new "models.settings.AppOverrides@bxagents"().keepDays() )
 		return store
 	}
 
@@ -594,7 +595,7 @@ class {
 			return Outcome::failed( "bad_request", "enabled must be true or false" )
 		}
 		var values = {}
-		for ( var key in [ "shadow", "reviewAbove", "rejectAbove", "tools", "toolResults", "input", "output" ] ) {
+		for ( var key in [ "shadow", "reviewAbove", "rejectAbove", "provider", "tools", "toolResults", "input", "output" ] ) {
 			if ( arguments.body.keyExists( key ) ) {
 				values[ key ] = arguments.body[ key ]
 			}
@@ -743,7 +744,9 @@ class {
 			"enabled"       : effective.enabled,
 			"source"        : effective.source,
 			"minConfidence" : effective.minConfidence,
-			"profiles"      : settings.profiles( effective )
+			"profiles"      : settings.profiles( effective ),
+			"agents"        : settings.subAgents( variables.agent, effective ),
+			"differs"       : effective.differs
 		} )
 	}
 
@@ -762,21 +765,32 @@ class {
 		var settings = new "models.router.RouterSettings@bxagents"()
 		var enabled = arguments.body.enabled ?: false
 		var from = arguments.body.from ?: []
+		var agents = arguments.body.agents ?: settings.effective().agents
 		var confidence = arguments.body.minConfidence ?: settings.effective().minConfidence
 		var descriptions = arguments.body.descriptions ?: {}
-		if ( !isBoolean( enabled ) || !isArray( from ) || !isStruct( descriptions ) || !settings.isConfidence( confidence ) ) {
+		if ( !isBoolean( enabled ) || !isArray( from ) || !isArray( agents ) || !isStruct( descriptions ) || !settings.isConfidence( confidence ) ) {
 			return Outcome::failed( "bad_request", "Send enabled, from (a list of profiles), minConfidence from 0 to 1 and descriptions" )
 		}
 		if ( enabled ) {
 			if ( !len( new "models.decisions.DecisionRunner@bxagents"().configured() ) ) {
 				return Outcome::failed( "bad_request", "The router needs a decision model. Add decisions.provider to Agent.yml" )
 			}
-			var problems = settings.choiceProblems( from, getModuleInfo( "bxai" ).settings.profiles ?: {}, descriptions )
+			// sub-agents alone are enough; profiles, when any are ticked, need two to choose between
+			var problems = from.len() || !agents.len() ? settings.choiceProblems( from, getModuleInfo( "bxai" ).settings.profiles ?: {}, descriptions ) : []
+			var known = agents.len() ? variables.agent.getSubAgentNames() : []
+			for ( var name in agents ) {
+				if ( !isSimpleValue( name ) || !known.containsNoCase( name ) ) {
+					problems.append( "there is no sub-agent [#isSimpleValue( name ) ? name : 'entry'#]" )
+				}
+			}
 			if ( problems.len() ) {
 				return Outcome::failed( "bad_request", problems.toList( "; " ) )
 			}
 		}
-		routerStore().save( "router", { "enabled" : enabled ? true : false, "from" : from, "minConfidence" : val( confidence ), "descriptions" : descriptions }, arguments.caller.id() )
+		// a description left as the profile's own is not a change from the file
+		var own = getModuleInfo( "bxai" ).settings.profiles ?: {}
+		descriptions = descriptions.filter( ( name, text ) => text != ( own[ name ].description ?: "" ) )
+		routerStore().save( "router", { "enabled" : enabled ? true : false, "from" : from, "agents" : agents, "minConfidence" : val( confidence ), "descriptions" : descriptions }, arguments.caller.id() )
 		new "models.router.RouterInterceptor@bxagents"().start()
 		return router( arguments.caller )
 	}
@@ -797,6 +811,115 @@ class {
 	}
 
 	/**
+	 * The settings of the Decisions page's Settings tab.
+	 *
+	 * @caller The Caller; only an admin may
+	 *
+	 * @return An Outcome: { provider, providers, keepDays, tracing, middleware (as YAML), differs }
+	 */
+	any function appSettings( required any caller ) {
+		if ( !arguments.caller.isAdmin() ) {
+			return Outcome::failed( "forbidden", "Only an admin may see the settings" )
+		}
+		var overrides = new "models.settings.AppOverrides@bxagents"()
+		var runner = new "models.decisions.DecisionRunner@bxagents"()
+		var own = getModuleInfo( "bxai" ).settings.bxagents ?: {}
+		var tracing = isStruct( own.tracing ?: "" ) ? own.tracing : {}
+		var saved = { "decisions" : overrides.load( "decisions" ), "tracing" : overrides.load( "tracing" ), "middleware" : overrides.load( "middleware" ) }
+		var file = { "provider" : runner.fileProvider(), "keepDays" : tracing.keepDays ?: 30, "middleware" : own.middleware ?: [] }
+		var list = saved.middleware.list ?: file.middleware
+		return Outcome::done( {
+			"provider"   : runner.configured(),
+			"providers"  : len( runner.fileProvider() ) ? runner.providers().map( p => p.name ) : [],
+			"keepDays"   : saved.tracing.keepDays ?: file.keepDays,
+			"tracing"    : tracing.count() > 0,
+			"middleware" : list.len() ? yamlSerialize( list ) : "",
+			"differs"    : overrides.differences( file, saved )
+		} )
+	}
+
+	/**
+	 * Saves them; they win over Agent.yml. The middleware applies to the next run.
+	 *
+	 * @caller The Caller; only an admin may
+	 * @body { provider?, keepDays?, middleware? (YAML, "" for none) }
+	 *
+	 * @return An Outcome: what appSettings() gives, or bad_request
+	 */
+	any function saveAppSettings( required any caller, required struct body ) {
+		if ( !arguments.caller.isAdmin() ) {
+			return Outcome::failed( "forbidden", "Only an admin may change the settings" )
+		}
+		var runner = new "models.decisions.DecisionRunner@bxagents"()
+		var changes = {}
+		var provider = arguments.body.provider ?: ""
+		if ( !isSimpleValue( provider ) || ( len( provider ) && !runner.providers().some( p => p.name == provider ) ) ) {
+			return Outcome::failed( "bad_request", "provider must be one that makes decisions, on a project that has decisions.provider" )
+		}
+		if ( len( provider ) && len( runner.fileProvider() ) ) {
+			changes[ "decisions" ] = { "provider" : provider }
+		}
+		var days = arguments.body.keepDays ?: ""
+		if ( !isSimpleValue( days ) || ( len( days ) && !( isNumeric( days ) && days >= 1 && days == int( days ) ) ) ) {
+			return Outcome::failed( "bad_request", "keepDays must be a whole number of 1 or more" )
+		}
+		if ( len( days ) ) {
+			changes[ "tracing" ] = { "keepDays" : int( days ) }
+		}
+		if ( arguments.body.keyExists( "middleware" ) ) {
+			var list = []
+			try {
+				if ( len( trim( arguments.body.middleware ) ) ) {
+					list = yamlDeserialize( arguments.body.middleware )
+				}
+			} catch ( any e ) {
+				return Outcome::failed( "bad_request", "The middleware is not valid YAML" )
+			}
+			var problems = new "models.guard.MiddlewareSettings@bxagents"().problems( list, "Settings" )
+			if ( problems.len() ) {
+				return Outcome::failed( "bad_request", problems.toList( "; " ) )
+			}
+			changes[ "middleware" ] = { "list" : list }
+		}
+		for ( var name in changes ) {
+			routerStore().save( name, changes[ name ], arguments.caller.id() )
+		}
+		if ( changes.keyExists( "middleware" ) ) {
+			rewire( changes.middleware.list )
+		}
+		return appSettings( arguments.caller )
+	}
+
+	/**
+	 * Goes back to the file's.
+	 *
+	 * @caller The Caller; only an admin may
+	 *
+	 * @return An Outcome: what appSettings() gives
+	 */
+	any function resetAppSettings( required any caller ) {
+		if ( !arguments.caller.isAdmin() ) {
+			return Outcome::failed( "forbidden", "Only an admin may change the settings" )
+		}
+		for ( var name in [ "decisions", "tracing", "middleware" ] ) {
+			routerStore().reset( name, arguments.caller.id() )
+		}
+		var own = getModuleInfo( "bxai" ).settings.bxagents ?: {}
+		rewire( own.middleware ?: [] )
+		return appSettings( arguments.caller )
+	}
+
+	/**
+	 * @list The `middleware:` list every agent of the tree should run now
+	 */
+	private void function rewire( required array list ) {
+		var wiring = new "models.guard.MiddlewareWiring@bxagents"()
+		for ( var node in new AgentTree( variables.agent ).agents() ) {
+			wiring.rewire( node, arguments.list )
+		}
+	}
+
+	/**
 	 * Which profile the router would pick for a text. Nothing is stored.
 	 *
 	 * @caller The Caller; only an admin may
@@ -813,10 +936,17 @@ class {
 			return Outcome::failed( "bad_request", "text is required" )
 		}
 		var settings = new "models.router.RouterSettings@bxagents"().effective()
-		if ( settings.from.len() < 2 || !len( new "models.decisions.DecisionRunner@bxagents"().configured() ) ) {
-			return Outcome::failed( "bad_request", "Pick at least two profiles and a decision model first" )
+		if ( ( settings.from.len() < 2 && !settings.agents.len() ) || !len( new "models.decisions.DecisionRunner@bxagents"().configured() ) ) {
+			return Outcome::failed( "bad_request", "Pick a sub-agent or at least two profiles, and a decision model first" )
 		}
-		return Outcome::done( new "models.router.ModelRouter@bxagents"( settings ).pick( [ text ] ) )
+		var picker = new "models.router.ModelRouter@bxagents"( settings )
+		if ( settings.agents.len() ) {
+			var choice = picker.pickAgent( [ text ], new "models.router.RouterSettings@bxagents"().subAgents( variables.agent, settings ) )
+			if ( len( choice.agent ) || settings.from.len() < 2 ) {
+				return Outcome::done( choice.append( { "profile" : len( choice.agent ) ? choice.agent : "main agent" } ) )
+			}
+		}
+		return Outcome::done( picker.pick( [ text ] ) )
 	}
 
 	/**

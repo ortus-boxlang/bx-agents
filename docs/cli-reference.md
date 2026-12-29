@@ -820,7 +820,7 @@ The chat can change the model it talks to without losing the conversation: the m
 | Command | Does |
 |---|---|
 | `/model` | Show the model in use (`provider/model`), its profile and, when the project says them, its context window and whether it can see images |
-| `/decide <question> [\| text]` | Ask a [decision model](conventions/models.md#decisions) a yes or no question about the last message, or about the text after the bar. `/decide model [name]` and `/decide compare <name\|off>` change who is asked |
+| `/decide <question> [\| text]` | Ask a [decision model](conventions/models.md#decisions) a yes or no question about the last message, or about the text after the bar. `/decide model [name]` and `/decide compare <name\|off>` change who is asked, and `/decide compare <a> <b>` picks both. `/decide last <question>` is the same as `/decide <question>`. `/decide save <tools\|toolResults\|input\|output>` prints the `Agent.yml` lines that make the last question a guard check, and writes nothing |
 | `/ping [profile]` | Test that the model answers, with one tiny question: it says how long it took, or why it did not (no key, a wrong model name, the service unreachable). A result is kept for 30 seconds, so a repeat is not another request |
 | `/profile` | Pick a profile from a list: its provider and model, its description, which is the default and which is in use |
 | `/profile <name>` | Switch straight to one. A profile whose provider has no key set is switched to with a warning, since the next message would fail |
@@ -1442,6 +1442,7 @@ Asks a [decision model](conventions/models.md#decisions) a yes or no, choice or 
 bxAgents decide providers [--json]
 bxAgents decide ask --question="Is this spam?" --text="Buy followers now"
 bxAgents decide ask --question="Which team?" --text="How much is it?" --choices=sales,support --compare=openai
+bxAgents decide ask --question="Is this spam?" --text="Buy followers now" --compare=typesafe,openai
 ```
 
 With `--choices` the question is a choice, unless `--type=score` says they are levels from low to high. `ask` exits `1` when a provider does not answer.
@@ -1460,7 +1461,7 @@ With `--choices` the question is a choice, unless `--type=score` says they are l
 | `--choices=<a,b>` | Options to pick from, or score levels from low to high. |
 | `--type=<type>` | yesno, choice or score. Default: choice with --choices, else yesno. |
 | `--provider=<name>` | Ask this provider instead of the configured one. |
-| `--compare=<name>` | Also ask this provider. |
+| `--compare=<name>` | Also ask this provider; a,b asks those two. |
 | `--file=<path>` | test: the cases. Default: decisions.test.yml. |
 | `--minAccuracy=<0-1>` | test: fail below this share of cases as expected. Default: 1. |
 | `--json` | Print results as JSON. |

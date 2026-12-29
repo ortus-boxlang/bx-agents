@@ -51,6 +51,7 @@ class {
 	void function beforeAIAgentRun( required struct data ) {
 		safely( () => {
 			prune()
+			new "models.logs.Logger@bxagents"().runStarted( data.runId )
 			static.marks[ data.runId ] = getTickCount()
 			store().start( {
 				runId       : data.runId,
@@ -72,18 +73,23 @@ class {
 		safely( () => {
 			static.marks.delete( data.runId )
 			static.unpaired.delete( data.runId )
-			store().finish( {
-				runId       : data.runId,
-				parentRunId : data.parentRunId,
-				agent       : data.agentName,
-				userId      : data.userId,
-				threadId    : TurnRunner::unscope( data.threadId ),
-				status      : data.status,
-				ms          : data.ms,
-				errorType   : data.errorType
-			} )
-			if ( data.status == "error" ) {
-				new "models.logs.Logger@bxagents"().write( "agent", "error", "Run failed (#data.errorType#) run=#data.runId#", data.agentName )
+			try {
+				store().finish( {
+					runId       : data.runId,
+					parentRunId : data.parentRunId,
+					agent       : data.agentName,
+					userId      : data.userId,
+					threadId    : TurnRunner::unscope( data.threadId ),
+					status      : data.status,
+					ms          : data.ms,
+					errorType   : data.errorType
+				} )
+				if ( data.status == "error" ) {
+					new "models.logs.Logger@bxagents"().write( "agent", "error", "Run failed (#data.errorType#) run=#data.runId#", data.agentName )
+				}
+			} finally {
+				// the thread must not keep the id of a run that is over, whatever could not be written
+				new "models.logs.Logger@bxagents"().runEnded( data.runId, data.status == "error" )
 			}
 		} )
 	}
@@ -96,7 +102,7 @@ class {
 	void function onBxAgentsRoute( required struct data ) {
 		safely( () => {
 			var route = data.route
-			step( data.runId, { type : "route", name : route.profile, ms : route.ms, status : route.reason == "picked" ? "ok" : route.reason, score : route.score } )
+			step( data.runId, { type : "route", name : len( route.profile ) ? route.profile : "main agent", ms : route.ms, status : route.reason == "picked" ? "ok" : route.reason, score : route.score } )
 		} )
 	}
 
@@ -209,8 +215,7 @@ class {
 			return
 		}
 		static.prunedOn = today
-		var days = getModuleInfo( "bxai" ).settings.bxagents.tracing.keepDays ?: 30
-		store().prune( days )
+		store().prune( new "models.settings.AppOverrides@bxagents"().keepDays() )
 	}
 
 	/**

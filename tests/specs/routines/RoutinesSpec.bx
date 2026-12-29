@@ -128,6 +128,8 @@ class extends="testbox.system.BaseSpec" {
 					expect( routines.byThread( "run-1" ).name ).toBe( "check-build" );
 					routines.markWaiting( id );
 					expect( routines.byThread( "run-1" ).name ).toBe( "check-build" );
+					// the web page answers the approval by this id
+					expect( routines.get( ada, "check-build" ).data().routine.approvalThread ).toBe( "run-1" );
 					routines.settle( id, "ok" );
 					expect( isNull( routines.byThread( "run-1" ) ) ).toBeTrue();
 					expect( isNull( routines.byThread( "" ) ) ).toBeTrue();
@@ -148,6 +150,10 @@ class extends="testbox.system.BaseSpec" {
 					var all = routines.list( root, true ).data().routines;
 					expect( all.map( r => r.name ).sort( "text" ) ).toBe( [ "ada-one", "bob-one" ] );
 					expect( all[ 1 ].keyExists( "ownerId" ) ).toBeTrue();
+					// the admin's own is told apart from the others, so the web app lets them approve it
+					make( who = root, name = "root-one" );
+					var mine = routines.list( root, true ).data().routines.filter( r => r.mine ).map( r => r.name );
+					expect( mine ).toBe( [ "root-one" ] );
 				} );
 
 				it( "hides someone else's routine as if it did not exist", function() {

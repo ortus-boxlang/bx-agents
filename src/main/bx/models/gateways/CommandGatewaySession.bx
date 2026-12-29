@@ -311,6 +311,12 @@ class extends="bxModules.bxai.models.gateway.GatewaySession" {
 			}
 		} )
 
+		// every other surface names the profile the router picked, so a chat app does too
+		var route = new "models.router.RouterInterceptor@bxagents"().take( arguments.threadId )
+		if ( len( route.profile ?: "" ) && len( said.text ) ) {
+			send( char( 10 ) & char( 10 ) & "(answered by #route.profile#)" )
+		}
+
 		if ( said.actions.len() ) {
 			variables.waiting.add( context.getGateway(), context.getConversationID(), personOf( context ), arguments.threadId )
 			send( ( len( said.text ) ? char( 10 ) & char( 10 ) : "" ) & "Approval needed. " & approvalPrompt( said.actions, context ) )

@@ -1,0 +1,133 @@
+/**
+ * What the web app can change beyond Agent.yml: several guard questions, the guard's own provider, the decision
+ * provider, the middleware list, and what differs from the file. Also the run id on log lines.
+ */
+class extends="testbox.system.BaseSpec" {
+
+	/**
+	 * The specs
+	 */
+	function run() {
+		describe( "guard questions and provider", function() {
+
+			it( "takes one question or a list, and only a provider that decides", function() {
+				var settings = new bxagents.models.guard.GuardSettings()
+
+				expect( settings.settings( { tools : " Unsafe? " } ).tools ).toBe( [ "Unsafe?" ] )
+				expect( settings.settings( { tools : [ "Unsafe?", "", "Deletes?" ] } ).tools ).toBe( [ "Unsafe?", "Deletes?" ] )
+				expect( settings.problems( { tools : [ "Unsafe?" ], provider : "mock" } ) ).toBeEmpty()
+				expect( settings.problems( { tools : [ "Unsafe?" ], provider : "nope" } ) ).toHaveLength( 1 )
+				expect( settings.problems( { tools : { a : 1 } } ) ).notToBeEmpty()
+			} )
+
+			it( "says what the web app holds differently", function() {
+				var settings = new bxagents.models.guard.GuardSettings()
+
+				expect( settings.differences( { tools : "Unsafe?" }, {} ) ).toBeEmpty()
+				expect( settings.differences( { tools : "Unsafe?" }, { enabled : true, tools : [ "Unsafe?" ] } ) ).toBeEmpty()
+				expect( settings.differences( { tools : "Unsafe?" }, { enabled : false, tools : [ "Other?" ] } ) ).toBe( [ "enabled", "tools" ] )
+				expect( new bxagents.models.router.RouterSettings().differences( { from : [ "a", "b" ] }, { enabled : true, from : [ "a", "c" ] } ) ).toBe( [ "profiles" ] )
+				expect( new bxagents.models.settings.AppOverrides().differences( { provider : "typesafe", keepDays : 30 }, { decisions : { provider : "novita" }, tracing : { keepDays : 30 } } ) ).toBe( [ "provider" ] )
+			} )
+
+			it( "picks the riskiest answer of several questions", function() {
+				var worst = new "models.guard.GuardMiddleware@bxagents"().worst( [
+					{ action : "allow", probability : 0.2 },
+					{ action : "reject", probability : 0.95 },
+					{ action : "review", probability : 0.7 }
+				] )
+
+				expect( worst.action ).toBe( "reject" )
+			} )
+
+		} )
+
+		describe( "how long runs are kept", function() {
+
+			it( "is what the web app saved, else the file's, for everything that prunes", function() {
+				var live = getModuleInfo( "bxai" ).settings
+				var saved = live.keyExists( "bxagents" ) ? { value : duplicate( live.bxagents ) } : {}
+				var db = getSystemSetting( "BXAGENTS_DB", "" )
+				var dir = replace( createTempDirectory( prefix = "bxagents-keep-" ), "\", "/", "all" )
+				createObject( "java", "java.lang.System" ).setProperty( "BXAGENTS_DB", dir & "/chat.db" )
+				try {
+					live.bxagents = { tracing : { keepDays : 30 } }
+					var overrides = new bxagents.models.settings.AppOverrides()
+					expect( overrides.keepDays() ).toBe( 30 )
+					new bxagents.models.router.SettingsStore( bxagents.models.store.ChatStore::forFile( dir & "/chat.db" ) ).save( "tracing", { keepDays : 90 }, "ana" )
+					expect( overrides.keepDays() ).toBe( 90 )
+				} finally {
+					len( db ) ? createObject( "java", "java.lang.System" ).setProperty( "BXAGENTS_DB", db ) : createObject( "java", "java.lang.System" ).clearProperty( "BXAGENTS_DB" )
+					saved.count() ? ( live.bxagents = saved.value ) : live.delete( "bxagents" )
+					directoryDelete( dir, true )
+				}
+			} )
+
+		} )
+
+		describe( "the middleware list", function() {
+
+			it( "knows retry and checks its numbers", function() {
+				var settings = new bxagents.models.guard.MiddlewareSettings()
+
+				expect( settings.problems( [ { retry : { maxRetries : 2 } } ] ) ).toBeEmpty()
+				expect( settings.problems( [ { retry : { maxRetries : "many" } } ] ) ).toHaveLength( 1 )
+			} )
+
+			it( "swaps the list on a running agent and leaves the rest in place", function() {
+				var wiring = new "models.guard.MiddlewareWiring@bxagents"()
+				var agent = aiAgent( name : "rewired", model : new bxModules.bxai.models.runnables.AiModel( service : aiService( "mock" ) ) )
+				wiring.attach( agent, [ "logging" ] )
+				wiring.approvalsLast( agent, true )
+				var names = () => agent.getMiddleware().map( m => listLast( getMetadata( m ).name, "." ) )
+
+				wiring.rewire( agent, [ { maxToolCalls : { maxCalls : 2 } }, { retry : {} } ] )
+
+				expect( names() ).toBe( [ "RunControlMiddleware", "MaxToolCallsMiddleware", "RetryMiddleware", "DelegatedRunMiddleware" ] )
+				wiring.rewire( agent, [] )
+				expect( names() ).toBe( [ "RunControlMiddleware", "DelegatedRunMiddleware" ] )
+			} )
+
+		} )
+
+		describe( "the run id on log lines", function() {
+
+			beforeEach( function() {
+				variables.folder = replace( createTempDirectory( prefix = "bxagents-runlog-" ), "\", "/", "all" )
+				bxagents.models.logs.Logger::reset()
+				bxagents.models.logs.Logger::use( folder )
+			} )
+
+			afterEach( function() {
+				bxagents.models.logs.Logger::reset()
+				if ( directoryExists( folder ) ) {
+					directoryDelete( folder, true )
+				}
+			} )
+
+			it( "tags lines written during a run, and the first error after one that failed", function() {
+				var write = ( level, text ) => bxagents.models.logs.Logger::log( "agent", level, text )
+
+				bxagents.models.logs.Logger::running( "outer" )
+				bxagents.models.logs.Logger::running( "inner" )
+				write( "info", "one" )
+				bxagents.models.logs.Logger::finished( "inner" )
+				write( "info", "two" )
+				bxagents.models.logs.Logger::finished( "outer", true )
+				write( "info", "three" )
+				write( "error", "four" )
+				write( "error", "five" )
+
+				var lines = fileRead( folder & "/agent.log" ).listToArray( char( 10 ) )
+				var line = ( text ) => lines.filter( l => find( " " & text, l ) )[ 1 ]
+				expect( line( "one" ) ).toInclude( "run=inner" )
+				expect( line( "two" ) ).toInclude( "run=outer" )
+				expect( line( "three" ) ).notToInclude( "run=" )
+				expect( line( "four" ) ).toInclude( "run=outer" )
+				expect( line( "five" ) ).notToInclude( "run=" )
+			} )
+
+		} )
+	}
+
+}

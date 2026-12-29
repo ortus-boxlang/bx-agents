@@ -4,10 +4,20 @@
 <div class="stack" x-data="routerPanel">
 	<form class="card stack" @submit.prevent="save()">
 		<p class="pg-note" x-text="source === 'web' ? 'Saved here, and used instead of Agent.yml.' : ( source === 'file' ? 'From Agent.yml.' : 'Not set up yet.' )"></p>
-		<label><input type="checkbox" x-model="enabled"> Pick a profile for each message</label>
+		<p class="pg-note" x-show="differs.length" x-cloak x-text="differsText( differs )"></p>
+		<label><input type="checkbox" x-model="enabled"> Route each message</label>
 		<label>Use the default profile below this confidence
 			<input type="number" min="0" max="1" step="0.05" x-model="minConfidence">
 		</label>
+		<fieldset class="stack" x-show="agents.length" x-cloak>
+			<legend>Sub-agents that may answer, chosen by their description</legend>
+			<template x-for="a in agents" :key="a.name">
+				<div class="pg-actions">
+					<label><input type="checkbox" x-model="a.chosen"> <strong x-text="a.name"></strong></label>
+					<span class="pg-note" x-text="a.description"></span>
+				</div>
+			</template>
+		</fieldset>
 		<ul class="plain-list stack" aria-label="Profiles">
 			<template x-for="p in profiles" :key="p.name">
 				<li class="pg-actions">

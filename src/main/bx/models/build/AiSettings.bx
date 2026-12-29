@@ -79,6 +79,9 @@ class {
 			c.decisions[ "provider" ] = "mock"
 			c.decisions.delete( "apiKeyEnv" )
 			c.decisions.delete( "fallback" )
+			if ( isStruct( c.decisions.guard ?: "" ) && len( c.decisions.guard.provider ?: "" ) ) {
+				c.decisions.guard[ "provider" ] = "mock"
+			}
 		}
 		return c
 	}
@@ -285,6 +288,9 @@ class {
 			if ( decisions.own.count() ) {
 				own[ "decisions" ] = decisions.own
 			}
+		}
+		if ( isArray( c.middleware ?: "" ) && c.middleware.len() ) {
+			own[ "middleware" ] = duplicate( c.middleware )
 		}
 		// off unless the project turns it on: the running app records usage only when this is true (models.usage.UsageRecorder)
 		if ( isBoolean( c.usage ?: "" ) && c.usage ) {

@@ -22,6 +22,9 @@ class extends="testbox.system.BaseSpec" {
 				expect( settings.problems( { models : { from : [ "fast", "coder" ] } }, config ) ).toBeEmpty()
 				expect( settings.problems( { models : { from : [ "fast", "nope" ] }, minConfidence : 2 }, {} ) ).toHaveLength( 4 )
 				expect( settings.settings( { models : { from : [ "fast", "coder" ] } } ) ).toBe( { from : [ "fast", "coder" ], minConfidence : 0.6 } )
+				expect( settings.problems( { agents : { from : [ "billing" ] } }, config ) ).toBeEmpty()
+				expect( settings.problems( { agents : { from : [] } }, config ) ).toHaveLength( 1 )
+				expect( settings.settings( { agents : { from : [ "billing" ] } } ).agents ).toBe( [ "billing" ] )
 			} )
 
 		} )
@@ -80,6 +83,61 @@ class extends="testbox.system.BaseSpec" {
 				expect( routes ).notToBeEmpty()
 				expect( [ "fast", "coder" ] ).toInclude( routes[ 1 ].profile )
 				expect( routes[ 1 ].reason ).toBe( "picked", jsonSerialize( routes[ 1 ] ) )
+			} )
+
+			it( "lets a sub-agent answer the message that is its own, and the main agent the rest", function() {
+				live.bxagents = { router : { from : [], agents : [ "billing" ], minConfidence : 0.6 } }
+				var wanted = { value : "billing" }
+				var scripted = data => data.decisionRequest.getProviderOptions().mockAnswers = { q : wanted.value }
+				var registered = bxagents.models.runtime.InterceptorRegistration::register( scripted, [ "beforeAIDecide" ] )
+				try {
+					var billing = aiAgent( name : "billing", description : "Invoices", model : new bxModules.bxai.models.runnables.AiModel( service : aiService( "mock" ).setResponses( [ "from billing" ] ) ) )
+					var main = aiAgent( name : "front", model : new bxModules.bxai.models.runnables.AiModel( service : aiService( "mock" ).setResponses( [ "from main" ] ) ), subAgents : [ billing ] )
+
+					expect( main.run( "where is my invoice", {}, { userId : "ana", threadId : "a-1" } ) ).toBe( "from billing" )
+					expect( router.take( "a-1" ).profile ).toBe( "billing" )
+					wanted.value = "main-agent"
+					expect( main.run( "hello", {}, { userId : "ana", threadId : "a-2" } ) ).toBe( "from main" )
+					expect( router.take( "a-2" ).profile ).toBe( "" )
+				} finally {
+					bxagents.models.runtime.InterceptorRegistration::unregister( registered )
+				}
+			} )
+
+			it( "can pick a sub-agent that is named like the main agent's option", function() {
+				var settings = new bxagents.models.router.RouterSettings().effective()
+				var scripted = data => data.decisionRequest.getProviderOptions().mockAnswers = { q : "main-agent" }
+				var registered = bxagents.models.runtime.InterceptorRegistration::register( scripted, [ "beforeAIDecide" ] )
+				try {
+					var choice = new bxagents.models.router.ModelRouter( settings ).pickAgent( [ "hello" ], [ { name : "main-agent", description : "Its own", chosen : true } ] )
+					expect( choice.agent ).toBe( "main-agent" )
+				} finally {
+					bxagents.models.runtime.InterceptorRegistration::unregister( registered )
+				}
+			} )
+
+			it( "switches profile from one message of a conversation to the next", function() {
+				// the mock decision model is told which profile each message is for
+				var wanted = { value : "coder" }
+				var scripted = data => data.decisionRequest.getProviderOptions().mockAnswers = { q : wanted.value }
+				var registered = bxagents.models.runtime.InterceptorRegistration::register( scripted, [ "beforeAIDecide" ] )
+				var picked = []
+				var listener = ( data ) => {
+					picked.append( data.route.profile )
+				}
+				BoxRegisterInterceptor( listener, [ "onBxAgentsRoute" ] )
+				try {
+					var agent = aiAgent( name : "routed", model : new bxModules.bxai.models.runnables.AiModel( service : aiService( "mock" ) ), memory : aiMemory( "cache" ) )
+					agent.run( "write a function", {}, { userId : "ana", threadId : "s-1" } )
+					wanted.value = "fast"
+					agent.run( "thanks", {}, { userId : "ana", threadId : "s-1" } )
+				} finally {
+					BoxUnregisterInterceptor( listener, [ "onBxAgentsRoute" ] )
+					bxagents.models.runtime.InterceptorRegistration::unregister( registered )
+				}
+				expect( picked.len() ).toBeGTE( 2 )
+				expect( picked.first() ).toBe( "coder" )
+				expect( picked.last() ).toBe( "fast" )
 			} )
 
 			it( "sets the profile of a run, and leaves a chosen or pinned one alone", function() {

@@ -83,6 +83,7 @@ class extends="BaseVerb" {
 		checkWebUiDependencies( discovery, checks )
 		checkMcpPrograms( config, checks )
 		checkModelKeys( root, checks )
+		checkWebSettings( config, checks )
 		checkDataHome( root, checks )
 		checkEnvRuntimeHome( root, checks )
 
@@ -92,6 +93,44 @@ class extends="BaseVerb" {
 	// --------------------------------------------------------------------------
 	// Individual checks
 	// --------------------------------------------------------------------------
+
+	/**
+	 * What the web app saved wins over Agent.yml, so a change to the file can seem to do nothing. Says which settings
+	 * differ. A warning: saving them in the web app is a normal thing to do.
+	 *
+	 * @config The resolved config from AgentConfigResolver.resolve()
+	 * @checks Accumulator array - append() any findings
+	 */
+	private void function checkWebSettings( required struct config, required array checks ) {
+		if ( !fileExists( chatStoreFile() ) ) {
+			return
+		}
+		try {
+			var saved = new "models.router.SettingsStore@bxagents"( chatStore() )
+			var decisions = isStruct( arguments.config.decisions ?: "" ) ? arguments.config.decisions : {}
+			var guard = new "models.guard.GuardSettings@bxagents"().differences( isStruct( decisions.guard ?: "" ) ? decisions.guard : {}, saved.load( "guard" ) )
+			var router = {}
+			if ( isStruct( arguments.config.router ?: "" ) && ( isStruct( arguments.config.router.models ?: "" ) || isStruct( arguments.config.router.agents ?: "" ) ) ) {
+				router = new "models.router.RouterSettings@bxagents"().settings( arguments.config.router )
+			}
+			var tracing = isStruct( arguments.config.tracing ?: "" ) ? arguments.config.tracing : {}
+			var differs = {
+				"Guard"    : guard,
+				"Router"   : new "models.router.RouterSettings@bxagents"().differences( router, saved.load( "router" ) ),
+				"Settings" : new "models.settings.AppOverrides@bxagents"().differences(
+					{ "provider" : decisions.provider ?: "", "keepDays" : tracing.keepDays ?: 30, "middleware" : arguments.config.middleware ?: [] },
+					{ "decisions" : saved.load( "decisions" ), "tracing" : saved.load( "tracing" ), "middleware" : saved.load( "middleware" ) }
+				)
+			}
+			for ( var tab in differs ) {
+				if ( differs[ tab ].len() ) {
+					arguments.checks.append( { status : "warn", message : "The web app's #tab# tab differs from Agent.yml (#differs[ tab ].toList( ', ' )#). The web app's values are used; Reset to file there goes back." } )
+				}
+			}
+		} catch ( any e ) {
+			arguments.checks.append( { status : "warn", message : "The settings saved in the web app could not be read: #left( e.message, 200 )#" } )
+		}
+	}
 
 	/**
 	 * Projects scaffolded before this was fixed carry `BOXLANG_HOME=.build/runtime` in `.env`. The `boxlang`

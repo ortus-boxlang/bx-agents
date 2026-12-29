@@ -1,10 +1,12 @@
 /**
- * `add router` - lets a decision model pick the profile for each message (`router:` in the root Agent.yml).
+ * `add router` - lets a decision model pick who answers each message: a sub-agent, a profile or both
+ * (`router:` in the root Agent.yml).
  *
  *   router:
- *     models: { from: [ fast, planner ] }
+ *     agents: { from: [ researcher ] }        # --agents=researcher
+ *     models: { from: [ fast, planner ] }     # the positional list
  *
- * The profiles must already be there, each with a description, and `decisions.provider` set.
+ * The sub-agents and profiles must already be there, profiles with a description, and `decisions.provider` set.
  */
 class {
 
@@ -19,7 +21,7 @@ class {
 	 * @answers An Answers
 	 * @ctx The add context
 	 *
-	 * @return { from, hasDecisions, file, manual }
+	 * @return { from, agents, hasDecisions, file, manual }
 	 */
 	struct function ask( required any answers, required struct ctx ) {
 		var args = arguments.ctx.args ?: []
@@ -27,7 +29,8 @@ class {
 		var root = new "models.add.AiQuestions@bxagents"().rootYaml( arguments.ctx, "A router" )
 		var ai = arguments.ctx.project.report.ai ?: {}
 		var known = ( ai.profiles ?: [] ).map( p => p.name )
-		var from = a.text(
+		var agents = a.given( "agents" ) ? a.text( key = "agents", title = "Which sub-agents may answer? (comma separated)" ) : ""
+		var from = len( agents ) && !a.given( "profiles" ) ? "" : a.text(
 			key      = "profiles",
 			title    = "Which profiles may it pick? (comma separated)",
 			help     = known.len() ? "You have: #known.toList( ', ' )#" : "Add profiles first: bxAgents add profile",
@@ -36,6 +39,7 @@ class {
 		)
 		return {
 			from         : from.listToArray( "," ).map( n => trim( n ) ),
+			agents       : agents.listToArray( "," ).map( n => trim( n ) ),
 			hasDecisions : ( ai.slots ?: [] ).some( s => s.slot == "decisions" ),
 			file         : root.file,
 			manual       : ""
@@ -50,9 +54,15 @@ class {
 	void function plan( required struct answers, required struct ctx, required any changes ) {
 		var editor = new "models.add.YamlEditor@bxagents"()
 		var root = new "models.add.AiQuestions@bxagents"().rootYaml( arguments.ctx, "A router" )
-		var lines = [ "router:", "  models:", "    from: [ #arguments.answers.from.toList( ', ' )# ]" ]
+		var lines = [ "router:" ]
+		if ( arguments.answers.agents.len() ) {
+			lines.append( [ "  agents:", "    from: [ #arguments.answers.agents.toList( ', ' )# ]" ], true )
+		}
+		if ( arguments.answers.from.len() ) {
+			lines.append( [ "  models:", "    from: [ #arguments.answers.from.toList( ', ' )# ]" ], true )
+		}
 		if ( editor.hasKey( root.text, "router" ) ) {
-			arguments.answers.manual = "#root.file# already has a router, so it was not changed. Set router.models.from there."
+			arguments.answers.manual = "#root.file# already has a router, so it was not changed. Set router.agents.from or router.models.from there."
 			return
 		}
 		arguments.changes.edit( root.file, editor.addBlock( root.text, "router", lines ).text, lines.toList( char( 10 ) ) )
@@ -72,7 +82,7 @@ class {
 		if ( !arguments.answers.hasDecisions ) {
 			out.append( "Name the model that chooses: decisions: { provider: typesafe } in Agent.yml" )
 		}
-		out.append( "Give each of those profiles a description: it is what the router chooses by" )
+		out.append( "Give each of those sub-agents and profiles a description: it is what the router chooses by" )
 		out.append( "bxAgents build" )
 		return out
 	}

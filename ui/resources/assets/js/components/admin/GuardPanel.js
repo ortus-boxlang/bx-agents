@@ -1,3 +1,5 @@
+import { GUARD_DRAFT } from "./DecisionsPage.js";
+
 const FIELDS = [
 	"tools",
 	"toolResults",
@@ -18,11 +20,21 @@ export function guardBody( form ) {
 		shadow      : form.shadow,
 		reviewAbove : Number( form.reviewAbove ),
 		rejectAbove : Number( form.rejectAbove ),
+		provider    : form.provider,
 		...Object.fromEntries( FIELDS.map( name => [
 			name,
-			form[ name ].trim()
+			form[ name ].map( question => question.trim() ).filter( Boolean )
 		] ) )
 	};
+}
+
+/**
+ * @param {string[]} differs The names of the settings the web app holds differently from Agent.yml
+ *
+ * @returns {string} For example "Differs from Agent.yml: tools, rejectAbove.", or "" when nothing does
+ */
+export function differsText( differs ) {
+	return differs && differs.length ? "Differs from Agent.yml: " + differs.join( ", " ) + "." : "";
 }
 
 /**
@@ -50,6 +62,24 @@ export function scoreText( probability ) {
 }
 
 /**
+ * Takes the question Try it left, once.
+ *
+ * @param {Storage} storage The session storage
+ *
+ * @returns {{ check: string, question: string }|null} The check to fill, or null when there is none
+ */
+export function takeDraft( storage ) {
+	const text = storage.getItem( GUARD_DRAFT );
+	storage.removeItem( GUARD_DRAFT );
+	try {
+		const draft = JSON.parse( text );
+		return draft && FIELDS.includes( draft.check ) && draft.question ? draft : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
  * The Guard tab of the Decisions page (admin): GET and POST /guard and /guard/reset.
  *
  * @returns {object} Alpine component state and actions
@@ -64,24 +94,44 @@ export function guardPanel() {
 		reviewAbove : 0.5,
 		/** @type {number} From this it is blocked */
 		rejectAbove : 0.9,
-		/** @type {string} The question before a tool runs */
-		tools       : "",
-		/** @type {string} The question about a tool's result */
-		toolResults : "",
-		/** @type {string} The question about what a person sends */
-		input       : "",
-		/** @type {string} The question about a reply */
-		output      : "",
+		/** @type {string[]} The questions before a tool runs */
+		tools       : [ "" ],
+		/** @type {string[]} The questions about a tool's result */
+		toolResults : [ "" ],
+		/** @type {string[]} The questions about what a person sends */
+		input       : [ "" ],
+		/** @type {string[]} The questions about a reply */
+		output      : [ "" ],
+		/** @type {string} Who the guard asks, "" for the configured decision model */
+		provider    : "",
+		/** @type {string[]} The providers that can make decisions */
+		providers   : [],
+		/** @type {string[]} What the web app holds differently from Agent.yml */
+		differs     : [],
+		/** @type {boolean} True when the saved guard blocks nothing */
+		recording   : true,
+
+		differsText,
 		/** @type {string} "web" when saved here, "file" when from Agent.yml */
-		source      : "",
+		source : "",
 		/** @type {boolean} True while waiting */
-		busy        : false,
+		busy   : false,
 		/** @type {string} What happened, or why it did not */
-		status      : "",
+		status : "",
 
 		/** Loads the settings. */
 		async init() {
+			const decisions = await this.$api.get( "/decisions" );
+			this.providers = decisions.ok ? ( decisions.data.providers || [] ).map( p => p.name || p ) : [];
 			this.show( await this.$api.get( "/guard" ), "" );
+			const draft = takeDraft( window.sessionStorage );
+			if ( draft ) {
+				this[ draft.check ] = [
+					...this[ draft.check ].filter( question => question && question !== draft.question ),
+					draft.question
+				];
+				this.status = "Your question is filled in but not saved. Turn the guard on and press Save to use it.";
+			}
 		},
 
 		/**
@@ -99,16 +149,30 @@ export function guardPanel() {
 				"shadow",
 				"reviewAbove",
 				"rejectAbove",
-				"source",
-				...FIELDS
+				"provider",
+				"differs",
+				"source"
 			].forEach( name => {
 				this[ name ] = result.data[ name ];
 			} );
+			FIELDS.forEach( name => {
+				this[ name ] = result.data[ name ]?.length ? [ ...result.data[ name ] ] : [ "" ];
+			} );
+			// not yet on counts as recording: turning it on without shadow mode starts blocking all the same
+			this.recording = !result.data.enabled || result.data.shadow;
 			this.status = done;
 		},
 
 		/** Saves the settings. */
 		async save() {
+			if ( this.enabled && !this.shadow && this.recording && !await this.$confirm( {
+				title  : "Turn shadow mode off?",
+				body   : "The guard will start to block calls and to hold them for a person, not only record them.",
+				yes    : "Turn off",
+				danger : true
+			} ) ) {
+				return;
+			}
 			this.busy = true;
 			this.show( await this.$api.post( "/guard", guardBody( this ) ), "Saved. These settings now win over Agent.yml." );
 		},

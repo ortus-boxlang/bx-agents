@@ -105,6 +105,16 @@ class {
 	}
 
 	/**
+	 * @days How many days back to look, counting today
+	 *
+	 * @return The names of the agents that ran in them
+	 */
+	array function agents( numeric days = 1 ) {
+		var since = stamp( dateAdd( "d", -( max( 1, min( int( arguments.days ), 365 ) ) - 1 ), createDate( year( now() ), month( now() ), day( now() ) ) ) )
+		return variables.store.rows( "SELECT DISTINCT agent FROM runs WHERE parentRunId = '' AND at >= :since AND agent <> '' ORDER BY agent", { since : since } ).map( row => row.agent )
+	}
+
+	/**
 	 * The newest runs first. A subagent's run is not listed on its own: get() shows it under its parent.
 	 *
 	 * @filter { days, agent, status, limit }

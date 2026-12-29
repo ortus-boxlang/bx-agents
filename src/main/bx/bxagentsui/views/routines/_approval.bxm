@@ -1,0 +1,21 @@
+<!--- What a waiting routine run wants to do, with Approve and Deny. Inside routinesPage's modal, as `approval`. --->
+<bx:output>
+<div class="stack">
+	<p class="pg-note">The run paused before these calls. Its answer goes where the routine's answers go.</p>
+	<ul class="plain-list stack" aria-label="Calls waiting">
+		<template x-for="( action, index ) in approval.actions" :key="index">
+			<li class="card">
+				<strong x-text="action.name"></strong>
+				<code x-show="action.args" x-text="action.args"></code>
+				<p class="pg-note" x-show="action.reason" x-text="action.reason"></p>
+			</li>
+		</template>
+	</ul>
+	<p class="pg-error" role="alert" x-show="approval.error" x-text="approval.error"></p>
+	<div class="pg-actions">
+		<button type="button" class="btn primary" @click="answer( 'approve' )" :disabled="approval.busy || !approval.actions.length">Approve</button>
+		<button type="button" class="btn danger" @click="answer( 'reject' )" :disabled="approval.busy || !approval.actions.length">Deny</button>
+		<button type="button" class="btn" @click="approval.open = false">Close</button>
+	</div>
+</div>
+</bx:output>

@@ -313,6 +313,18 @@ class extends="testbox.system.BaseSpec" {
 				expect( cycleErrors.len() ).toBe( 0 );
 			} );
 
+			it( "rejects a router target the main agent does not declare", function() {
+				var root = newProject( "validation/subagent-diamond-ok" );
+				var discovery = discoverer.discover( root );
+				var config = resolver.resolve( projectRoot = root );
+				config.router = { agents : { from : [ "nobody" ] } };
+
+				var errors = validator.validate( root, discovery, config ).errors.filter( e => e.findNoCase( "router.agents" ) );
+
+				expect( errors ).toHaveLength( 1 );
+				expect( errors[ 1 ] ).toInclude( "nobody" );
+			} );
+
 			it( "rejects the ROOT project's own subAgents referencing an unknown subagent (not just nested ones)", function() {
 				// A real bug this closed: the unknown-reference check explicitly
 				// excluded the root project's own subAgents list, so a typo'd

@@ -38,6 +38,9 @@ export function askBody( form ) {
 	return body;
 }
 
+/** Where Try it leaves a question for the Guard tab */
+export const GUARD_DRAFT = "bxagents.guardDraft";
+
 /**
  * The Decisions page (admin): the providers (GET /decisions) and one question at a time (POST /decisions/ask).
  *
@@ -59,6 +62,8 @@ export function decisionsPage() {
 		provider  : "",
 		/** @type {string} A second provider, or none */
 		compare   : "",
+		/** @type {string} The guard check "Use in Guard" fills */
+		check     : "tools",
 		/** @type {boolean} True while waiting for an answer */
 		busy      : false,
 		/** @type {Array<object>} The answers */
@@ -78,6 +83,14 @@ export function decisionsPage() {
 			}
 			this.providers = result.data.providers || [];
 			this.provider = result.data.configured || "";
+		},
+
+		/**
+		 * Takes the question to the Guard tab. It stays in the browser and nothing is saved.
+		 */
+		useInGuard() {
+			window.sessionStorage.setItem( GUARD_DRAFT, JSON.stringify( { check: this.check, question: this.question.trim() } ) );
+			window.location.assign( this.$store.session.config.basePath + "/decisions/guard" );
 		},
 
 		/** Asks the question. */

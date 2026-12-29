@@ -28,6 +28,12 @@ class extends="testbox.system.BaseSpec" {
 					expect( c.profiles.planner.keyExists( "apiKeyEnv" ) ).toBeFalse();
 				} );
 
+				it( "puts the guard's own provider on mock under test", function() {
+					var c = ai.normalize( { environment : "test", decisions : { provider : "typesafe", guard : { provider : "novita", tools : "Unsafe?" } } } );
+
+					expect( c.decisions.guard.provider ).toBe( "mock" );
+				} );
+
 				it( "leaves profiles alone outside test", function() {
 					var c = ai.normalize( { environment : "production", profiles : { planner : { provider : "claude" } } } );
 

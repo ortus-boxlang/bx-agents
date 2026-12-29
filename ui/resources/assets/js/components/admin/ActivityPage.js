@@ -76,6 +76,10 @@ export function activityPage() {
 		opened : null,
 		/** @type {string} How many days are listed */
 		days   : "1",
+		/** @type {string} Only this agent's runs */
+		agent  : "",
+		/** @type {string[]} The agents that ran in the period */
+		agents : [],
 		/** @type {string} Only runs that ended this way */
 		status : "",
 		/** @type {boolean} True while loading */
@@ -107,13 +111,14 @@ export function activityPage() {
 		async load() {
 			this.busy = true;
 			const call = ++lists;
-			const result = await this.$api.get( "/runs?days=" + this.days + "&status=" + this.status );
+			const result = await this.$api.get( "/runs?days=" + this.days + "&status=" + this.status + "&agent=" + encodeURIComponent( this.agent ) );
 			if ( call !== lists ) {
 				return;
 			}
 			this.busy = false;
 			this.failed = result.ok ? "" : result.error || "Could not load the runs.";
 			this.runs = result.ok ? result.data.runs || [] : [];
+			this.agents = result.ok ? result.data.agents || [] : this.agents;
 		},
 
 		/** @param {string} runId The run to show */

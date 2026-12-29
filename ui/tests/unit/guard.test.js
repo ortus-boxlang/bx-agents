@@ -1,11 +1,41 @@
 import { describe, expect, it } from "vitest";
 import { auditPath, outcomeKind } from "../../resources/assets/js/components/admin/AuditPage.js";
-import { actionText, countsText, guardBody, scoreText } from "../../resources/assets/js/components/admin/GuardPanel.js";
+import { actionText, countsText, differsText, guardBody, scoreText } from "../../resources/assets/js/components/admin/GuardPanel.js";
 
 describe( "guard pages", () => {
 	it( "sends numbers and trimmed questions", () => {
-		const form = { enabled: true, shadow: false, reviewAbove: "0.4", rejectAbove: "0.8", tools: " Unsafe? ", toolResults: "", input: "", output: "" };
-		expect( guardBody( form ) ).toMatchObject( { reviewAbove: 0.4, rejectAbove: 0.8, tools: "Unsafe?" } );
+		const form = {
+			enabled     : true,
+			shadow      : false,
+			reviewAbove : "0.4",
+			rejectAbove : "0.8",
+			provider    : "",
+			tools       : [
+				" Unsafe? ",
+				"",
+				"Deletes?"
+			],
+			toolResults : [ "" ],
+			input       : [ "" ],
+			output      : [ "" ]
+		};
+		expect( guardBody( form ) ).toMatchObject( {
+			reviewAbove : 0.4,
+			rejectAbove : 0.8,
+			tools       : [
+				"Unsafe?",
+				"Deletes?"
+			],
+			input : []
+		} );
+	} );
+
+	it( "names what the web app holds differently from Agent.yml", () => {
+		expect( differsText( [] ) ).toBe( "" );
+		expect( differsText( [
+			"tools",
+			"rejectAbove"
+		] ) ).toBe( "Differs from Agent.yml: tools, rejectAbove." );
 	} );
 
 	it( "asks the audit log with its filters", () => {

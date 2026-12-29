@@ -11,11 +11,14 @@
 		<a <bx:if prc.tab eq "router">aria-current="page"</bx:if> :href="$store.session.config.basePath + '/decisions/router'">Router</a>
 		<a <bx:if prc.tab eq "guard">aria-current="page"</bx:if> :href="$store.session.config.basePath + '/decisions/guard'">Guard</a>
 		<a <bx:if prc.tab eq "review">aria-current="page"</bx:if> :href="$store.session.config.basePath + '/decisions/review'">Review</a>
+		<a <bx:if prc.tab eq "settings">aria-current="page"</bx:if> :href="$store.session.config.basePath + '/decisions/settings'">Settings</a>
 	</nav>
 	<bx:if prc.tab eq "router">
 		#view( view = "decisions/_router", module = "bxagentsui" )#
 	<bx:elseif prc.tab eq "guard">
 		#view( view = "decisions/_guard", module = "bxagentsui" )#
+	<bx:elseif prc.tab eq "settings">
+		#view( view = "decisions/_settings", module = "bxagentsui" )#
 	<bx:elseif prc.tab eq "review">
 		#view( view = "decisions/_review", module = "bxagentsui" )#
 	<bx:else>
@@ -56,6 +59,17 @@
 				</select>
 			</label>
 			<button type="submit" class="btn primary" :disabled="busy" x-text="busy ? 'Asking' : 'Ask'"></button>
+		</div>
+		<div class="pg-actions" x-show="type === 'yesno' && question.trim()" x-cloak>
+			<label>Guard check
+				<select x-model="check">
+					<option value="tools">Before a tool runs</option>
+					<option value="toolResults">What a tool returns</option>
+					<option value="input">What a person sends</option>
+					<option value="output">A reply</option>
+				</select>
+			</label>
+			<button type="button" class="btn" @click="useInGuard()">Use in Guard</button>
 		</div>
 	</form>
 	<ul class="plain-list decision-results" aria-label="Answers">
