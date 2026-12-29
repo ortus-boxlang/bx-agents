@@ -745,6 +745,7 @@ class {
 			"source"        : effective.source,
 			"minConfidence" : effective.minConfidence,
 			"profiles"      : settings.profiles( effective ),
+			"agents"        : settings.subAgents( variables.agent, effective ),
 			"differs"       : effective.differs
 		} )
 	}
@@ -764,16 +765,24 @@ class {
 		var settings = new "models.router.RouterSettings@bxagents"()
 		var enabled = arguments.body.enabled ?: false
 		var from = arguments.body.from ?: []
+		var agents = arguments.body.agents ?: settings.effective().agents
 		var confidence = arguments.body.minConfidence ?: settings.effective().minConfidence
 		var descriptions = arguments.body.descriptions ?: {}
-		if ( !isBoolean( enabled ) || !isArray( from ) || !isStruct( descriptions ) || !settings.isConfidence( confidence ) ) {
+		if ( !isBoolean( enabled ) || !isArray( from ) || !isArray( agents ) || !isStruct( descriptions ) || !settings.isConfidence( confidence ) ) {
 			return Outcome::failed( "bad_request", "Send enabled, from (a list of profiles), minConfidence from 0 to 1 and descriptions" )
 		}
 		if ( enabled ) {
 			if ( !len( new "models.decisions.DecisionRunner@bxagents"().configured() ) ) {
 				return Outcome::failed( "bad_request", "The router needs a decision model. Add decisions.provider to Agent.yml" )
 			}
-			var problems = settings.choiceProblems( from, getModuleInfo( "bxai" ).settings.profiles ?: {}, descriptions )
+			// sub-agents alone are enough; profiles, when any are ticked, need two to choose between
+			var problems = from.len() || !agents.len() ? settings.choiceProblems( from, getModuleInfo( "bxai" ).settings.profiles ?: {}, descriptions ) : []
+			var known = agents.len() ? variables.agent.getSubAgentNames() : []
+			for ( var name in agents ) {
+				if ( !isSimpleValue( name ) || !known.containsNoCase( name ) ) {
+					problems.append( "there is no sub-agent [#isSimpleValue( name ) ? name : 'entry'#]" )
+				}
+			}
 			if ( problems.len() ) {
 				return Outcome::failed( "bad_request", problems.toList( "; " ) )
 			}
@@ -781,7 +790,7 @@ class {
 		// a description left as the profile's own is not a change from the file
 		var own = getModuleInfo( "bxai" ).settings.profiles ?: {}
 		descriptions = descriptions.filter( ( name, text ) => text != ( own[ name ].description ?: "" ) )
-		routerStore().save( "router", { "enabled" : enabled ? true : false, "from" : from, "minConfidence" : val( confidence ), "descriptions" : descriptions }, arguments.caller.id() )
+		routerStore().save( "router", { "enabled" : enabled ? true : false, "from" : from, "agents" : agents, "minConfidence" : val( confidence ), "descriptions" : descriptions }, arguments.caller.id() )
 		new "models.router.RouterInterceptor@bxagents"().start()
 		return router( arguments.caller )
 	}
@@ -927,10 +936,17 @@ class {
 			return Outcome::failed( "bad_request", "text is required" )
 		}
 		var settings = new "models.router.RouterSettings@bxagents"().effective()
-		if ( settings.from.len() < 2 || !len( new "models.decisions.DecisionRunner@bxagents"().configured() ) ) {
-			return Outcome::failed( "bad_request", "Pick at least two profiles and a decision model first" )
+		if ( ( settings.from.len() < 2 && !settings.agents.len() ) || !len( new "models.decisions.DecisionRunner@bxagents"().configured() ) ) {
+			return Outcome::failed( "bad_request", "Pick a sub-agent or at least two profiles, and a decision model first" )
 		}
-		return Outcome::done( new "models.router.ModelRouter@bxagents"( settings ).pick( [ text ] ) )
+		var picker = new "models.router.ModelRouter@bxagents"( settings )
+		if ( settings.agents.len() ) {
+			var choice = picker.pickAgent( [ text ], new "models.router.RouterSettings@bxagents"().subAgents( variables.agent, settings ) )
+			if ( len( choice.agent ) || settings.from.len() < 2 ) {
+				return Outcome::done( choice.append( { "profile" : len( choice.agent ) ? choice.agent : "main agent" } ) )
+			}
+		}
+		return Outcome::done( picker.pick( [ text ] ) )
 	}
 
 	/**

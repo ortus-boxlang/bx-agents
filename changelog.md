@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **New: the router can pick a sub-agent.** `router: { agents: { from: [ ... ] } }` hands a message to the sub-agent it belongs to, on every surface. Needs bx-ai's `delegateTo`.
+- **New: Decisions > Settings.** The decision provider, days of runs kept and the `middleware:` list, edited in the web app. `middleware:` also takes `retry`.
+- **New: approve a waiting routine from the Routines page.**
+- **New: several guard questions per check, and a guard provider of its own.** Turning shadow mode off asks first, and `build` warns that output checks skip streamed replies.
+- **New: what differs from `Agent.yml`** is named on the Router, Guard and Settings tabs and by `doctor`.
+- **New: Activity filters by agent, log lines written during a traced run carry its id, and chat apps name the profile that answered.**
 - **New: Use in Guard.** A yes or no question on Decisions > Try it can be taken to the Guard tab.
 - **New: `/decide save <check>`** prints the `Agent.yml` lines that make the last question a guard check.
 - **New: compare any two.** `/decide compare a b` and `--compare=a,b`. `/decide last <question>` also works.

@@ -9,6 +9,7 @@ describe( "router tab", () => {
 		];
 		expect( routerBody( { enabled: true, minConfidence: "0.7", profiles } ) ).toEqual( {
 			enabled       : true,
+			agents        : [],
 			minConfidence : 0.7,
 			from          : [ "fast" ],
 			descriptions  : { fast: "short" }

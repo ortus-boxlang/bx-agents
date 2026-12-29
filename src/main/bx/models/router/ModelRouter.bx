@@ -10,6 +10,9 @@ class {
 
 	static {
 		QUESTION = "q"
+		// the option that stands for the main agent; no sub-agent can be named this
+		MAIN = "main-agent"
+		ASK_AGENT = "Which one should answer the last message?"
 		ASK = "Which model should answer the last message? Earlier messages are context."
 		// enough to judge a message by, without sending a long paste to the decision provider
 		MAX_TEXT = 4000
@@ -68,6 +71,48 @@ class {
 		} catch ( any e ) {
 			result.reason = "failed"
 			writeLog( text = "The router could not choose: " & left( e.message, 200 ), type = "warning", file = "bxagents-router" )
+		}
+		result.ms = getTickCount() - started
+		return result
+	}
+
+	/**
+	 * Which of the chosen sub-agents should answer, if any. "Anything else" is one of the options, so a message that
+	 * is no sub-agent's stays with the main agent, as does one the model is not sure about.
+	 *
+	 * @texts The last user messages, oldest first
+	 * @agents [ { name, description, chosen } ], see RouterSettings.subAgents()
+	 *
+	 * @return { agent, score, scores, ms, reason } where agent is "" for the main agent
+	 */
+	struct function pickAgent( required array texts, required array agents ) {
+		var started = getTickCount()
+		var result = { "agent" : "", "score" : 0, "scores" : {}, "ms" : 0, "reason" : "unsure" }
+		var options = {}
+		for ( var a in arguments.agents.filter( a => a.chosen ) ) {
+			options[ a.name ] = len( trim( a.description ) ) ? a.description : a.name
+		}
+		if ( !options.count() ) {
+			return result
+		}
+		options[ static.MAIN ] = "Anything else, including greetings and general questions"
+		try {
+			var response = new "models.decisions.DecisionRunner@bxagents"()
+				.decision()
+				.choice( static.QUESTION, static.ASK_AGENT, options )
+				.run( right( arguments.texts.toList( char( 10 ) & "---" & char( 10 ) ), static.MAX_TEXT ) )
+			for ( var name in options ) {
+				result.scores[ name ] = response.getProbability( static.QUESTION, name )
+			}
+			var chosen = response.getChoice( static.QUESTION )
+			result.score = response.getProbability( static.QUESTION )
+			if ( result.score >= variables.settings.minConfidence && options.keyExists( chosen ) ) {
+				result.agent = chosen == static.MAIN ? "" : chosen
+				result.reason = "picked"
+			}
+		} catch ( any e ) {
+			result.reason = "failed"
+			writeLog( text = "The router could not choose a sub-agent: " & left( e.message, 200 ), type = "warning", file = "bxagents-router" )
 		}
 		result.ms = getTickCount() - started
 		return result

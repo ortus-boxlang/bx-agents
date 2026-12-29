@@ -58,6 +58,7 @@ class {
 		if ( arguments.resolvedConfig.keyExists( "router" ) ) {
 			errors.append( new "models.router.RouterSettings@bxagents"().problems( arguments.resolvedConfig.router, arguments.resolvedConfig ), true )
 		}
+		validateRoutedAgents( arguments.discovery, arguments.resolvedConfig, errors )
 		validateSubagents( arguments.projectRoot, arguments.discovery, errors, ( arguments.resolvedConfig.profiles ?: {} ).keyArray(), len( arguments.resolvedConfig.model ?: "" ) > 0 || len( arguments.resolvedConfig.profile ?: "" ) > 0 || len( arguments.resolvedConfig.defaultProfile ?: "" ) > 0 )
 		validateModules( arguments.projectRoot, arguments.discovery, errors )
 		validateSchedules( arguments.projectRoot, arguments.discovery, errors, warnings )
@@ -93,6 +94,40 @@ class {
 		validateRoutines( arguments.resolvedConfig, errors )
 
 		return { errors : errors, warnings : warnings }
+	}
+
+	// --------------------------------------------------------------------------
+	// Router
+	// --------------------------------------------------------------------------
+
+	/**
+	 * Every name in router.agents.from must be a sub-agent of the project.
+	 *
+	 * @discovery The raw discovery struct from ProjectDiscoverer.discover()
+	 * @resolvedConfig The resolved root settings
+	 * @errors Accumulator array - append() any validation errors found
+	 */
+	private void function validateRoutedAgents( required struct discovery, required struct resolvedConfig, required array errors ) {
+		var block = arguments.resolvedConfig.router ?: {}
+		if ( !( isStruct( block ) && isStruct( block.agents ?: "" ) && isArray( block.agents.from ?: "" ) ) ) {
+			return
+		}
+		var resolver = new "models.build.AgentConfigResolver@bxagents"()
+		var generator = new "models.build.generators.ColdBoxAppGenerator@bxagents"()
+		var known = []
+		for ( var subagent in ( arguments.discovery.subagents ?: [] ) ) {
+			try {
+				known.append( generator.resolveAgentName( resolver.resolve( projectRoot = subagent.path ) ) )
+			} catch ( any e ) {
+				// a sub-agent that does not load is reported where sub-agents are checked
+				known.append( subagent.name )
+			}
+		}
+		for ( var name in block.agents.from ) {
+			if ( isSimpleValue( name ) && !known.containsNoCase( name ) ) {
+				arguments.errors.append( "Agent.yml: router.agents names [#name#], and there is no sub-agent by that name#known.len() ? '. You have: ' & known.toList( ', ' ) : ''#" )
+			}
+		}
 	}
 
 	// --------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 /**
- * Routes every agent run, from whichever surface it came: the web app, the API, the terminal, a gateway, a routine or
- * a schedule. bx-ai picks a run's model after `beforeAIAgentRun`, so setting `options.profile` there is enough.
+ * Routes every agent run, to a sub-agent and to a profile, from whichever surface it came: the web app, the API, the terminal, a gateway, a routine or
+ * a schedule. bx-ai picks who answers and
+ * with which model after `beforeAIAgentRun`, so setting `options.delegateTo` and `options.profile` there is enough.
  *
  * A run is left alone when it already names a profile (a request, an embed, a resumed run), when it is a subagent's,
  * or when someone at the terminal pinned one with /profile.
@@ -64,7 +65,8 @@ class {
 	/**
 	 * @threadId A run's thread id
 	 *
-	 * @return The route chosen for it, once, or an empty struct
+	 * @return The route chosen for it, once, or an empty struct. Its profile is the name to show: the profile, or the
+	 *         sub-agent that answers, with agent set
 	 */
 	struct function take( required string threadId ) {
 		var route = static.routes[ arguments.threadId ] ?: {}
@@ -79,7 +81,7 @@ class {
 	 */
 	void function beforeAIAgentRun( required struct data ) {
 		try {
-			if ( len( data.parentRunId ?: "" ) || len( data.options.profile ?: "" ) || data.options.keyExists( "_resumeContext" ) || static.pinned.keyExists( data.agent.getAgentName() ) ) {
+			if ( len( data.parentRunId ?: "" ) || len( data.options.profile ?: "" ) || data.options.keyExists( "_resumeContext" ) || len( data.options.delegateTo ?: "" ) || static.pinned.keyExists( data.agent.getAgentName() ) ) {
 				return
 			}
 			var settings = new "models.router.RouterSettings@bxagents"().effective()
@@ -87,9 +89,24 @@ class {
 				return
 			}
 			var seen = read( data.messages )
-			var route = new "models.router.ModelRouter@bxagents"( settings ).pick( seen.texts, seen.hasImages, data.agent.getProfile() ?: "" )
-			if ( len( route.profile ) ) {
-				data.options.profile = route.profile
+			var picker = new "models.router.ModelRouter@bxagents"( settings )
+			var route = {}
+			if ( settings.agents.len() ) {
+				var choice = picker.pickAgent( seen.texts, new "models.router.RouterSettings@bxagents"().subAgents( data.agent, settings ) )
+				if ( len( choice.agent ) ) {
+					data.options.delegateTo = choice.agent
+				}
+				route = choice.append( { "profile" : choice.agent } )
+			}
+			// a sub-agent answers with its own model, so a profile is only picked when the main agent answers
+			if ( !len( data.options.delegateTo ?: "" ) && settings.from.len() ) {
+				route = picker.pick( seen.texts, seen.hasImages, data.agent.getProfile() ?: "" )
+				if ( len( route.profile ) ) {
+					data.options.profile = route.profile
+				}
+			}
+			if ( !route.count() ) {
+				return
 			}
 			if ( static.routes.count() >= static.MAX_ROUTES ) {
 				static.routes.clear()
