@@ -172,7 +172,8 @@ There are 91 routes (100 verb and path pairs); the token routes are there only w
 | `POST /guard/reset` | Admin | Goes back to `Agent.yml`. |
 | `GET /guard/review` | Admin | What the guard held or blocked in the last 30 days, with what it judged. |
 | `POST /guard/review/mark` | Admin | `{ id, correct }`: whether the guard was right. |
-| `GET /audit` | Admin | The newest 200 audit lines. |
+| `GET /audit` | Admin | The newest 200 audit lines. `days` and `actor` filter them; `actors` lists everyone with a line. |
+| `POST /guard/samples/delete` | Admin | Deletes a guard test sample: `{ id }`. |
 | `GET /router` | Admin | The router's settings and the profiles it can pick. |
 | `POST /router` | Admin | Saves `{ enabled, from, minConfidence, descriptions }`, which then wins over `Agent.yml`. |
 | `POST /router/reset` | Admin | Goes back to `Agent.yml`. |

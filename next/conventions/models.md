@@ -154,7 +154,7 @@ Write each question so that yes means risky.
 
 `output` does not work on streamed replies, so it does not cover web chat, terminal chat or gateways. A check the model cannot answer counts as over `reviewAbove`. Every agent of the project is guarded, subagents too.
 
-Start in shadow mode, read **Decisions > Review**, then set `shadow: false`. In the web app, **Decisions > Guard** changes these settings; what is saved there wins over `Agent.yml` until **Reset to file**. What the guard held or blocked is kept with its content for 30 days, for admins only, and written to the **Audit** page without content.
+Start in shadow mode, read **Decisions > Review**, then set `shadow: false`. In the web app, **Decisions > Guard** changes these settings; what is saved there wins over `Agent.yml` until **Reset to file**. What the guard held or blocked is kept with its content for 30 days, for admins only, and written to the **Audit** page without content. A check you mark **Correct** or **Wrong** is also kept, with its content, as a test sample until you delete it.
 
 `bxAgents add guard` writes the block and a starter `decisions.test.yml`:
 
