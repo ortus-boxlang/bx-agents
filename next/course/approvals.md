@@ -133,7 +133,7 @@ a mistake is seen straight away) and when it first runs. The next lessons use it
 | `approve_session` | Approve for the conversation | Runs it, and does not ask again for the same tool in this conversation |
 | `reject` | Reject | Does not run it; the agent is told, and answers accordingly |
 
-`resume` can also carry `editedData`, an edited set of arguments, and `reason`, which the agent sees on a rejection.
+`resume` can also carry `reason`, which the agent sees on a rejection. The arguments of a held call cannot be changed.
 
 ## Who may answer
 
