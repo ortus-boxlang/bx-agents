@@ -82,6 +82,30 @@ class extends="testbox.system.BaseSpec" {
 				expect( routes[ 1 ].reason ).toBe( "picked", jsonSerialize( routes[ 1 ] ) )
 			} )
 
+			it( "switches profile from one message of a conversation to the next", function() {
+				// the mock decision model is told which profile each message is for
+				var wanted = { value : "coder" }
+				var scripted = data => data.decisionRequest.getProviderOptions().mockAnswers = { q : wanted.value }
+				boxRegisterInterceptor( scripted, "beforeAIDecide" )
+				var picked = []
+				var listener = ( data ) => {
+					picked.append( data.route.profile )
+				}
+				BoxRegisterInterceptor( listener, [ "onBxAgentsRoute" ] )
+				try {
+					var agent = aiAgent( name : "routed", model : new bxModules.bxai.models.runnables.AiModel( service : aiService( "mock" ) ), memory : aiMemory( "cache" ) )
+					agent.run( "write a function", {}, { userId : "ana", threadId : "s-1" } )
+					wanted.value = "fast"
+					agent.run( "thanks", {}, { userId : "ana", threadId : "s-1" } )
+				} finally {
+					BoxUnregisterInterceptor( listener, [ "onBxAgentsRoute" ] )
+					boxUnregisterInterceptor( scripted, "beforeAIDecide" )
+				}
+				expect( picked.len() ).toBeGTE( 2 )
+				expect( picked.first() ).toBe( "coder" )
+				expect( picked.last() ).toBe( "fast" )
+			} )
+
 			it( "sets the profile of a run, and leaves a chosen or pinned one alone", function() {
 				var context = ( options ) => {
 					return {

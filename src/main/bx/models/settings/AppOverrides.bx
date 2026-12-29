@@ -1,0 +1,41 @@
+/**
+ * The settings an admin changes in the web app that are not the guard's or the router's: the decision provider, how
+ * many days of runs are kept and the `middleware:` list. What is saved wins over Agent.yml.
+ */
+class {
+
+	/**
+	 * @name decisions, tracing or middleware
+	 *
+	 * @return What the web app saved, or an empty struct. An app with no database still runs by its file
+	 */
+	struct function load( required string name ) {
+		try {
+			return new "models.router.SettingsStore@bxagents"( new "models.notes.NotesWiring@bxagents"().store() ).load( arguments.name )
+		} catch ( any e ) {
+			writeLog( text = "The saved #arguments.name# settings were not read: " & left( e.message, 200 ), type = "warning", file = "bxagents-settings" )
+			return {}
+		}
+	}
+
+	/**
+	 * @file The file's values: { provider, keepDays, middleware }
+	 * @saved { decisions, tracing, middleware } as saved, each an empty struct when nothing is
+	 *
+	 * @return The names of the settings the web app holds differently from Agent.yml
+	 */
+	array function differences( required struct file, required struct saved ) {
+		var out = []
+		if ( ( arguments.saved.decisions ?: {} ).keyExists( "provider" ) && arguments.saved.decisions.provider != ( arguments.file.provider ?: "" ) ) {
+			out.append( "provider" )
+		}
+		if ( ( arguments.saved.tracing ?: {} ).keyExists( "keepDays" ) && arguments.saved.tracing.keepDays != ( arguments.file.keepDays ?: 30 ) ) {
+			out.append( "keepDays" )
+		}
+		if ( ( arguments.saved.middleware ?: {} ).keyExists( "list" ) && jsonSerialize( arguments.saved.middleware.list ) != jsonSerialize( arguments.file.middleware ?: [] ) ) {
+			out.append( "middleware" )
+		}
+		return out
+	}
+
+}

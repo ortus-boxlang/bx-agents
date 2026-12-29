@@ -1,0 +1,27 @@
+<!--- The Settings tab: the decision provider, how long runs are kept and the middleware list. State and actions:
+      settingsPanel (resources/assets/js/components/admin/SettingsPanel.js). --->
+<bx:output>
+<div class="stack" x-data="settingsPanel">
+	<form class="card stack" @submit.prevent="save()">
+		<p class="pg-note" x-show="differs.length" x-cloak x-text="differsText( differs )"></p>
+		<label x-show="providers.length">Decision provider
+			<select x-model="provider">
+				<template x-for="name in providers" :key="name">
+					<option :value="name" :selected="name === provider" x-text="name"></option>
+				</template>
+			</select>
+		</label>
+		<label x-show="tracing">Days of runs kept
+			<input type="number" min="1" step="1" x-model="keepDays">
+		</label>
+		<label class="stack">Middleware, a YAML list, run in this order before the guard
+			<textarea rows="8" x-model="middleware" spellcheck="false" placeholder="- maxToolCalls: { maxCalls: 10 }&##10;- retry: { maxRetries: 3 }"></textarea>
+		</label>
+		<div class="pg-actions">
+			<button type="submit" class="btn primary" :disabled="busy">Save</button>
+			<button type="button" class="btn" @click="reset()" :disabled="busy" x-show="differs.length" x-cloak>Reset to file</button>
+		</div>
+	</form>
+	<p class="pg-status" role="status" x-text="status"></p>
+</div>
+</bx:output>

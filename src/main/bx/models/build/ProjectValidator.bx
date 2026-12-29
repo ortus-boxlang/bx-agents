@@ -48,6 +48,10 @@ class {
 		var warnings = []
 
 		validateDuplicateNames( arguments.discovery, errors )
+		var decisions = arguments.resolvedConfig.decisions ?: {}
+		if ( isStruct( decisions ) && isStruct( decisions.guard ?: "" ) && new "models.guard.GuardSettings@bxagents"().questions( decisions.guard.output ?: "" ).len() ) {
+			warnings.append( "Agent.yml: decisions.guard.output is not checked on streamed replies, which the web chat, the terminal and chat apps that stream all use" )
+		}
 		if ( arguments.resolvedConfig.keyExists( "middleware" ) ) {
 			errors.append( new "models.guard.MiddlewareSettings@bxagents"().problems( arguments.resolvedConfig.middleware ), true )
 		}

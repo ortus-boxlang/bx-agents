@@ -44,6 +44,19 @@ class {
 	 * @return The configured decision provider, or "" when the project names none
 	 */
 	string function configured() {
+		var file = fileProvider()
+		// the web app can name another provider, but cannot turn decisions on: the build wires them
+		if ( !len( file ) ) {
+			return ""
+		}
+		var saved = new "models.settings.AppOverrides@bxagents"().load( "decisions" ).provider ?: ""
+		return len( saved ) ? saved : file
+	}
+
+	/**
+	 * @return The decision provider Agent.yml names, or ""
+	 */
+	string function fileProvider() {
 		return ( variables.settings.decisions ?: {} ).defaultProvider ?: ""
 	}
 
@@ -157,15 +170,15 @@ class {
 		var own = ( variables.settings.bxagents ?: {} ).decisions ?: {}
 		var options = {}
 		// the named key belongs to the configured provider only
-		if ( arguments.provider == configured() && len( own.apiKeyEnv ?: "" ) ) {
+		if ( arguments.provider == fileProvider() && len( own.apiKeyEnv ?: "" ) ) {
 			options[ "apiKey" ] = getSystemSetting( own.apiKeyEnv, "" )
 		}
 		var decision = aiDecide().provider( arguments.provider, options )
 		var model = ( variables.settings.decisions ?: {} ).defaultModel ?: ""
-		if ( arguments.provider == configured() && len( model ) ) {
+		if ( arguments.provider == fileProvider() && len( model ) ) {
 			decision.model( model )
 		}
-		if ( arguments.useFallback && arguments.provider == configured() && ( own.fallback ?: [] ).len() ) {
+		if ( arguments.useFallback && arguments.provider == fileProvider() && ( own.fallback ?: [] ).len() ) {
 			decision.fallback( own.fallback )
 		}
 		return decision
@@ -197,7 +210,7 @@ class {
 	 */
 	private string function keyEnvVar( required string provider ) {
 		var own = ( variables.settings.bxagents ?: {} ).decisions ?: {}
-		if ( arguments.provider == configured() && len( own.apiKeyEnv ?: "" ) ) {
+		if ( arguments.provider == fileProvider() && len( own.apiKeyEnv ?: "" ) ) {
 			return own.apiKeyEnv
 		}
 		return uCase( arguments.provider ) & "_API_KEY"

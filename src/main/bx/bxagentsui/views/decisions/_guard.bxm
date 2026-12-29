@@ -4,6 +4,7 @@
 <div class="stack" x-data="guardPanel">
 	<form class="card stack" @submit.prevent="save()">
 		<p class="pg-note" x-text="source === 'web' ? 'Saved here, and used instead of Agent.yml.' : ( source === 'file' ? 'From Agent.yml.' : 'Not set up yet.' )"></p>
+		<p class="pg-note" x-show="differs.length" x-cloak x-text="differsText( differs )"></p>
 		<label><input type="checkbox" x-model="enabled"> Check with the guard</label>
 		<label><input type="checkbox" x-model="shadow"> Shadow mode: record only, block nothing</label>
 		<div class="pg-actions">
@@ -14,18 +15,54 @@
 				<input type="number" min="0" max="1" step="0.05" x-model="rejectAbove">
 			</label>
 		</div>
-		<p class="pg-note">Write each as a yes or no question, where yes means risky. Leave one empty to skip that check.</p>
-		<label class="stack">Before a tool runs
-			<input type="text" x-model="tools">
-		</label>
-		<label class="stack">What a tool returns
-			<input type="text" x-model="toolResults">
-		</label>
-		<label class="stack">What a person sends (blocked from the second number, it cannot wait)
-			<input type="text" x-model="input">
-		</label>
-		<label class="stack">What the agent replies (not on streamed replies)
-			<input type="text" x-model="output">
+		<p class="pg-note">Write each as a yes or no question, where yes means risky. Leave a check empty to skip it.</p>
+		<fieldset class="stack">
+			<legend>Before a tool runs</legend>
+			<template x-for="( question, index ) in tools" :key="index">
+				<div class="pg-actions">
+					<input class="grow" type="text" x-model="tools[ index ]" :aria-label="'tools question ' + ( index + 1 )">
+					<button type="button" class="btn" @click="tools.splice( index, 1 )" x-show="tools.length > 1" :aria-label="'Remove tools question ' + ( index + 1 )">Remove</button>
+				</div>
+			</template>
+			<div class="pg-actions"><button type="button" class="btn" @click="tools.push( '' )">+ Add question</button></div>
+		</fieldset>
+		<fieldset class="stack">
+			<legend>What a tool returns</legend>
+			<template x-for="( question, index ) in toolResults" :key="index">
+				<div class="pg-actions">
+					<input class="grow" type="text" x-model="toolResults[ index ]" :aria-label="'toolResults question ' + ( index + 1 )">
+					<button type="button" class="btn" @click="toolResults.splice( index, 1 )" x-show="toolResults.length > 1" :aria-label="'Remove toolResults question ' + ( index + 1 )">Remove</button>
+				</div>
+			</template>
+			<div class="pg-actions"><button type="button" class="btn" @click="toolResults.push( '' )">+ Add question</button></div>
+		</fieldset>
+		<fieldset class="stack">
+			<legend>What a person sends (blocked from the second number, it cannot wait)</legend>
+			<template x-for="( question, index ) in input" :key="index">
+				<div class="pg-actions">
+					<input class="grow" type="text" x-model="input[ index ]" :aria-label="'input question ' + ( index + 1 )">
+					<button type="button" class="btn" @click="input.splice( index, 1 )" x-show="input.length > 1" :aria-label="'Remove input question ' + ( index + 1 )">Remove</button>
+				</div>
+			</template>
+			<div class="pg-actions"><button type="button" class="btn" @click="input.push( '' )">+ Add question</button></div>
+		</fieldset>
+		<fieldset class="stack">
+			<legend>What the agent replies (not on streamed replies)</legend>
+			<template x-for="( question, index ) in output" :key="index">
+				<div class="pg-actions">
+					<input class="grow" type="text" x-model="output[ index ]" :aria-label="'output question ' + ( index + 1 )">
+					<button type="button" class="btn" @click="output.splice( index, 1 )" x-show="output.length > 1" :aria-label="'Remove output question ' + ( index + 1 )">Remove</button>
+				</div>
+			</template>
+			<div class="pg-actions"><button type="button" class="btn" @click="output.push( '' )">+ Add question</button></div>
+		</fieldset>
+		<label>Decision provider for the guard
+			<select x-model="provider">
+				<option value="">The configured one</option>
+				<template x-for="name in providers" :key="name">
+					<option :value="name" :selected="name === provider" x-text="name"></option>
+				</template>
+			</select>
 		</label>
 		<div class="pg-actions">
 			<button type="submit" class="btn primary" :disabled="busy">Save</button>

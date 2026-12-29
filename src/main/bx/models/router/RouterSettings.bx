@@ -86,7 +86,7 @@ class {
 	/**
 	 * What the running app routes by: the web app's saved settings, else the file's.
 	 *
-	 * @return { enabled, source : "file" | "web" | "", from, minConfidence, descriptions }
+	 * @return { enabled, source : "file" | "web" | "", from, minConfidence, descriptions, differs }, differs naming what the web app changed
 	 */
 	struct function effective() {
 		var file = fileSettings()
@@ -97,8 +97,35 @@ class {
 			"source"        : saved.count() ? "web" : ( file.count() ? "file" : "" ),
 			"from"          : from,
 			"minConfidence" : val( saved.minConfidence ?: ( file.minConfidence ?: static.DEFAULT_CONFIDENCE ) ),
-			"descriptions"  : saved.descriptions ?: {}
+			"descriptions"  : saved.descriptions ?: {},
+			"differs"       : differences( file, saved )
 		}
+	}
+
+	/**
+	 * @file The file's router settings, or an empty struct
+	 * @saved What the web app saved, or an empty struct
+	 *
+	 * @return The names of the settings the web app holds differently from Agent.yml
+	 */
+	array function differences( required struct file, required struct saved ) {
+		if ( !arguments.saved.count() ) {
+			return []
+		}
+		var out = []
+		if ( ( arguments.saved.enabled ?: false ) != ( arguments.file.count() > 0 ) ) {
+			out.append( "enabled" )
+		}
+		if ( ( arguments.saved.from ?: [] ).toList() != ( arguments.file.from ?: [] ).toList() ) {
+			out.append( "profiles" )
+		}
+		if ( val( arguments.saved.minConfidence ?: static.DEFAULT_CONFIDENCE ) != val( arguments.file.minConfidence ?: static.DEFAULT_CONFIDENCE ) ) {
+			out.append( "minConfidence" )
+		}
+		if ( ( arguments.saved.descriptions ?: {} ).count() ) {
+			out.append( "descriptions" )
+		}
+		return out
 	}
 
 	/**

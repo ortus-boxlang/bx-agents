@@ -51,6 +51,7 @@ class {
 	void function beforeAIAgentRun( required struct data ) {
 		safely( () => {
 			prune()
+			new "models.logs.Logger@bxagents"().runStarted( data.runId )
 			static.marks[ data.runId ] = getTickCount()
 			store().start( {
 				runId       : data.runId,
@@ -85,6 +86,7 @@ class {
 			if ( data.status == "error" ) {
 				new "models.logs.Logger@bxagents"().write( "agent", "error", "Run failed (#data.errorType#) run=#data.runId#", data.agentName )
 			}
+			new "models.logs.Logger@bxagents"().runEnded( data.runId, data.status == "error" )
 		} )
 	}
 
@@ -209,7 +211,8 @@ class {
 			return
 		}
 		static.prunedOn = today
-		var days = getModuleInfo( "bxai" ).settings.bxagents.tracing.keepDays ?: 30
+		var saved = new "models.settings.AppOverrides@bxagents"().load( "tracing" )
+		var days = saved.keepDays ?: ( getModuleInfo( "bxai" ).settings.bxagents.tracing.keepDays ?: 30 )
 		store().prune( days )
 	}
 

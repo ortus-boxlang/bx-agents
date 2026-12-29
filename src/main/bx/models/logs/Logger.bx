@@ -30,6 +30,51 @@ class {
 		MAX_LENGTH = 2000
 		logsFolder = ""
 		lastErrors = {}
+		// thread number to the ids of the runs on it, outermost first, and to the one that just failed
+		active = {}
+		failed = {}
+	}
+
+	/**
+	 * A run began on this thread: lines written from it carry its id.
+	 *
+	 * @runId The run
+	 */
+	static void function running( required string runId ) {
+		var key = Logger::threadKey()
+		static.failed.delete( key )
+		static.active[ key ] = ( static.active[ key ] ?: [] ).append( arguments.runId )
+	}
+
+	/**
+	 * A run is over.
+	 *
+	 * @runId The run
+	 * @failed True when it failed: the next error line of this thread is about it
+	 */
+	static void function finished( required string runId, boolean failed = false ) {
+		var key = Logger::threadKey()
+		var stack = static.active[ key ] ?: []
+		var at = stack.find( arguments.runId )
+		if ( at ) {
+			// whatever began inside it is over too
+			stack = at == 1 ? [] : stack.slice( 1, at - 1 )
+		}
+		if ( stack.len() ) {
+			static.active[ key ] = stack
+		} else {
+			static.active.delete( key )
+			if ( arguments.failed ) {
+				static.failed[ key ] = arguments.runId
+			}
+		}
+	}
+
+	/**
+	 * @return The key of the running thread
+	 */
+	private static string function threadKey() {
+		return toString( createObject( "java", "java.lang.Thread" ).currentThread().getId() )
 	}
 
 	/**
@@ -69,6 +114,25 @@ class {
 	}
 
 	/**
+	 * running(), for code that makes a Logger with `new`.
+	 *
+	 * @runId The run
+	 */
+	void function runStarted( required string runId ) {
+		Logger::running( arguments.runId )
+	}
+
+	/**
+	 * finished(), for code that makes a Logger with `new`.
+	 *
+	 * @runId The run
+	 * @failed True when it failed
+	 */
+	void function runEnded( required string runId, boolean failed = false ) {
+		Logger::finished( arguments.runId, arguments.failed )
+	}
+
+	/**
 	 * @return The logs folder in use, or blank before use() is called
 	 */
 	static string function folder() {
@@ -81,6 +145,8 @@ class {
 	static void function reset() {
 		static.logsFolder = ""
 		static.lastErrors = {}
+		static.active = {}
+		static.failed = {}
 	}
 
 	/**
@@ -102,7 +168,15 @@ class {
 		try {
 			var where = static.AREA_NAMES.findNoCase( arguments.area ) ? lCase( arguments.area ) : "agent"
 			var type = Logger::typeOf( arguments.level )
-			var text = Logger::oneLine( ( len( arguments.subject ) ? "[" & arguments.subject & "] " : "" ) & arguments.message )
+			var message = arguments.message
+			var key = Logger::threadKey()
+			var runId = ( static.active[ key ] ?: [] ).len() ? static.active[ key ].last() : ""
+			if ( !len( runId ) && type == "error" && static.failed.keyExists( key ) ) {
+				runId = static.failed[ key ]
+				static.failed.delete( key )
+			}
+			var tag = len( runId ) && !findNoCase( "run=", message ) ? " run=" & runId : ""
+			var text = Logger::oneLine( ( len( arguments.subject ) ? "[" & arguments.subject & "] " : "" ) & message ) & tag
 			if ( type == "error" ) {
 				static.lastErrors[ where & ":" & arguments.subject ] = { at : dateTimeFormat( now(), "yyyy-MM-dd HH:mm:ss" ), message : text }
 			}

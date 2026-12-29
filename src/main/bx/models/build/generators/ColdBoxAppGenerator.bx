@@ -1249,11 +1249,10 @@ class {
 	 */
 	private array function middlewareStatements( required string varName, required string appDir, required string projectRoot, boolean subagent = false ) {
 		var out = []
-		if ( variables.projectMiddleware.len() || variables.projectHasMiddlewareFolder ) {
-			var fallback = Strings::normalizePath( len( arguments.appDir ) ? arguments.appDir : arguments.projectRoot ) & "/middleware"
-			var folder = variables.projectHasMiddlewareFolder ? 'resolveAppPath( "../middleware", "#Strings::bxLiteral( fallback )#" )' : '""'
-			out.append( 'new "models.guard.MiddlewareWiring@bxagents"().attach( #arguments.varName#, #renderLiteral( variables.projectMiddleware )#, #folder# )' )
-		}
+		// always attached: a list saved in the web app applies even when Agent.yml names none
+		var fallback = Strings::normalizePath( len( arguments.appDir ) ? arguments.appDir : arguments.projectRoot ) & "/middleware"
+		var folder = variables.projectHasMiddlewareFolder ? 'resolveAppPath( "../middleware", "#Strings::bxLiteral( fallback )#" )' : '""'
+		out.append( 'new "models.guard.MiddlewareWiring@bxagents"().attach( #arguments.varName#, #renderLiteral( variables.projectMiddleware )#, #folder# )' )
 		if ( variables.projectGuarded ) {
 			out.append( 'new "models.guard.MiddlewareWiring@bxagents"().guard( #arguments.varName# )' )
 		}

@@ -101,6 +101,12 @@ class {
 				get  : { summary : "The model router's settings and the profiles it can choose between. Admin only", returns : "json" },
 				post : { summary : "Saves the router's settings, which then win over Agent.yml. Admin only",
 					body : { enabled : "boolean", from : "array", minConfidence : "number?", descriptions : "object?" }, returns : "json" } }, false, true ),
+			ApiContract::route( "/app-settings/reset", "resetAppSettings", "About the agent", { post : {
+				summary : "Forgets the settings saved on the Settings tab, so Agent.yml applies again. Admin only", returns : "json" } }, false, true ),
+			ApiContract::route( "/app-settings", "appSettings", "About the agent", {
+				get  : { summary : "The decision provider, the days of runs kept and the middleware list in force. Admin only", returns : "json" },
+				post : { summary : "Saves them, which then win over Agent.yml. The middleware is a YAML list. Admin only",
+					body : { provider : "string?", keepDays : "number?", middleware : "string?" }, returns : "json" } }, false, true ),
 			ApiContract::route( "/decisions/ask", "askDecision", "About the agent", { post : {
 				summary : "Asks a decision model a yesno, choice or score question about a text, and a second provider with compare. Nothing is stored. Admin only",
 				body : { text : "string", question : "string", type : "string?", choices : "array?", provider : "string?", compare : "string?" }, returns : "json" } }, false, true ),

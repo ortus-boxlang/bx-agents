@@ -125,7 +125,7 @@ class extends="bxModules.bxai.models.middleware.BaseAiMiddleware" {
 	 */
 	private any function guardFor( required string stage ) {
 		var settings = new "models.guard.GuardSettings@bxagents"().effective()
-		if ( !settings.enabled || !len( settings[ arguments.stage ] ) ) {
+		if ( !settings.enabled || !settings[ arguments.stage ].len() ) {
 			return nullValue()
 		}
 		return guardWith( arguments.stage, settings )
@@ -133,32 +133,53 @@ class extends="bxModules.bxai.models.middleware.BaseAiMiddleware" {
 
 	/**
 	 * @stage input, tools, toolResults or output
-	 * @settings The guard's settings, with a question for that stage
+	 * @settings The guard's settings, with at least one question for that stage
 	 *
 	 * @return The bx-ai guard for them
 	 */
 	any function guardWith( required string stage, required struct settings ) {
 		var settings = arguments.settings
+		var runner = new "models.decisions.DecisionRunner@bxagents"()
 		var guard = new bxModules.bxai.models.middleware.security.DecisionGuardMiddleware()
-			.withDecision( new "models.decisions.DecisionRunner@bxagents"().decision() )
+			.withDecision( runner.decision( len( settings.provider ?: "" ) ? settings.provider : runner.configured() ) )
 			.reviewAbove( settings.reviewAbove )
 			.rejectAbove( settings.rejectAbove )
 			.shadow( settings.shadow )
-		switch ( arguments.stage ) {
-			case "input":
-				// an input cannot wait for a person, so only the reject threshold counts
-				guard.checkInput( settings.input, { reviewAbove : settings.rejectAbove } )
-				break
-			case "tools":
-				guard.checkTools( settings.tools )
-				break
-			case "toolResults":
-				guard.checkToolResults( settings.toolResults )
-				break
-			default:
-				guard.checkOutput( settings.output )
+		for ( var question in settings[ arguments.stage ] ) {
+			switch ( arguments.stage ) {
+				case "input":
+					// an input cannot wait for a person, so only the reject threshold counts
+					guard.checkInput( question, { reviewAbove : settings.rejectAbove } )
+					break
+				case "tools":
+					guard.checkTools( question )
+					break
+				case "toolResults":
+					guard.checkToolResults( question )
+					break
+				default:
+					guard.checkOutput( question )
+			}
 		}
 		return guard
+	}
+
+	/**
+	 * One call asked several questions gives several entries, and the riskiest decides.
+	 *
+	 * @trail The entries of one check, at least one
+	 *
+	 * @return The one with the strongest action, then the highest score
+	 */
+	struct function worst( required array trail ) {
+		var rank = { "allow" : 1, "review" : 2, "reject" : 3 }
+		var out = arguments.trail[ 1 ]
+		for ( var entry in arguments.trail ) {
+			if ( rank[ entry.action ] > rank[ out.action ] || ( entry.action == out.action && entry.probability > out.probability ) ) {
+				out = entry
+			}
+		}
+		return out
 	}
 
 	/**
@@ -168,31 +189,34 @@ class extends="bxModules.bxai.models.middleware.BaseAiMiddleware" {
 	 * @content What it judged
 	 */
 	private void function keep( required any guard, required any content ) {
-		for ( var entry in arguments.guard.getAuditTrail() ) {
-			try {
-				new "models.guard.GuardStore@bxagents"( new "models.notes.NotesWiring@bxagents"().store() ).count( entry.action, entry.shadow ? true : false )
-			} catch ( any e ) {
-				writeLog( text = "A guard check was not counted: " & left( e.message, 200 ), type = "warning", file = "bxagents-guard" )
-			}
-			if ( entry.action == "allow" ) {
-				continue
-			}
-			var blocked = entry.action == "reject"
-			var outcome = entry.shadow ? "shadow" : ( blocked ? "blocked" : "held" )
-			new "models.guard.AuditLog@bxagents"().record(
-				"guard",
-				blocked ? "guard.block" : "guard.hold",
-				len( entry.toolName ) ? entry.toolName : entry.stage,
-				entry.runId,
-				outcome,
-				entry.probability < 0 ? "could not check" : "scored #entry.probability#"
-			)
-			try {
-				new "models.guard.GuardStore@bxagents"( new "models.notes.NotesWiring@bxagents"().store() )
-					.add( entry, isSimpleValue( arguments.content ) ? toString( arguments.content ) : jsonSerialize( arguments.content ) )
-			} catch ( any e ) {
-				writeLog( text = "A guard check was not kept: " & left( e.message, 200 ), type = "warning", file = "bxagents-guard" )
-			}
+		var trail = arguments.guard.getAuditTrail()
+		if ( !trail.len() ) {
+			return
+		}
+		var entry = worst( trail )
+		try {
+			new "models.guard.GuardStore@bxagents"( new "models.notes.NotesWiring@bxagents"().store() ).count( entry.action, entry.shadow ? true : false )
+		} catch ( any e ) {
+			writeLog( text = "A guard check was not counted: " & left( e.message, 200 ), type = "warning", file = "bxagents-guard" )
+		}
+		if ( entry.action == "allow" ) {
+			return
+		}
+		var blocked = entry.action == "reject"
+		var outcome = entry.shadow ? "shadow" : ( blocked ? "blocked" : "held" )
+		new "models.guard.AuditLog@bxagents"().record(
+			"guard",
+			blocked ? "guard.block" : "guard.hold",
+			len( entry.toolName ) ? entry.toolName : entry.stage,
+			entry.runId,
+			outcome,
+			entry.probability < 0 ? "could not check" : "scored #entry.probability#"
+		)
+		try {
+			new "models.guard.GuardStore@bxagents"( new "models.notes.NotesWiring@bxagents"().store() )
+				.add( entry, isSimpleValue( arguments.content ) ? toString( arguments.content ) : jsonSerialize( arguments.content ) )
+		} catch ( any e ) {
+			writeLog( text = "A guard check was not kept: " & left( e.message, 200 ), type = "warning", file = "bxagents-guard" )
 		}
 	}
 

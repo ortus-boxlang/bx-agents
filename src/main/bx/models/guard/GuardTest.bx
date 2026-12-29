@@ -31,7 +31,7 @@ class {
 			if ( ![ "tools", "toolResults", "input", "output" ].find( check ) || !isStruct( item ) || !item.keyExists( "input" ) || ![ "allow", "review", "reject" ].find( expected ) ) {
 				fail( "Case #number# needs check (tools, toolResults, input or output), input and expect (allow, review or reject)" )
 			}
-			if ( !len( arguments.settings[ check ] ?: "" ) ) {
+			if ( !( arguments.settings[ check ] ?: [] ).len() ) {
 				fail( "Case #number#: the guard has no [#check#] question" )
 			}
 			var entry = judge( check, item.input, arguments.settings )
@@ -59,7 +59,7 @@ class {
 		var cases = []
 		var skipped = 0
 		for ( var sample in arguments.samples ) {
-			if ( !len( arguments.settings[ sample.stage ] ?: "" ) ) {
+			if ( !( arguments.settings[ sample.stage ] ?: [] ).len() ) {
 				skipped++
 				continue
 			}
@@ -148,7 +148,7 @@ class {
 			default:
 				guard.wrapLLMCall( {}, () => { return { "choices" : [ { "message" : { "content" : text } } ] } } )
 		}
-		var entry = guard.getAuditTrail()[ 1 ]
+		var entry = new "models.guard.GuardMiddleware@bxagents"().worst( guard.getAuditTrail() )
 		// a check that could not be made is not a pass, whatever was expected
 		if ( entry.probability < 0 ) {
 			fail( "The decision model did not answer: #entry.error ?: 'no reason given'#" )

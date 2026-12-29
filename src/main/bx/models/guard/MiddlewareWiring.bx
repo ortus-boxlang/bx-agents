@@ -1,8 +1,16 @@
 /**
  * Gives an agent its middleware: the `middleware:` list first, in order, then the project's own classes from the
  * middleware/ folder, by name, and, when the project has a decision model, the guard.
+ *
+ * A list saved in the web app replaces the file's. Make it with `new "models.guard.MiddlewareWiring@bxagents"()`: what
+ * it remembers about the middleware it made is static.
  */
 class {
+
+	static {
+		// the identity of each middleware made here: "list" for the list's, "folder" for the project's own
+		made = {}
+	}
 
 	/**
 	 * @agent The AiAgent
@@ -12,13 +20,58 @@ class {
 	 * @return The agent
 	 */
 	any function attach( required any agent, array list = [], string folder = "" ) {
-		var settings = new "models.guard.MiddlewareSettings@bxagents"()
-		for ( var item in arguments.list ) {
-			arguments.agent.withMiddleware( make( settings.nameOf( item ), settings.optionsOf( item ) ) )
-		}
+		var saved = new "models.settings.AppOverrides@bxagents"().load( "middleware" )
+		addList( arguments.agent, saved.list ?: arguments.list )
 		for ( var file in files( arguments.folder ) ) {
 			var context = createObject( "java", "ortus.boxlang.runtime.BoxRuntime" ).getInstance().getRuntimeContext()
-			arguments.agent.withMiddleware( createObject( "java", "ortus.boxlang.bxagents.build.DynamicClassLoader" ).instantiate( arguments.folder & "/" & file & ".bx", context ) )
+			var own = createObject( "java", "ortus.boxlang.bxagents.build.DynamicClassLoader" ).instantiate( arguments.folder & "/" & file & ".bx", context )
+			arguments.agent.withMiddleware( own )
+			static.made[ identity( own ) ] = "folder"
+		}
+		return arguments.agent
+	}
+
+	/**
+	 * Swaps the list's middleware on a running agent, so a change in the web app applies to its next run. It keeps its
+	 * place: before the project's own classes, the guard and the approvals.
+	 *
+	 * @agent The AiAgent
+	 * @list A valid `middleware:` list
+	 *
+	 * @return The agent
+	 */
+	any function rewire( required any agent, required array list ) {
+		lock name="bxagents-middleware" type="exclusive" timeout="30" {
+			var kept = []
+			var position = 0
+			for ( var middleware in arguments.agent.getMiddleware() ) {
+				var kind = static.made[ identity( middleware ) ] ?: ""
+				var later = kind == "folder" || isLast( middleware )
+				if ( !position && ( kind == "list" || later ) ) {
+					position = kept.len() + 1
+				}
+				if ( kind == "list" ) {
+					static.made.delete( identity( middleware ) )
+				} else {
+					kept.append( middleware )
+				}
+			}
+			position = position ? position : kept.len() + 1
+			// attached one by one, so each is told it was attached, then moved to its place
+			arguments.agent.setMiddleware( [] )
+			addList( arguments.agent, arguments.list )
+			var added = arguments.agent.getMiddleware()
+			var chain = []
+			for ( var i = 1; i <= kept.len() + 1; i++ ) {
+				if ( i == position ) {
+					chain.append( added, true )
+				}
+				if ( i <= kept.len() ) {
+					chain.append( kept[ i ] )
+				}
+			}
+			// a new array, so a run already going keeps the chain it started with
+			arguments.agent.setMiddleware( chain )
 		}
 		return arguments.agent
 	}
@@ -64,6 +117,40 @@ class {
 	}
 
 	/**
+	 * @agent The AiAgent
+	 * @list A `middleware:` list
+	 */
+	private void function addList( required any agent, required array list ) {
+		var settings = new "models.guard.MiddlewareSettings@bxagents"()
+		for ( var item in arguments.list ) {
+			var middleware = make( settings.nameOf( item ), settings.optionsOf( item ) )
+			arguments.agent.withMiddleware( middleware )
+			static.made[ identity( middleware ) ] = "list"
+		}
+	}
+
+	/**
+	 * @middleware A middleware
+	 *
+	 * @return True for the ones the wiring puts after the list: the guard, the delegated run rule and the approvals
+	 */
+	private boolean function isLast( required any middleware ) {
+		if ( !isObject( arguments.middleware ) ) {
+			return false
+		}
+		return [ "GuardMiddleware", "DelegatedRunMiddleware", "HumanInTheLoopMiddleware" ].contains( listLast( getMetadata( arguments.middleware ).name, "." ) )
+	}
+
+	/**
+	 * @value An object
+	 *
+	 * @return What tells it apart from any other in this process
+	 */
+	private string function identity( required any value ) {
+		return toString( createObject( "java", "java.lang.System" ).identityHashCode( arguments.value ) )
+	}
+
+	/**
 	 * @folder The middleware/ folder
 	 *
 	 * @return The class names in it, by name
@@ -87,6 +174,8 @@ class {
 		switch ( arguments.name ) {
 			case "maxToolCalls":
 				return new bxModules.bxai.models.middleware.core.MaxToolCallsMiddleware( argumentCollection = arguments.options )
+			case "retry":
+				return new bxModules.bxai.models.middleware.core.RetryMiddleware( argumentCollection = arguments.options )
 			case "guardrail":
 				return new bxModules.bxai.models.middleware.core.GuardrailMiddleware( argumentCollection = arguments.options )
 			case "logging":

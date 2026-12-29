@@ -1,3 +1,5 @@
+import { differsText } from "./GuardPanel.js";
+
 /**
  * What POST /router takes, from the form.
  *
@@ -48,6 +50,8 @@ export function routerPanel() {
 		minConfidence : 0.6,
 		/** @type {string} "web" when saved here, "file" when from Agent.yml */
 		source        : "",
+		/** @type {string[]} What the web app holds differently from Agent.yml */
+		differs       : [],
 		/** @type {Array<object>} Every profile, with whether it may be picked */
 		profiles      : [],
 		/** @type {string} A message to try */
@@ -60,6 +64,7 @@ export function routerPanel() {
 		status        : "",
 
 		scoresText,
+		differsText,
 
 		/** Loads the settings. */
 		async init() {
@@ -79,6 +84,7 @@ export function routerPanel() {
 			this.enabled = result.data.enabled;
 			this.minConfidence = result.data.minConfidence;
 			this.source = result.data.source;
+			this.differs = result.data.differs || [];
 			this.profiles = result.data.profiles || [];
 			this.status = done;
 		},

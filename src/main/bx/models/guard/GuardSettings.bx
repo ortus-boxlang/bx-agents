@@ -4,6 +4,7 @@
  *   decisions:
  *     provider: typesafe
  *     guard:
+ *       provider: novita        # optional: who the guard asks, decisions.provider without it
  *       shadow: true            # default: record only, block nothing
  *       reviewAbove: 0.5        # ask a person
  *       rejectAbove: 0.9        # block
@@ -11,6 +12,8 @@
  *       toolResults: "..."      # optional
  *       input: "..."            # optional
  *       output: "..."           # optional, not on streamed replies
+ *
+ * A check takes one question, or a list of them. Each is scored on its own, and the riskiest decides.
  */
 class {
 
@@ -32,7 +35,7 @@ class {
 			return [ "#where# must be a mapping, for example { tools: ""Is this action unsafe?"" }" ]
 		}
 		var out = []
-		var keys = [ "shadow", "reviewAbove", "rejectAbove" ].append( static.CHECKS, true )
+		var keys = [ "shadow", "reviewAbove", "rejectAbove", "provider" ].append( static.CHECKS, true )
 		for ( var key in arguments.block ) {
 			if ( !keys.containsNoCase( key ) ) {
 				out.append( "#where# has an unknown key [#key#]. Valid keys: #keys.toList( ', ' )#" )
@@ -62,16 +65,42 @@ class {
 		if ( isThreshold( review ) && isThreshold( reject ) && review > reject ) {
 			out.append( "'reviewAbove' must not be above 'rejectAbove'" )
 		}
+		var provider = arguments.values.provider ?: ""
+		if ( !isSimpleValue( provider ) || ( len( provider ) && !new "models.decisions.DecisionSettings@bxagents"().canDecide( provider ) ) ) {
+			out.append( "'provider' must be one that makes decisions: #new "models.decisions.DecisionSettings@bxagents"().providers().toList( ', ' )#" )
+		}
 		for ( var key in static.CHECKS ) {
-			if ( arguments.values.keyExists( key ) && !isSimpleValue( arguments.values[ key ] ) ) {
-				out.append( "'#key#' must be a question, as text" )
+			if ( arguments.values.keyExists( key ) && !isQuestions( arguments.values[ key ] ) ) {
+				out.append( "'#key#' must be a question, or a list of questions" )
 			}
 		}
 		var given = arguments.values
-		if ( !static.CHECKS.some( key => isSimpleValue( given[ key ] ?: "" ) && len( trim( given[ key ] ?: "" ) ) ) ) {
+		if ( !static.CHECKS.some( key => questions( given[ key ] ?: "" ).len() > 0 ) ) {
 			out.append( "needs at least one question: #static.CHECKS.toList( ', ' )#" )
 		}
 		return out
+	}
+
+	/**
+	 * @value What a check holds
+	 *
+	 * @return True for text, or a list of texts
+	 */
+	boolean function isQuestions( required any value ) {
+		return isArray( arguments.value ) ? arguments.value.every( item => isSimpleValue( item ) ) : isSimpleValue( arguments.value )
+	}
+
+	/**
+	 * @value What a check holds: a question, or a list of them
+	 *
+	 * @return The questions, trimmed, without the empty ones
+	 */
+	array function questions( required any value ) {
+		if ( !isQuestions( arguments.value ) ) {
+			return []
+		}
+		var list = isArray( arguments.value ) ? arguments.value : [ arguments.value ]
+		return list.map( item => trim( item ) ).filter( item => len( item ) > 0 )
 	}
 
 	/**
@@ -86,16 +115,17 @@ class {
 	/**
 	 * @block A guard block
 	 *
-	 * @return The block with every key filled in: { shadow, reviewAbove, rejectAbove, tools, toolResults, input, output }
+	 * @return The block with every key filled in: { shadow, reviewAbove, rejectAbove, provider, tools, toolResults, input, output }, each check a list
 	 */
 	struct function settings( required struct block ) {
 		var out = {
 			"shadow"      : ( arguments.block.shadow ?: true ) ? true : false,
 			"reviewAbove" : val( arguments.block.reviewAbove ?: 0.5 ),
-			"rejectAbove" : val( arguments.block.rejectAbove ?: 0.9 )
+			"rejectAbove" : val( arguments.block.rejectAbove ?: 0.9 ),
+			"provider"    : lcase( trim( arguments.block.provider ?: "" ) )
 		}
 		for ( var key in static.CHECKS ) {
-			out[ key ] = trim( arguments.block[ key ] ?: "" )
+			out[ key ] = questions( arguments.block[ key ] ?: "" )
 		}
 		return out
 	}
@@ -103,7 +133,7 @@ class {
 	/**
 	 * What the running app guards by: the web app's saved settings, else the file's.
 	 *
-	 * @return settings() plus { enabled, source : "file" | "web" | "" }
+	 * @return settings() plus { enabled, source : "file" | "web" | "", differs }, differs naming what the web app changed
 	 */
 	struct function effective() {
 		var file = fileSettings()
@@ -111,6 +141,29 @@ class {
 		var out = settings( saved.count() ? saved : file )
 		out[ "enabled" ] = saved.count() ? ( saved.enabled ?: false ) : file.count() > 0
 		out[ "source" ] = saved.count() ? "web" : ( file.count() ? "file" : "" )
+		out[ "differs" ] = differences( file, saved )
+		return out
+	}
+
+	/**
+	 * @file The file's guard block, or an empty struct
+	 * @saved What the web app saved, or an empty struct
+	 *
+	 * @return The names of the settings the web app holds differently from Agent.yml; "enabled" for on or off
+	 */
+	array function differences( required struct file, required struct saved ) {
+		if ( !arguments.saved.count() ) {
+			return []
+		}
+		var written = settings( arguments.file )
+		var held = settings( arguments.saved )
+		var out = ( arguments.saved.enabled ?: false ) == ( arguments.file.count() > 0 ) ? [] : [ "enabled" ]
+		for ( var key in [ "shadow", "reviewAbove", "rejectAbove", "provider" ].append( static.CHECKS, true ) ) {
+			var same = isArray( held[ key ] ) ? held[ key ].toList( char( 10 ) ) == written[ key ].toList( char( 10 ) ) : held[ key ] == written[ key ]
+			if ( !same ) {
+				out.append( key )
+			}
+		}
 		return out
 	}
 
