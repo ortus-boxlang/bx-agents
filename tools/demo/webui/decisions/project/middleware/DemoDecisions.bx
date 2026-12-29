@@ -1,0 +1,45 @@
+/**
+ * Demo only: tells the mock decision model what to answer, so the video's router and guard behave the same every
+ * take, with no provider and no key.
+ */
+class extends="bxModules.bxai.models.middleware.BaseAiMiddleware" {
+
+	static {
+		/** Whether the script is already registered: once for the whole app */
+		listening = false
+	}
+
+	/**
+	 * @agent The agent this is attached to
+	 */
+	function onAttach( required any agent ) {
+		if ( static.listening ) {
+			return
+		}
+		static.listening = true
+		var script = ( data ) => {
+			var asked = data.decisionRequest
+			var state = lcase( jsonSerialize( asked.getState() ) )
+				// the router reads the last few messages: only the newest one counts here
+				var last = listToArray( state, "---", false, true ).last()
+			var answers = {}
+			var questions = asked.getQuestions()
+			for ( var name in questions ) {
+				if ( questions[ name ].type == "choice" ) {
+					var options = questions[ name ].criteria
+					if ( options.keyExists( "main-agent" ) ) {
+						answers[ name ] = last contains "invoice" ? "billing" : "main-agent"
+					} else {
+						answers[ name ] = last contains "compare" ? "planner" : "fast"
+					}
+				} else {
+					// the refund is risky, the Try it question is a clear yes, the rest is fine
+					answers[ name ] = state contains "issue_refund" ? 0.74 : ( state contains "password" ? 0.93 : 0.04 )
+				}
+			}
+			asked.getProviderOptions().mockAnswers = answers
+		}
+		bxModules.bxagents.models.runtime.InterceptorRegistration::register( script, [ "beforeAIDecide" ] )
+	}
+
+}

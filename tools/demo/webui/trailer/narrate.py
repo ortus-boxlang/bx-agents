@@ -18,7 +18,7 @@ out = args.get("out", "out")
 folder = args.get("folder", ".")
 os.makedirs(out, exist_ok=True)
 kokoro = Kokoro(os.path.join(folder, voice["model"]), os.path.join(folder, voice["voices"]))
-scenes = json.load(open(os.path.join(here, "scenes.json")))
+scenes = json.load(open(args.get("scenes", os.path.join(here, "scenes.json"))))
 only = args.get("only")
 GAP = 0.32
 

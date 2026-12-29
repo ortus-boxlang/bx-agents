@@ -4,12 +4,13 @@
  * mastered. The cards at the start and the end have music only. The music also builds: a little louder for the intro and the opening hook, settled under the narration, rising gently through the
  * middle, and lifted for the closing call to action. Captions are written next to it.
  *
- *   boxlang mix.bxs --out=out --music=out/music.wav --video=out/picture.mp4 --videoOut=out/web-trailer.mp4 [--lufs=-22]
+ *   boxlang mix.bxs --out=out --music=out/music.wav --video=out/picture.mp4 --videoOut=out/web-trailer.mp4 [--lufs=-22] [--name=web-trailer]
  */
 opts = server.cli.parsed.options
 outDir = opts.out ?: "out"
 target = val( opts.lufs ?: -22 )
 sr = 44100
+name = opts.name ?: "web-trailer"
 lead = 0.3
 
 /**
@@ -64,6 +65,6 @@ mastered = audioMaster( audio = mix, target = target, truePeakDb = -1 )
 loud = audioLoudness( mastered )
 println( "loudness " & numberFormat( loud.integrated, "0.0" ) & " LUFS" )
 audioSave( mastered, outDir & "/trailer.wav" )
-audioSubtitles( cues = cues, format = "vtt", path = outDir & "/web-trailer.vtt", offset = 0 )
+audioSubtitles( cues = cues, format = "vtt", path = outDir & "/" & name & ".vtt", offset = 0 )
 audioMux( video = opts.video, audio = mastered, output = opts.videoOut )
 println( "video: " & opts.videoOut & " (" & numberFormat( total, "0.0" ) & " s, " & cues.len() & " caption lines)" )

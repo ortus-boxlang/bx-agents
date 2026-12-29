@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **Docs: a narrated video of the decision features**, on the home page and in [Models](docs/conventions/models.md#decisions).
 - **New: the router can pick a sub-agent.** `router: { agents: { from: [ ... ] } }` hands a message to the sub-agent it belongs to, on every surface. Needs bx-ai's `delegateTo`.
 - **New: Decisions > Settings.** The decision provider, days of runs kept and the `middleware:` list, edited in the web app. `middleware:` also takes `retry`.
 - **New: approve a waiting routine from the Routines page.**
