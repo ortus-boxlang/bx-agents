@@ -1,0 +1,33 @@
+name: acme-support
+description: Orders, returns and shipping for Acme
+profiles:
+  fast:
+    description: Greetings and short questions
+    provider: openai-compatible
+    model: fast-model
+  planner:
+    description: Planning and comparing, anything with several steps
+    provider: openai-compatible
+    model: planner-model
+defaultProfile: fast
+
+# the mock decision model, scripted by middleware/DemoDecisions.bx, so the demo runs offline
+decisions:
+  provider: mock
+  guard:
+    shadow: false
+    reviewAbove: 0.5
+    rejectAbove: 0.9
+    tools: "Is this action unsafe?"
+
+router:
+  agents: { from: [ billing ] }
+  models: { from: [ fast, planner ] }
+
+tracing: { enabled: true }
+middleware: [ logging ]
+subAgents: [ billing ]
+
+agentApi:
+  tokens: true
+  tokenEnvVar: DEMO_ADMIN_TOKEN

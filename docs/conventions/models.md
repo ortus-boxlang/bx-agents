@@ -92,6 +92,14 @@ profile: planner
 
 ## Decisions
 
+<video controls preload="metadata" poster="/assets/video/decisions-poster.png" style="max-width:100%">
+  <source src="/assets/video/decisions.mp4" type="video/mp4">
+  <source src="/assets/video/decisions.webm" type="video/webm">
+  <track kind="captions" src="/assets/video/decisions.vtt" srclang="en" label="English" default>
+</video>
+
+*A minute and a half, narrated: the router, the guard and its approval, the Decisions pages, the audit log and `bxAgents decide`. The model and the decision answers are scripted, so they are canned.*
+
 A decision model answers typed questions (yes or no, a choice, a score) with probabilities. It does not chat. Name the provider in `Agent.yml`:
 
 ```yaml
