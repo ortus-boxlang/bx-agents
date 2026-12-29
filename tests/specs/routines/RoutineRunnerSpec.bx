@@ -207,6 +207,12 @@ class extends="testbox.system.BaseSpec" {
 					expect( routines.get( ada, "check-build" ).data().routine.statusText ).toBe( "ok, nothing to report" );
 				} );
 
+				it( "reads ALL_OK from an answer that is a message", function() {
+					fakeTurns.run = ( who, req ) => Outcome::done( { output : { content : "ALL_OK" }, threadId : req.threadId } );
+					expect( sending.run( row() ).status ).toBe( "quiet" );
+					expect( told ).toBeEmpty();
+				} );
+
 				it( "sends anything else", function() {
 					expect( answering( "ALL_OK, but the disk is nearly full." ).status ).toBe( "ok" );
 					expect( told ).toHaveLength( 1 );

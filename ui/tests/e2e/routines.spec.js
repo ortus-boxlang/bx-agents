@@ -74,7 +74,7 @@ test( "sends the answer to a gateway chat picked from the ones it has talked to"
 	await editor.getByRole( "combobox", { name: "Where the answer goes" } ).selectOption( "gateway:slack" );
 	await editor.getByRole( "combobox", { name: "Chat", exact: true } ).selectOption( "C2" );
 	await editor.getByRole( "button", { name: "Save" } ).click();
-	await expect.poll( () => saved ).toEqual( { name: "to-slack", schedule: "every 2h", prompt: "Sum up.", destination: "gateway:slack", chat: "C2" } );
+	await expect.poll( () => saved ).toEqual( { name: "to-slack", schedule: "every 2h", prompt: "Sum up.", destination: "gateway:slack", chat: "C2", quiet: false } );
 } );
 
 test( "shows the reports, reads one, and asks before cleaning up", async( { page } ) => {

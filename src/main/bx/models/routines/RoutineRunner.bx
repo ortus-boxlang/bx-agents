@@ -188,7 +188,7 @@ class {
 	 * @return { started : true, status : ok | quiet | failed, error? }
 	 */
 	private struct function finish( required struct row, required any output, required array files ) {
-		if ( isQuiet( arguments.row ) && isSimpleValue( arguments.output ) && reFindNoCase( static.ALL_OK, arguments.output ) ) {
+		if ( isQuiet( arguments.row ) && reFindNoCase( static.ALL_OK, textOf( arguments.output ) ) ) {
 			variables.routines.settle( arguments.row.id, "quiet" )
 			return { started : true, status : "quiet" }
 		}
@@ -241,8 +241,19 @@ class {
 		if ( isNull( variables.notifier ) ) {
 			return { ok : true }
 		}
-		var text = isSimpleValue( arguments.output ) ? arguments.output & "" : ( isStruct( arguments.output ) ? ( arguments.output.content ?: jsonSerialize( arguments.output ) ) : arguments.output.toString() )
-		return variables.notifier.deliver( arguments.row, text, arguments.files )
+		return variables.notifier.deliver( arguments.row, textOf( arguments.output ), arguments.files )
+	}
+
+	/**
+	 * @output What a turn answered: text, a message, or anything else
+	 *
+	 * @return The words of it
+	 */
+	private string function textOf( required any output ) {
+		if ( isSimpleValue( arguments.output ) ) {
+			return arguments.output & ""
+		}
+		return isStruct( arguments.output ) ? ( arguments.output.content ?: jsonSerialize( arguments.output ) ) : arguments.output.toString()
 	}
 
 	private any function ownerOf( required struct row ) {
