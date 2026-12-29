@@ -43,6 +43,27 @@ class extends="testbox.system.BaseSpec" {
 
 		} )
 
+		describe( "a change to the list on a running agent", function() {
+
+			it( "swaps it in whole, and keeps the old chain when the new list cannot be made", function() {
+				var agent = aiAgent( name : "swap", model : new bxModules.bxai.models.runnables.AiModel( service : aiService( "mock" ) ) )
+				var wiring = new "models.guard.MiddlewareWiring@bxagents"()
+				wiring.attach( agent, [ "logging" ] )
+				var names = () => agent.getMiddleware().map( m => lcase( listLast( getMetadata( m ).name, "." ) ) )
+				var before = names()
+				var running = agent.getMiddleware()
+
+				expect( () => wiring.rewire( agent, [ "nope" ] ) ).toThrow()
+				expect( names() ).toBe( before )
+
+				wiring.rewire( agent, [ { maxToolCalls : { maxCalls : 2 } } ] )
+				expect( names() ).toInclude( "maxtoolcallsmiddleware" )
+				expect( names() ).notToInclude( "loggingmiddleware" )
+				expect( running.len() ).toBe( before.len() )
+			} )
+
+		} )
+
 		describe( "a guarded run", function() {
 
 			beforeEach( function() {
@@ -175,6 +196,18 @@ class extends="testbox.system.BaseSpec" {
 
 				expect( report.passed ).toBe( 4 )
 				expect( () => new "models.guard.GuardTest@bxagents"().run( [ { check : "nope" } ], settings ) ).toThrow( "BxAgents.InvalidDecisionTest" )
+			} )
+
+			it( "fails a test case when one of its questions got no answer", function() {
+				var settings = new bxagents.models.guard.GuardSettings().settings( { tools : [ "Unsafe?", "Costly?" ] } )
+				// the second answer of the two is taken away, and the first scores as the case expects
+				var half = data => data.result.getAnswers().delete( "risk2" )
+				var listening = bxagents.models.runtime.InterceptorRegistration::register( half, [ "afterAIDecide" ] )
+				try {
+					expect( () => new "models.guard.GuardTest@bxagents"().run( [ { check : "tools", input : "x", expect : "review" } ], settings ) ).toThrow()
+				} finally {
+					bxagents.models.runtime.InterceptorRegistration::unregister( listening )
+				}
 			} )
 
 			it( "keeps a marked check as a sample, counts every check, and suggests limits", function() {

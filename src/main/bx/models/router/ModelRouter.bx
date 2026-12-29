@@ -10,7 +10,7 @@ class {
 
 	static {
 		QUESTION = "q"
-		// the option that stands for the main agent; no sub-agent can be named this
+		// the option that stands for the main agent
 		MAIN = "main-agent"
 		ASK_AGENT = "Which one should answer the last message?"
 		ASK = "Which model should answer the last message? Earlier messages are context."
@@ -95,7 +95,12 @@ class {
 		if ( !options.count() ) {
 			return result
 		}
-		options[ static.MAIN ] = "Anything else, including greetings and general questions"
+		// a sub-agent may have any name, so the main agent's option steps aside for it
+		var main = static.MAIN
+		while ( options.keyExists( main ) ) {
+			main &= "-"
+		}
+		options[ main ] = "Anything else, including greetings and general questions"
 		try {
 			var response = new "models.decisions.DecisionRunner@bxagents"()
 				.decision()
@@ -107,7 +112,7 @@ class {
 			var chosen = response.getChoice( static.QUESTION )
 			result.score = response.getProbability( static.QUESTION )
 			if ( result.score >= variables.settings.minConfidence && options.keyExists( chosen ) ) {
-				result.agent = chosen == static.MAIN ? "" : chosen
+				result.agent = chosen == main ? "" : chosen
 				result.reason = "picked"
 			}
 		} catch ( any e ) {

@@ -42,7 +42,14 @@ class {
 	 */
 	any function rewire( required any agent, required array list ) {
 		lock name="bxagents-middleware" type="exclusive" timeout="30" {
+			// made and told they are attached before the agent's chain changes: a run that starts meanwhile finds
+			// the old chain whole, and a list that cannot be made leaves it in place
+			var added = makeList( arguments.list )
+			for ( var middleware in added ) {
+				middleware.onAttach( arguments.agent )
+			}
 			var kept = []
+			var removed = []
 			var position = 0
 			for ( var middleware in arguments.agent.getMiddleware() ) {
 				var kind = static.made[ identity( middleware ) ] ?: ""
@@ -51,16 +58,12 @@ class {
 					position = kept.len() + 1
 				}
 				if ( kind == "list" ) {
-					static.made.delete( identity( middleware ) )
+					removed.append( identity( middleware ) )
 				} else {
 					kept.append( middleware )
 				}
 			}
 			position = position ? position : kept.len() + 1
-			// attached one by one, so each is told it was attached, then moved to its place
-			arguments.agent.setMiddleware( [] )
-			addList( arguments.agent, arguments.list )
-			var added = arguments.agent.getMiddleware()
 			var chain = []
 			for ( var i = 1; i <= kept.len() + 1; i++ ) {
 				if ( i == position ) {
@@ -70,8 +73,14 @@ class {
 					chain.append( kept[ i ] )
 				}
 			}
-			// a new array, so a run already going keeps the chain it started with
+			// published once, as a new array, so a run already going keeps the chain it started with
 			arguments.agent.setMiddleware( chain )
+			for ( var id in removed ) {
+				static.made.delete( id )
+			}
+			for ( var middleware in added ) {
+				static.made[ identity( middleware ) ] = "list"
+			}
 		}
 		return arguments.agent
 	}
@@ -121,12 +130,20 @@ class {
 	 * @list A `middleware:` list
 	 */
 	private void function addList( required any agent, required array list ) {
-		var settings = new "models.guard.MiddlewareSettings@bxagents"()
-		for ( var item in arguments.list ) {
-			var middleware = make( settings.nameOf( item ), settings.optionsOf( item ) )
+		for ( var middleware in makeList( arguments.list ) ) {
 			arguments.agent.withMiddleware( middleware )
 			static.made[ identity( middleware ) ] = "list"
 		}
+	}
+
+	/**
+	 * @list A `middleware:` list
+	 *
+	 * @return The middleware it names, in order, not yet attached
+	 */
+	private array function makeList( required array list ) {
+		var settings = new "models.guard.MiddlewareSettings@bxagents"()
+		return arguments.list.map( item => make( settings.nameOf( item ), settings.optionsOf( item ) ) )
 	}
 
 	/**

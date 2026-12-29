@@ -42,6 +42,29 @@ class extends="testbox.system.BaseSpec" {
 
 		} )
 
+		describe( "how long runs are kept", function() {
+
+			it( "is what the web app saved, else the file's, for everything that prunes", function() {
+				var live = getModuleInfo( "bxai" ).settings
+				var saved = live.keyExists( "bxagents" ) ? { value : duplicate( live.bxagents ) } : {}
+				var db = getSystemSetting( "BXAGENTS_DB", "" )
+				var dir = replace( createTempDirectory( prefix = "bxagents-keep-" ), "\", "/", "all" )
+				createObject( "java", "java.lang.System" ).setProperty( "BXAGENTS_DB", dir & "/chat.db" )
+				try {
+					live.bxagents = { tracing : { keepDays : 30 } }
+					var overrides = new bxagents.models.settings.AppOverrides()
+					expect( overrides.keepDays() ).toBe( 30 )
+					new bxagents.models.router.SettingsStore( bxagents.models.store.ChatStore::forFile( dir & "/chat.db" ) ).save( "tracing", { keepDays : 90 }, "ana" )
+					expect( overrides.keepDays() ).toBe( 90 )
+				} finally {
+					len( db ) ? createObject( "java", "java.lang.System" ).setProperty( "BXAGENTS_DB", db ) : createObject( "java", "java.lang.System" ).clearProperty( "BXAGENTS_DB" )
+					saved.count() ? ( live.bxagents = saved.value ) : live.delete( "bxagents" )
+					directoryDelete( dir, true )
+				}
+			} )
+
+		} )
+
 		describe( "the middleware list", function() {
 
 			it( "knows retry and checks its numbers", function() {

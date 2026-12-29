@@ -148,12 +148,14 @@ class {
 			default:
 				guard.wrapLLMCall( {}, () => { return { "choices" : [ { "message" : { "content" : text } } ] } } )
 		}
-		var entry = new "models.guard.GuardMiddleware@bxagents"().worst( guard.getAuditTrail() )
-		// a check that could not be made is not a pass, whatever was expected
-		if ( entry.probability < 0 ) {
-			fail( "The decision model did not answer: #entry.error ?: 'no reason given'#" )
+		var trail = guard.getAuditTrail()
+		// a question that could not be asked is not a pass, whatever was expected and whatever the others answered
+		for ( var asked in trail ) {
+			if ( asked.probability < 0 ) {
+				fail( "The decision model did not answer: #asked.error ?: 'no reason given'#" )
+			}
 		}
-		return entry
+		return new "models.guard.GuardMiddleware@bxagents"().worst( trail )
 	}
 
 	/**

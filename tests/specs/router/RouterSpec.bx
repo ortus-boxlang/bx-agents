@@ -104,6 +104,18 @@ class extends="testbox.system.BaseSpec" {
 				}
 			} )
 
+			it( "can pick a sub-agent that is named like the main agent's option", function() {
+				var settings = new bxagents.models.router.RouterSettings().effective()
+				var scripted = data => data.decisionRequest.getProviderOptions().mockAnswers = { q : "main-agent" }
+				var registered = bxagents.models.runtime.InterceptorRegistration::register( scripted, [ "beforeAIDecide" ] )
+				try {
+					var choice = new bxagents.models.router.ModelRouter( settings ).pickAgent( [ "hello" ], [ { name : "main-agent", description : "Its own", chosen : true } ] )
+					expect( choice.agent ).toBe( "main-agent" )
+				} finally {
+					bxagents.models.runtime.InterceptorRegistration::unregister( registered )
+				}
+			} )
+
 			it( "switches profile from one message of a conversation to the next", function() {
 				// the mock decision model is told which profile each message is for
 				var wanted = { value : "coder" }

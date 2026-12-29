@@ -159,7 +159,7 @@ export function routinesPage() {
 		 * @returns {boolean} True when it is another owner's, seen by an admin
 		 */
 		othersRoutine( r ) {
-			return this.admin && !!r.ownerId;
+			return this.admin && !!r.ownerId && !r.mine;
 		},
 
 		/**
@@ -208,7 +208,12 @@ export function routinesPage() {
 		 */
 		async review( r ) {
 			this.approval = { open: true, name: r.name, threadId: r.approvalThread, actions: [], busy: true, error: "" };
+			const dialog = this.approval;
 			const result = await this.$api.get( "/pending?threadId=" + encodeURIComponent( r.approvalThread ) );
+			// closed, or another run's by now: this reply is not for what is on screen
+			if ( this.approval !== dialog || !dialog.open ) {
+				return;
+			}
 			this.approval.busy = false;
 			if ( !result.ok || !result.data.pending ) {
 				this.approval.error = result.error || "Nothing is waiting for you on this run.";
@@ -223,26 +228,35 @@ export function routinesPage() {
 		 * @param {string} decision approve | reject
 		 */
 		async answer( decision ) {
-			this.approval.busy = true;
+			const dialog = this.approval;
+			dialog.busy = true;
 			let failure = "";
 			const outcome = await this.$sse( "/resume", {
-				body    : { threadId: this.approval.threadId, decision, routine: true },
+				body    : { threadId: dialog.threadId, decision, routine: true },
 				onEvent : ( name, data ) => {
 					if ( name === "error" ) {
 						failure = ( data && data.message ) || "Something went wrong.";
 					}
 				}
 			} );
-			this.approval.busy = false;
+			// the dialog may be closed, or another run's, by now: only its own is touched
+			const shown = this.approval === dialog && dialog.open;
+			dialog.busy = false;
 			if ( !outcome.ok ) {
-				this.approval.error = outcome.error || "That did not work.";
+				if ( shown ) {
+					dialog.error = outcome.error || "That did not work.";
+				} else {
+					this.$toast.success( dialog.name + ": " + ( outcome.error || "That did not work." ) );
+				}
 				return;
 			}
-			this.approval.open = false;
+			if ( shown ) {
+				dialog.open = false;
+			}
 			if ( decision === "approve" && !failure ) {
-				this.$toast.success( "Approved " + this.approval.name + "." );
+				this.$toast.success( "Approved " + dialog.name + "." );
 			} else {
-				this.$toast.success( failure || "Denied " + this.approval.name + "." );
+				this.$toast.success( failure || "Denied " + dialog.name + "." );
 			}
 			await this.load();
 		},

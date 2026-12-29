@@ -101,7 +101,8 @@ class {
 	// --------------------------------------------------------------------------
 
 	/**
-	 * Every name in router.agents.from must be a sub-agent of the project.
+	 * Every name in router.agents.from must be a sub-agent the main agent declares in `subAgents`: only those are
+	 * attached to it.
 	 *
 	 * @discovery The raw discovery struct from ProjectDiscoverer.discover()
 	 * @resolvedConfig The resolved root settings
@@ -115,7 +116,8 @@ class {
 		var resolver = new "models.build.AgentConfigResolver@bxagents"()
 		var generator = new "models.build.generators.ColdBoxAppGenerator@bxagents"()
 		var known = []
-		for ( var subagent in ( arguments.discovery.subagents ?: [] ) ) {
+		var declared = arguments.resolvedConfig.subAgents ?: []
+		for ( var subagent in ( arguments.discovery.subagents ?: [] ).filter( s => declared.containsNoCase( s.name ) ) ) {
 			try {
 				known.append( generator.resolveAgentName( resolver.resolve( projectRoot = subagent.path ) ) )
 			} catch ( any e ) {
@@ -125,7 +127,7 @@ class {
 		}
 		for ( var name in block.agents.from ) {
 			if ( isSimpleValue( name ) && !known.containsNoCase( name ) ) {
-				arguments.errors.append( "Agent.yml: router.agents names [#name#], and there is no sub-agent by that name#known.len() ? '. You have: ' & known.toList( ', ' ) : ''#" )
+				arguments.errors.append( "Agent.yml: router.agents names [#name#], which is not one of the main agent's subAgents#known.len() ? '. It has: ' & known.toList( ', ' ) : ''#" )
 			}
 		}
 	}

@@ -150,6 +150,10 @@ class extends="testbox.system.BaseSpec" {
 					var all = routines.list( root, true ).data().routines;
 					expect( all.map( r => r.name ).sort( "text" ) ).toBe( [ "ada-one", "bob-one" ] );
 					expect( all[ 1 ].keyExists( "ownerId" ) ).toBeTrue();
+					// the admin's own is told apart from the others, so the web app lets them approve it
+					make( who = root, name = "root-one" );
+					var mine = routines.list( root, true ).data().routines.filter( r => r.mine ).map( r => r.name );
+					expect( mine ).toBe( [ "root-one" ] );
 				} );
 
 				it( "hides someone else's routine as if it did not exist", function() {

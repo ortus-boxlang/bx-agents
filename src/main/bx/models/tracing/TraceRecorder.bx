@@ -73,20 +73,24 @@ class {
 		safely( () => {
 			static.marks.delete( data.runId )
 			static.unpaired.delete( data.runId )
-			store().finish( {
-				runId       : data.runId,
-				parentRunId : data.parentRunId,
-				agent       : data.agentName,
-				userId      : data.userId,
-				threadId    : TurnRunner::unscope( data.threadId ),
-				status      : data.status,
-				ms          : data.ms,
-				errorType   : data.errorType
-			} )
-			if ( data.status == "error" ) {
-				new "models.logs.Logger@bxagents"().write( "agent", "error", "Run failed (#data.errorType#) run=#data.runId#", data.agentName )
+			try {
+				store().finish( {
+					runId       : data.runId,
+					parentRunId : data.parentRunId,
+					agent       : data.agentName,
+					userId      : data.userId,
+					threadId    : TurnRunner::unscope( data.threadId ),
+					status      : data.status,
+					ms          : data.ms,
+					errorType   : data.errorType
+				} )
+				if ( data.status == "error" ) {
+					new "models.logs.Logger@bxagents"().write( "agent", "error", "Run failed (#data.errorType#) run=#data.runId#", data.agentName )
+				}
+			} finally {
+				// the thread must not keep the id of a run that is over, whatever could not be written
+				new "models.logs.Logger@bxagents"().runEnded( data.runId, data.status == "error" )
 			}
-			new "models.logs.Logger@bxagents"().runEnded( data.runId, data.status == "error" )
 		} )
 	}
 
@@ -211,9 +215,7 @@ class {
 			return
 		}
 		static.prunedOn = today
-		var saved = new "models.settings.AppOverrides@bxagents"().load( "tracing" )
-		var days = saved.keepDays ?: ( getModuleInfo( "bxai" ).settings.bxagents.tracing.keepDays ?: 30 )
-		store().prune( days )
+		store().prune( new "models.settings.AppOverrides@bxagents"().keepDays() )
 	}
 
 	/**
