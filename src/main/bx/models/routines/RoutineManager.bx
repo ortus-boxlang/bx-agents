@@ -42,22 +42,22 @@ class {
 	 *
 	 * @return An Outcome: { routine : summary }
 	 */
-	any function create( required any who, required string name, required string cadence, required string prompt, string destination = "", string chat = "" ) {
+	any function create( required any who, required string name, required string cadence, required string prompt, string destination = "", string chat = "", any quiet = false ) {
 		var where = whereTo( arguments.who, arguments.destination, arguments.chat )
 		if ( !where.succeeded() ) {
 			return where
 		}
-		return variables.service.create( arguments.who, arguments.name, arguments.cadence, arguments.prompt, where.data().destination, where.data().destinationChat )
+		return variables.service.create( arguments.who, arguments.name, arguments.cadence, arguments.prompt, where.data().destination, where.data().destinationChat, arguments.quiet )
 	}
 
 	/**
-	 * @fields { schedule?, prompt?, destination?, chat? }
+	 * @fields { schedule?, prompt?, destination?, chat?, quiet? }
 	 *
 	 * @return An Outcome: { routine : summary }
 	 */
 	any function update( required any who, required string ref, required struct fields ) {
 		var changes = {}
-		for ( var key in [ "schedule", "prompt" ] ) {
+		for ( var key in [ "schedule", "prompt", "quiet" ] ) {
 			if ( arguments.fields.keyExists( key ) ) {
 				changes[ key ] = arguments.fields[ key ]
 			}

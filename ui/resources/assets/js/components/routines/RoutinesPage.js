@@ -10,6 +10,7 @@ import { seenText } from "../admin/GatewaysPage.js";
 
 export const ROUTINE_STATES = {
 	"ok"                    : { kind: "ok", icon: "check-circle" },
+	"ok, nothing to report" : { kind: "ok", icon: "check-circle" },
 	"failed last time"      : { kind: "bad", icon: "warning-circle" },
 	"paused after failures" : { kind: "bad", icon: "pause" },
 	"paused"                : { kind: "", icon: "pause" },
@@ -34,7 +35,7 @@ export function routineSummary( rows ) {
 	const count = test => rows.filter( test ).length;
 	return [
 		{ kind: "", icon: "stack", text: rows.length + " routine" + ( rows.length === 1 ? "" : "s" ) },
-		{ kind: "ok", icon: "check-circle", text: count( r => r.statusText === "ok" ) + " ok" },
+		{ kind: "ok", icon: "check-circle", text: count( r => r.statusText.startsWith( "ok" ) ) + " ok" },
 		{ kind: "warn", icon: "hand-palm", text: count( r => r.statusText === "waiting for approval" ) + " waiting for approval" },
 		{ kind: "bad", icon: "warning-circle", text: count( needsAttention ) + " needs attention" },
 		{ kind: "", icon: "pause", text: count( r => !r.enabled ) + " paused" }
@@ -71,7 +72,7 @@ export function routinesPage() {
 		/** @type {Array<object>} The gateways, for where an answer goes */
 		gateways  : [],
 		/** @type {object} The editor dialog */
-		editor    : { open: false, ref: "", name: "", schedule: "", prompt: "", where: "routine", chat: "", chatTyped: "", reading: "", readingBad: false, error: "", saving: false },
+		editor    : { open: false, ref: "", name: "", schedule: "", prompt: "", where: "routine", chat: "", chatTyped: "", quiet: false, reading: "", readingBad: false, error: "", saving: false },
 		/** @type {object} The reports dialog */
 		reports   : { open: false, ref: "", name: "", files: [], text: "", showing: false, days: 30, note: "" },
 
@@ -205,6 +206,7 @@ export function routinesPage() {
 				where      : r && r.destination !== "routine" ? r.destination : "routine",
 				chat       : r ? String( r.destinationChat || "" ) : "",
 				chatTyped  : r ? String( r.destinationChat || "" ) : "",
+				quiet      : !!( r && r.quiet ),
 				reading    : "",
 				readingBad : false,
 				error      : "",
@@ -256,7 +258,7 @@ export function routinesPage() {
 		/** Saves the routine in the editor. */
 		async save() {
 			const e = this.editor;
-			const body = { name: e.ref || e.name.trim(), schedule: e.schedule.trim(), prompt: e.prompt, destination: e.where };
+			const body = { name: e.ref || e.name.trim(), schedule: e.schedule.trim(), prompt: e.prompt, destination: e.where, quiet: e.quiet };
 			if ( e.where !== "routine" ) {
 				body.chat = this.chats.length ? e.chat : e.chatTyped.trim();
 			}

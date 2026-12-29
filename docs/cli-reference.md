@@ -1503,6 +1503,7 @@ bxAgents routines clean <name> [--older-than=30d | --all] [--yes]
 | `--prompt=<text>` | Message to send to the agent. |
 | `--destination=<target>` | routine or gateway:<name>. |
 | `--chat=<id>` | Gateway chat to deliver to. |
+| `--quiet=<true\|false>` | Send the answer only when something needs attention. |
 | `--older-than=<age>` | Report age for clean, such as 30d. |
 | `--all` | List every owner's routines, or clean all reports. |
 | `--yes` | Confirm deleting a routine or cleaning reports. |

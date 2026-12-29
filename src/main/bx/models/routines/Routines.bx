@@ -18,6 +18,8 @@ import bxModules.bxagents.models.util.NameRules;
 class {
 
 	static {
+		// what a value for quiet that is not yes or no is told
+		QUIET_PROBLEM = "quiet must be true or false."
 		NAME_MAX      = 40
 		PREVIEW       = 200
 		// failures in a row after which a routine pauses itself
@@ -117,10 +119,11 @@ class {
 	 * @prompt What to tell the agent when it fires
 	 * @destination routine, or gateway:<name> (the tools resolve it first, see Destinations)
 	 * @destinationChat The chat on that chat app
+	 * @quiet Send the answer only when something needs attention
 	 *
 	 * @return An Outcome: { routine : summary }
 	 */
-	any function create( required any caller, required string name, required string cadence, required string prompt, string destination = "routine", string destinationChat = "" ) {
+	any function create( required any caller, required string name, required string cadence, required string prompt, string destination = "routine", string destinationChat = "", any quiet = false ) {
 		if ( !variables.settings.enabled ) {
 			return notOn()
 		}
@@ -140,6 +143,9 @@ class {
 		if ( len( whereTo ) ) {
 			return Outcome::failed( "bad_request", whereTo )
 		}
+		if ( !isBoolean( arguments.quiet ) ) {
+			return Outcome::failed( "bad_request", static.QUIET_PROBLEM )
+		}
 		var mine = variables.store.rows( "SELECT name FROM routines WHERE ownerId = :owner", { owner : arguments.caller.id() } )
 		if ( mine.filter( r => compareNoCase( r.name, routineName ) == 0 ).len() ) {
 			return Outcome::failed( "conflict", "You already have a routine named [#routineName#]. Change that one, or choose another name." )
@@ -150,19 +156,19 @@ class {
 		var now = variables.clock()
 		var id = createUUID()
 		variables.store.exec(
-			"INSERT INTO routines ( id, ownerId, name, schedule, prompt, destination, destinationChat, enabled, status, nextRunAt, createdAt, updatedAt ) VALUES ( :id, :owner, :name, :schedule, :prompt, :destination, :chat, 1, 'idle', :next, :now, :now )",
-			{ id : id, owner : arguments.caller.id(), name : routineName, schedule : checked.value, prompt : trim( arguments.prompt ), destination : lCase( trim( arguments.destination ) ), chat : trim( arguments.destinationChat ), next : big( nextRun( checked.value, now ) ), now : big( now ) }
+			"INSERT INTO routines ( id, ownerId, name, schedule, prompt, destination, destinationChat, quiet, enabled, status, nextRunAt, createdAt, updatedAt ) VALUES ( :id, :owner, :name, :schedule, :prompt, :destination, :chat, :quiet, 1, 'idle', :next, :now, :now )",
+			{ id : id, owner : arguments.caller.id(), name : routineName, schedule : checked.value, prompt : trim( arguments.prompt ), destination : lCase( trim( arguments.destination ) ), chat : trim( arguments.destinationChat ), quiet : arguments.quiet ? 1 : 0, next : big( nextRun( checked.value, now ) ), now : big( now ) }
 		)
 		Logger::log( "routines", "info", "Created [#routineName#] (#checked.value#)", arguments.caller.id() )
 		return get( arguments.caller, routineName )
 	}
 
 	/**
-	 * Changes a routine's schedule, its prompt, or both.
+	 * Changes what is named in fields and keeps the rest.
 	 *
 	 * @caller The Caller
 	 * @ref The routine
-	 * @fields { schedule?, prompt?, destination?, destinationChat? }
+	 * @fields { schedule?, prompt?, destination?, destinationChat?, quiet? }
 	 *
 	 * @return An Outcome: { routine : summary }
 	 */
@@ -174,8 +180,15 @@ class {
 		if ( isNull( found ) ) {
 			return missing( arguments.ref )
 		}
-		if ( !arguments.fields.keyExists( "schedule" ) && !arguments.fields.keyExists( "prompt" ) && !arguments.fields.keyExists( "destination" ) ) {
-			return Outcome::failed( "bad_request", "Say what to change: the schedule, the prompt or where the answer goes." )
+		if ( !arguments.fields.keyExists( "schedule" ) && !arguments.fields.keyExists( "prompt" ) && !arguments.fields.keyExists( "destination" ) && !arguments.fields.keyExists( "quiet" ) ) {
+			return Outcome::failed( "bad_request", "Say what to change: the schedule, the prompt, where the answer goes or whether it is quiet." )
+		}
+		var quiet = found.quiet
+		if ( arguments.fields.keyExists( "quiet" ) ) {
+			if ( !isBoolean( arguments.fields.quiet ) ) {
+				return Outcome::failed( "bad_request", static.QUIET_PROBLEM )
+			}
+			quiet = arguments.fields.quiet ? 1 : 0
 		}
 		var cadence = found.schedule
 		var prompt = found.prompt
@@ -205,8 +218,8 @@ class {
 		}
 		var now = variables.clock()
 		variables.store.exec(
-			"UPDATE routines SET schedule = :schedule, prompt = :prompt, destination = :destination, destinationChat = :chat, nextRunAt = :next, updatedAt = :now WHERE id = :id",
-			{ schedule : cadence, prompt : prompt, destination : destination, chat : destinationChat, next : big( nextRun( cadence, now ) ), now : big( now ), id : found.id }
+			"UPDATE routines SET schedule = :schedule, prompt = :prompt, destination = :destination, destinationChat = :chat, quiet = :quiet, nextRunAt = :next, updatedAt = :now WHERE id = :id",
+			{ schedule : cadence, prompt : prompt, destination : destination, chat : destinationChat, quiet : quiet, next : big( nextRun( cadence, now ) ), now : big( now ), id : found.id }
 		)
 		Logger::log( "routines", "info", "Changed [#found.name#]", found.ownerId )
 		return get( arguments.caller, found.id )
@@ -310,7 +323,7 @@ class {
 	 * Ends a run, however it ended. Works out the next time, counts failures, and pauses a routine that failed too often.
 	 *
 	 * @id The routine's id
-	 * @status ok or failed
+	 * @status ok, quiet (ok, with nothing to report) or failed
 	 * @error What went wrong, when it failed
 	 *
 	 * @return { paused : true when this failure paused the routine }
@@ -322,8 +335,9 @@ class {
 		}
 		var row = rows[ 1 ]
 		var now = variables.clock()
-		var failures = arguments.status == "ok" ? 0 : row.failures + 1
-		var pauses = arguments.status != "ok" && failures >= static.MAX_FAILURES
+		var good = arguments.status != "failed"
+		var failures = good ? 0 : row.failures + 1
+		var pauses = !good && failures >= static.MAX_FAILURES
 		variables.store.exec(
 			"UPDATE routines SET status = 'idle', threadId = '', waitingSince = NULL, lastStatus = :status, lastError = :error, failures = :failures, enabled = :enabled, nextRunAt = :next, updatedAt = :now WHERE id = :id",
 			{
@@ -336,7 +350,7 @@ class {
 				id       : arguments.id
 			}
 		)
-		if ( arguments.status == "ok" ) {
+		if ( good ) {
 			Logger::log( "routines", "info", "Ran [#row.name#]", row.ownerId )
 		} else {
 			Logger::log( "routines", "error", "[#row.name#] failed (#failures# in a row): #arguments.error#", row.ownerId )
@@ -509,6 +523,7 @@ class {
 			failures    : row.failures,
 			destination : row.destination,
 			destinationChat : row.destinationChat,
+			quiet       : row.quiet == 1,
 			conversationId : Routines::conversationIdOf( row ),
 			promptPreview : len( row.prompt ) > static.PREVIEW ? left( row.prompt, static.PREVIEW ) & "..." : row.prompt
 		}
@@ -531,6 +546,9 @@ class {
 		}
 		if ( row.lastStatus == "failed" ) {
 			return "failed last time"
+		}
+		if ( row.lastStatus == "quiet" ) {
+			return "ok, nothing to report"
 		}
 		return row.lastStatus == "ok" ? "ok" : "not run yet"
 	}
