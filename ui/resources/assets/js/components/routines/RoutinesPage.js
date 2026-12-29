@@ -53,6 +53,19 @@ export function routineLine( r ) {
 }
 
 /**
+ * @param {Array<object>} pending The pendingActions of GET /pending
+ *
+ * @returns {Array<{ name: string, args: string, reason: string }>} What each call is, to show
+ */
+export function approvalActions( pending ) {
+	return ( pending || [] ).map( a => ( {
+		name   : a.toolName || a.name || a.tool || "action",
+		args   : a.toolArgs && Object.keys( a.toolArgs ).length ? JSON.stringify( a.toolArgs ) : "",
+		reason : a.reason || ""
+	} ) );
+}
+
+/**
  * @returns {object} Alpine component state and actions
  */
 export function routinesPage() {
@@ -74,6 +87,8 @@ export function routinesPage() {
 		/** @type {object} The editor dialog */
 		editor    : { open: false, ref: "", name: "", schedule: "", prompt: "", where: "routine", chat: "", chatTyped: "", quiet: false, reading: "", readingBad: false, error: "", saving: false },
 		/** @type {object} The reports dialog */
+		/** @type {object} The approval dialog of a waiting run */
+		approval  : { open: false, name: "", threadId: "", actions: [], busy: false, error: "" },
 		reports   : { open: false, ref: "", name: "", files: [], text: "", showing: false, days: 30, note: "" },
 
 		/** @returns {string[]} The owners of the routines */
@@ -184,6 +199,52 @@ export function routinesPage() {
 			if ( await this.$confirm( { title: "Delete the routine " + r.name + "?", body: "Its reports are kept.", danger: true } ) ) {
 				await this.act( "/routines/delete", r, "Deleted " + r.name + "." );
 			}
+		},
+
+		/**
+		 * Shows what a waiting run wants to do.
+		 *
+		 * @param {object} r The routine
+		 */
+		async review( r ) {
+			this.approval = { open: true, name: r.name, threadId: r.approvalThread, actions: [], busy: true, error: "" };
+			const result = await this.$api.get( "/pending?threadId=" + encodeURIComponent( r.approvalThread ) );
+			this.approval.busy = false;
+			if ( !result.ok || !result.data.pending ) {
+				this.approval.error = result.error || "Nothing is waiting for you on this run.";
+				return;
+			}
+			this.approval.actions = approvalActions( result.data.pendingActions );
+		},
+
+		/**
+		 * Answers it: the rest of the run is followed here, and its answer goes where the routine's answers go.
+		 *
+		 * @param {string} decision approve | reject
+		 */
+		async answer( decision ) {
+			this.approval.busy = true;
+			let failure = "";
+			const outcome = await this.$sse( "/resume", {
+				body    : { threadId: this.approval.threadId, decision, routine: true },
+				onEvent : ( name, data ) => {
+					if ( name === "error" ) {
+						failure = ( data && data.message ) || "Something went wrong.";
+					}
+				}
+			} );
+			this.approval.busy = false;
+			if ( !outcome.ok ) {
+				this.approval.error = outcome.error || "That did not work.";
+				return;
+			}
+			this.approval.open = false;
+			if ( decision === "approve" && !failure ) {
+				this.$toast.success( "Approved " + this.approval.name + "." );
+			} else {
+				this.$toast.success( failure || "Denied " + this.approval.name + "." );
+			}
+			await this.load();
 		},
 
 		/** @param {object} r The routine */
