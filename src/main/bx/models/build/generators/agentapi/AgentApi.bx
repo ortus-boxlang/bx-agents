@@ -835,13 +835,23 @@ class {
 	}
 
 	/**
+	 * Deletes a guard test sample. Body: { id }. Admin only.
+	 */
+	function deleteGuardSample( event, rc, prc ) {
+		if ( refused( event ) ) {
+			return
+		}
+		answer( event, service().deleteGuardSample( callerOf( event ), bodyOf( event ) ) )
+	}
+
+	/**
 	 * The audit lines, newest first. Admin only.
 	 */
 	function audit( event, rc, prc ) {
 		if ( refused( event ) ) {
 			return
 		}
-		answer( event, service().audit( callerOf( event ) ) )
+		answer( event, service().audit( callerOf( event ), { days : rc.days ?: 0, actor : toString( rc.actor ?: "" ) } ) )
 	}
 
 	/**

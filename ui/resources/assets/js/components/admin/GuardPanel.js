@@ -122,28 +122,79 @@ export function guardPanel() {
 }
 
 /**
- * The Review tab of the Decisions page (admin): GET /guard/review and POST /guard/review/mark.
+ * @param {object} counts { checked, blocked, asked, wouldBlock, wouldAsk }
+ *
+ * @returns {string} The last 7 days in words, or "" before anything was checked
+ */
+export function countsText( counts ) {
+	if ( !counts || !counts.checked ) {
+		return "";
+	}
+	const parts = [ counts.checked.toLocaleString( "en-US" ) + " checked" ];
+	[
+		[
+			"blocked",
+			"blocked"
+		],
+		[
+			"asked",
+			"asked"
+		],
+		[
+			"wouldBlock",
+			"would block"
+		],
+		[
+			"wouldAsk",
+			"would ask"
+		]
+	].forEach( ( [
+		key,
+		words
+	] ) => {
+		if ( counts[ key ] ) {
+			parts.push( counts[ key ].toLocaleString( "en-US" ) + " " + words );
+		}
+	} );
+	return "Last 7 days: " + parts.join( ", " );
+}
+
+/**
+ * The Review tab of the Decisions page (admin): GET /guard/review, POST /guard/review/mark and
+ * POST /guard/samples/delete.
  *
  * @returns {object} Alpine component state and actions
  */
 export function reviewPanel() {
 	return {
 		/** @type {Array<object>} What was held or blocked, newest first */
-		checks : [],
+		checks  : [],
+		/** @type {object} The last 7 days, counted */
+		counts  : {},
+		/** @type {Array<object>} The marked checks kept as test samples */
+		samples : [],
 		/** @type {boolean} True while loading */
-		busy   : false,
+		busy    : false,
 		/** @type {string} Why it did not work */
-		status : "",
+		status  : "",
 
 		actionText,
 		scoreText,
+		countsText,
 
-		/** Loads the checks. */
-		async init() {
+		/** Loads the checks when the tab opens. */
+		init() {
+			return this.load();
+		},
+
+		/** Loads the checks, the counts and the samples. */
+		async load() {
 			this.busy = true;
 			const result = await this.$api.get( "/guard/review" );
 			this.busy = false;
 			this.checks = result.ok ? result.data.checks || [] : [];
+			this.counts = result.ok ? result.data.counts || {} : {};
+			this.samples = result.ok ? result.data.samples || [] : [];
 			this.status = result.ok ? "" : result.error || "Could not load the checks.";
 		},
 
@@ -155,7 +206,16 @@ export function reviewPanel() {
 			const result = await this.$api.post( "/guard/review/mark", { id: check.id, correct } );
 			this.status = result.ok ? "" : result.error || "Could not save that.";
 			if ( result.ok ) {
-				check.verdict = correct ? "correct" : "wrong";
+				await this.load();
+			}
+		},
+
+		/** @param {object} sample The sample to delete */
+		async removeSample( sample ) {
+			const result = await this.$api.post( "/guard/samples/delete", { id: sample.id } );
+			this.status = result.ok ? "" : result.error || "Could not delete that.";
+			if ( result.ok ) {
+				this.samples = this.samples.filter( ( other ) => other.id !== sample.id );
 			}
 		}
 	};

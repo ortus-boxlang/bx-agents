@@ -4,6 +4,16 @@
 class {
 
 	/**
+	 * @store A ChatStore to write to; omit for the app's own
+	 */
+	function init( any store ) {
+		if ( !isNull( arguments.store ) ) {
+			variables.store = arguments.store
+		}
+		return this
+	}
+
+	/**
 	 * Writes a line. Auditing must never break what it records, so a failure is only logged.
 	 *
 	 * @actor Who: a person's id, or "guard"
@@ -15,7 +25,8 @@ class {
 	 */
 	void function record( required string actor, required string action, string target = "", string runId = "", string outcome = "ok", string reason = "" ) {
 		try {
-			new "models.notes.NotesWiring@bxagents"().store().exec(
+			var target = variables.keyExists( "store" ) ? variables.store : new "models.notes.NotesWiring@bxagents"().store()
+			target.exec(
 				"INSERT INTO audit ( at, actor, action, target, runId, outcome, reason ) VALUES ( :at, :actor, :action, :target, :runId, :outcome, :reason )",
 				{
 					at      : dateTimeFormat( now(), "yyyy-MM-dd HH:mm:ss" ),

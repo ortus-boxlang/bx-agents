@@ -276,6 +276,15 @@ class {
 				statements : [
 					"ALTER TABLE routines ADD COLUMN quiet INTEGER NOT NULL DEFAULT 0"
 				]
+			},
+			{
+				// how many calls the guard checked each day (numbers only), and the checks an admin marked, kept as test
+				// samples until an admin deletes them (see models/guard/GuardStore)
+				version    : 21,
+				statements : [
+					"CREATE TABLE IF NOT EXISTS guard_counts ( day VARCHAR(10) NOT NULL, action VARCHAR(16) NOT NULL, shadow INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL DEFAULT 0, PRIMARY KEY ( day, action, shadow ) )",
+					"CREATE TABLE IF NOT EXISTS guard_samples ( id VARCHAR(64) NOT NULL PRIMARY KEY, at DATETIME NOT NULL, stage VARCHAR(16) NOT NULL, toolName VARCHAR(255) NOT NULL DEFAULT '', content TEXT NOT NULL, expected VARCHAR(16) NOT NULL, markedBy VARCHAR(255) NOT NULL DEFAULT '' )"
+				]
 			}
 		]
 	}

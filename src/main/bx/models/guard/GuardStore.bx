@@ -1,6 +1,7 @@
 /**
  * What the guard held or blocked (or would have, in shadow mode), kept in the chat database so an admin can mark each
- * one right or wrong. This is the only place the guard keeps content, and only for 30 days.
+ * one right or wrong. These and the marked samples are the only places the guard keeps content: a check for 30 days, a
+ * sample until an admin deletes it. It also counts how many calls were checked each day.
  */
 class {
 
@@ -77,20 +78,115 @@ class {
 	 * @return False when there is no such check
 	 */
 	boolean function mark( required string id, required boolean correct, required string actor ) {
-		if ( !variables.store.rows( "SELECT id FROM guard_checks WHERE id = :id", { id : arguments.id } ).len() ) {
+		var found = variables.store.rows( "SELECT stage, toolName, action, content FROM guard_checks WHERE id = :id", { id : arguments.id } )
+		if ( !found.len() ) {
 			return false
 		}
 		variables.store.exec(
 			"UPDATE guard_checks SET verdict = :verdict, reviewedBy = :actor WHERE id = :id",
 			{ id : arguments.id, verdict : arguments.correct ? "correct" : "wrong", actor : left( arguments.actor, 255 ) }
 		)
+		keepSample( arguments.id, found[ 1 ], arguments.correct ? found[ 1 ].action : "allow", arguments.actor )
 		return true
+	}
+
+	/**
+	 * Counts one check, whatever it decided.
+	 *
+	 * @action allow, review or reject
+	 * @shadow Whether the guard was only recording
+	 */
+	void function count( required string action, required boolean shadow ) {
+		var key = { day : dateTimeFormat( now(), "yyyy-MM-dd" ), action : arguments.action, shadow : arguments.shadow ? 1 : 0 }
+		var where = "WHERE day = :day AND action = :action AND shadow = :shadow"
+		if ( !variables.store.rows( "SELECT total FROM guard_counts #where#", key ).len() ) {
+			try {
+				variables.store.exec( "INSERT INTO guard_counts ( day, action, shadow, total ) VALUES ( :day, :action, :shadow, 0 )", key )
+			} catch ( any e ) {
+				// another request made today's row first
+			}
+		}
+		variables.store.exec( "UPDATE guard_counts SET total = total + 1 #where#", key )
+	}
+
+	/**
+	 * @days How many days back, today included
+	 *
+	 * @return { checked, blocked, asked, wouldBlock, wouldAsk }
+	 */
+	struct function counts( numeric days = 7 ) {
+		var out = { "checked" : 0, "blocked" : 0, "asked" : 0, "wouldBlock" : 0, "wouldAsk" : 0 }
+		var since = dateTimeFormat( dateAdd( "d", 1 - arguments.days, now() ), "yyyy-MM-dd" )
+		for ( var row in variables.store.rows( "SELECT action, shadow, SUM( total ) AS n FROM guard_counts WHERE day >= :since GROUP BY action, shadow", { since : since } ) ) {
+			out.checked += row.n
+			if ( row.action != "allow" ) {
+				var blocked = row.action == "reject"
+				var key = row.shadow == 1 ? ( blocked ? "wouldBlock" : "wouldAsk" ) : ( blocked ? "blocked" : "asked" )
+				out[ key ] += row.n
+			}
+		}
+		return out
+	}
+
+	/**
+	 * @return The test samples, newest first: [ { id, at, stage, toolName, content, expect, markedBy } ]
+	 */
+	array function samples() {
+		return variables.store.rows( "SELECT * FROM guard_samples ORDER BY at DESC" ).map( r => {
+			return {
+				"id"       : r.id,
+				"at"       : toString( r.at ),
+				"stage"    : r.stage,
+				"toolName" : r.toolName,
+				"content"  : r.content,
+				"expect"   : r.expected,
+				"markedBy" : r.markedBy
+			}
+		} )
+	}
+
+	/**
+	 * @id The sample, which has the id of the check it came from
+	 *
+	 * @return False when there is no such sample
+	 */
+	boolean function removeSample( required string id ) {
+		if ( !variables.store.rows( "SELECT id FROM guard_samples WHERE id = :id", { id : arguments.id } ).len() ) {
+			return false
+		}
+		variables.store.exec( "DELETE FROM guard_samples WHERE id = :id", { id : arguments.id } )
+		return true
+	}
+
+	/**
+	 * Copies a marked check into the samples; marking it again replaces the sample.
+	 *
+	 * @id The check
+	 * @check Its row
+	 * @expected What the guard should decide: allow, review or reject
+	 * @actor Who marked it
+	 */
+	private void function keepSample( required string id, required struct check, required string expected, required string actor ) {
+		variables.store.exec( "DELETE FROM guard_samples WHERE id = :id", { id : arguments.id } )
+		variables.store.exec(
+			"INSERT INTO guard_samples ( id, at, stage, toolName, content, expected, markedBy ) VALUES ( :id, :at, :stage, :toolName, :content, :expected, :markedBy )",
+			{
+				id       : arguments.id,
+				at       : stamp( now() ),
+				stage    : arguments.check.stage,
+				toolName : arguments.check.toolName,
+				content  : toString( arguments.check.content ),
+				expected : arguments.expected,
+				markedBy : left( arguments.actor, 255 )
+			}
+		)
 	}
 
 	/**
 	 * Drops what is older than the days it is kept for.
 	 */
 	private void function purge() {
+		variables.store.exec( "DELETE FROM guard_counts WHERE day < :cutoff", { cutoff : dateTimeFormat( dateAdd( "d", -static.KEEP_DAYS, now() ), "yyyy-MM-dd" ) } )
 		variables.store.exec( "DELETE FROM guard_checks WHERE at < :cutoff", { cutoff : stamp( dateAdd( "d", -static.KEEP_DAYS, now() ) ) } )
 	}
 

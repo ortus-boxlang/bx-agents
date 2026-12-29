@@ -239,9 +239,19 @@ class {
 		return post( "guard/review/mark", arguments.query )
 	}
 
-	/** The audit lines, for an admin token. */
-	struct function audit() {
-		return get( "audit" )
+	/** Deletes a guard test sample: { id }. An admin only. */
+	struct function deleteGuardSample( required struct query ) {
+		return post( "guard/samples/delete", arguments.query )
+	}
+
+	/**
+	 * The audit lines, for an admin token.
+	 *
+	 * @days Only the last so many days; 0 for all
+	 * @actor Only this person; blank for everyone
+	 */
+	struct function audit( numeric days = 0, string actor = "" ) {
+		return get( "audit", { days : arguments.days, actor : arguments.actor } )
 	}
 
 	/** The model router's settings and profiles, for an admin token. */

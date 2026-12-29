@@ -1446,7 +1446,7 @@ bxAgents decide ask --question="Which team?" --text="How much is it?" --choices=
 
 With `--choices` the question is a choice, unless `--type=score` says they are levels from low to high. `ask` exits `1` when a provider does not answer.
 
-`test` asks [the guard's](conventions/models.md#the-guard) questions about the cases in `decisions.test.yml` and exits `1` when fewer than `--minAccuracy` come out as expected.
+`test` asks [the guard's](conventions/models.md#the-guard) questions about the cases in `decisions.test.yml` and exits `1` when fewer than `--minAccuracy` come out as expected. The checks marked in the web app run too. From all the scores it suggests `reviewAbove` and `rejectAbove`, or says why no limit separates the cases; it changes nothing.
 
 <!-- cli:decide -->
 **Usage:** `bxAgents decide <action> [options]`

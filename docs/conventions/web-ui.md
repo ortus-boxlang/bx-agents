@@ -151,11 +151,11 @@ Shown to an admin when `Agent.yml` has a [`decisions`](models.md#decisions) bloc
 
 **Router** turns [the model router](models.md#the-router) on or off, sets its confidence, chooses its profiles and their descriptions, and tries a message. In the chat, an answer the router chose for says which profile it used.
 
-**Guard** sets what [the guard](models.md#the-guard) checks and how strict it is. **Review** lists what it held or blocked, to mark each **Correct** or **Wrong**. When a held call waits for approval, the chat shows the reason to the people who run the agent, not to visitors of an embed.
+**Guard** sets what [the guard](models.md#the-guard) checks and how strict it is. **Review** counts the last 7 days and lists what it held or blocked, to mark each **Correct** or **Wrong**. A marked check is kept as a test sample, with its content, until you delete it. When a held call waits for approval, the chat shows the reason to the people who run the agent, not to visitors of an embed.
 
 ### Audit
 
-For admins. Who approved, denied, blocked or changed what, newest first: names and short reasons, never message content.
+For admins. Who approved, denied, blocked or changed what, newest first, including tokens made and revoked and every use of or change to a vault secret: names and short reasons, never message content or values. Filter by period and person.
 
 ### Gateways
 

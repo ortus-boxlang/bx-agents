@@ -28,10 +28,11 @@ class {
 	 * @name Who it is for, for example "laptop" or "ci": letters, digits, dot, dash, underscore
 	 * @scope chat or admin
 	 * @expiresAt When it stops working, as a date; omit or leave blank for never
+	 * @actor Who is making it, for the audit log
 	 *
 	 * @return { token, name, scope, expiresAt } - the token is only here, it cannot be read back later
 	 */
-	struct function create( required string name, string scope = "chat", any expiresAt = "" ) {
+	struct function create( required string name, string scope = "chat", any expiresAt = "", string actor = "" ) {
 		var name = trim( arguments.name )
 		if ( !reFind( "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$", name ) ) {
 			throw( type = "BxAgents.InvalidTokenName", message = "A token name is 1 to 64 letters, digits, dots, dashes or underscores, starting with a letter or digit. Got [#name#]." )
@@ -56,6 +57,7 @@ class {
 				expires : { value : expires, cfsqltype : "timestamp", null : !isDate( expires ) }
 			}
 		)
+		audit( arguments.actor, "token.create", name, "#lCase( arguments.scope )# scope" )
 		return { token : token, name : name, scope : lCase( arguments.scope ), expiresAt : expires }
 	}
 
@@ -109,15 +111,17 @@ class {
 	 * Stops a token working. The row stays, so the name cannot be reused by accident.
 	 *
 	 * @name The token's name
+	 * @actor Who is revoking it, for the audit log
 	 *
 	 * @return True when a token was revoked now, false when there is none by that name or it was revoked already
 	 */
-	boolean function revoke( required string name ) {
+	boolean function revoke( required string name, string actor = "" ) {
 		var found = variables.store.rows( "SELECT revokedAt FROM tokens WHERE name = :name", { name : trim( arguments.name ) } )
 		if ( !found.len() || isDate( found[ 1 ].revokedAt ?: "" ) ) {
 			return false
 		}
 		variables.store.exec( "UPDATE tokens SET revokedAt = :now WHERE name = :name", { now : { value : now(), cfsqltype : "timestamp" }, name : trim( arguments.name ) } )
+		audit( arguments.actor, "token.revoke", trim( arguments.name ) )
 		return true
 	}
 
@@ -143,6 +147,23 @@ class {
 
 	// ----------------------------------------------------------------------------------
 
+	/**
+	 * Writes an audit line: names, never the token.
+	 *
+	 * @actor Who; blank means the app itself
+	 * @action token.create or token.revoke
+	 * @name The token's name
+	 * @reason A short note
+	 */
+	private void function audit( required string actor, required string action, required string name, string reason = "" ) {
+		new "models.guard.AuditLog@bxagents"( variables.store ).record(
+			len( arguments.actor ) ? arguments.actor : "system", arguments.action, arguments.name, "", "ok", arguments.reason
+		)
+	}
+
+	/**
+	 * @return A new random token body
+	 */
 	private string function generateSecret() {
 		var bytes = createObject( "java", "java.lang.reflect.Array" ).newInstance( createObject( "java", "java.lang.Byte" ).TYPE, 32 )
 		createObject( "java", "java.security.SecureRandom" ).init().nextBytes( bytes )

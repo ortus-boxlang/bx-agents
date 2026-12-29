@@ -84,19 +84,31 @@ class extends="BaseVerb" {
 	 * @return { exitCode (1 below --minAccuracy), message }
 	 */
 	function handleTest() {
-		var path = trim( option( "file" ) )
-		path = len( path ) ? path : "decisions.test.yml"
+		var named = trim( option( "file" ) )
+		var path = len( named ) ? named : "decisions.test.yml"
 		var full = fileExists( projectRoot() & "/" & path ) ? projectRoot() & "/" & path : path
-		if ( !fileExists( full ) ) {
-			throw( type = "BxAgents.InvalidDecisionTest", message = "There is no [#path#]. `bxAgents add guard` writes a starter one" )
-		}
 		var minimum = trim( option( "minAccuracy" ) )
 		if ( len( minimum ) && !( isNumeric( minimum ) && minimum >= 0 && minimum <= 1 ) ) {
 			throw( type = "BxAgents.InvalidDecisionTest", message = "--minAccuracy must be a number from 0 to 1" )
 		}
 		runner()
 		var settings = new "models.guard.GuardSettings@bxagents"().effective()
-		var report = new "models.guard.GuardTest@bxagents"().run( yamlDeserialize( fileRead( full ) ), settings )
+		var guardTest = new "models.guard.GuardTest@bxagents"()
+		var marked = guardTest.sampleCases( samples(), settings )
+		var cases = []
+		if ( fileExists( full ) ) {
+			cases = yamlDeserialize( fileRead( full ) )
+			if ( isArray( cases ) ) {
+				cases.append( marked.cases, true )
+			}
+		} else if ( len( named ) || !marked.cases.len() ) {
+			throw( type = "BxAgents.InvalidDecisionTest", message = "There is no [#path#]. `bxAgents add guard` writes a starter one" )
+		} else {
+			cases = marked.cases
+		}
+		var report = guardTest.run( cases, settings )
+		report[ "marked" ] = marked.cases.len()
+		report[ "skipped" ] = marked.skipped
 		var accuracy = report.passed / report.total
 		var exitCode = accuracy < ( len( minimum ) ? val( minimum ) : 1 ) ? 1 : 0
 		if ( isOptionSet( "json" ) ) {
@@ -104,7 +116,46 @@ class extends="BaseVerb" {
 		}
 		var data = report.results.map( r => [ r.number, r.check, r.expect, r.got, numberFormat( r.probability, "0.00" ), r.ok ? "ok" : "WRONG" ] )
 		return exitWith( exitCode, CliTable::render( headers = [ "Case", "Check", "Expected", "Got", "Score", "" ], rows = data )
-			& char( 10 ) & "#report.passed# of #report.total# as expected (#numberFormat( accuracy, '0.00' )#)" )
+			& char( 10 ) & "#report.passed# of #report.total# as expected (#numberFormat( accuracy, '0.00' )#)"
+			& notes( report ) )
+	}
+
+	/**
+	 * @return The checks marked in the web app; none when the project keeps no database
+	 */
+	private array function samples() {
+		try {
+			return new "models.guard.GuardStore@bxagents"( new "models.notes.NotesWiring@bxagents"().store() ).samples()
+		} catch ( any e ) {
+			writeLog( text = "The marked checks were not read: " & left( e.message, 200 ), type = "warning", file = "bxagents-guard" )
+			return []
+		}
+	}
+
+	/**
+	 * @report A `decide test` report
+	 *
+	 * @return The lines under the table: marked checks used and skipped, and the suggested limits
+	 */
+	private string function notes( required struct report ) {
+		var lines = []
+		if ( arguments.report.marked ) {
+			lines.append( "#arguments.report.marked# of the cases are checks marked in the web app" )
+		}
+		if ( arguments.report.skipped ) {
+			lines.append( "#arguments.report.skipped# marked checks skipped: the guard has no question for them now" )
+		}
+		var limits = []
+		for ( var key in [ "reviewAbove", "rejectAbove" ] ) {
+			if ( arguments.report.suggested.keyExists( key ) ) {
+				limits.append( "#key# #numberFormat( arguments.report.suggested[ key ], '0.00' )#" )
+			}
+		}
+		if ( limits.len() ) {
+			lines.append( "Suggested: " & limits.toList( ", " ) )
+		}
+		lines.append( arguments.report.suggested.notes, true )
+		return lines.len() ? char( 10 ) & lines.toList( char( 10 ) ) : ""
 	}
 
 	/**

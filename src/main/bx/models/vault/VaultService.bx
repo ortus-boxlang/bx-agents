@@ -460,6 +460,15 @@ class {
 				ok     : { value : ( arguments.extra.ok ?: true ) ? 1 : 0, cfsqltype : "integer" }
 			}
 		)
+		var host = arguments.extra.host ?: ""
+		new "models.guard.AuditLog@bxagents"( variables.store ).record(
+			len( arguments.extra.actor ?: "" ) ? arguments.extra.actor : "system",
+			"vault.#arguments.action#",
+			arguments.target.name,
+			"",
+			( arguments.extra.ok ?: true ) ? "ok" : "blocked",
+			len( host ) ? "for #host#" : ""
+		)
 	}
 
 	/**

@@ -87,12 +87,26 @@ class extends="bxModules.bxai.models.middleware.BaseAiMiddleware" {
 		var run = arguments.handler
 		var result = guard.wrapLLMCall( arguments.context, () => {
 			var made = run()
-			// taken before the guard replaces it
-			seen.text = isStruct( made ) ? jsonSerialize( made ) : toString( made )
+			// taken before the guard replaces it; the reply's text when it has one, so a sample reads as what was judged
+			seen.text = replyText( made )
 			return made
 		} )
 		keep( guard, seen.text )
 		return result
+	}
+
+	/**
+	 * @made The model's response
+	 *
+	 * @return Its text when it has one, else all of it
+	 */
+	private string function replyText( required any made ) {
+		if ( !isStruct( arguments.made ) ) {
+			return toString( arguments.made )
+		}
+		var choices = arguments.made.choices ?: []
+		var content = isArray( choices ) && choices.len() ? ( choices[ 1 ].message.content ?: "" ) : ""
+		return isSimpleValue( content ) && len( content ) ? content : jsonSerialize( arguments.made )
 	}
 
 	/**
@@ -148,13 +162,18 @@ class extends="bxModules.bxai.models.middleware.BaseAiMiddleware" {
 	}
 
 	/**
-	 * Audits and keeps what the check did not simply allow.
+	 * Counts every check, and audits and keeps what it did not simply allow.
 	 *
 	 * @guard The bx-ai guard that just ran
 	 * @content What it judged
 	 */
 	private void function keep( required any guard, required any content ) {
 		for ( var entry in arguments.guard.getAuditTrail() ) {
+			try {
+				new "models.guard.GuardStore@bxagents"( new "models.notes.NotesWiring@bxagents"().store() ).count( entry.action, entry.shadow ? true : false )
+			} catch ( any e ) {
+				writeLog( text = "A guard check was not counted: " & left( e.message, 200 ), type = "warning", file = "bxagents-guard" )
+			}
 			if ( entry.action == "allow" ) {
 				continue
 			}
