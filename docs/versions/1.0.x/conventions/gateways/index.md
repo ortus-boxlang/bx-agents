@@ -156,6 +156,17 @@ A different kind of channel adapter from `mock`/`cli`/`http` above: instead of b
 
 A person talking to the agent through any of these can send `/connect` to see the services that ask them to sign in and `/connect NAME` to get a link that works once. The link goes to the server's public address, so set `BXAGENTS_PUBLIC_URL`. See [connect](../connect.md#trying-it-on-a-chat-platform), which walks through it with a Telegram bot. `/connect` also lists the built-in [connectors](../connectors.md). A token is never typed into a chat platform, so connecting a connector there points to the web page; set `BXAGENTS_PUBLIC_URL` so the address is right.
 
+### Approving a tool call from a chat platform
+
+When a tool call needs an approval, the chat is told the tool and its arguments:
+
+```text
+Approval needed. wipe {"all":true}
+Reply /approve or /deny
+```
+
+`/approve` runs it and `/deny` (with a reason if you like) refuses it. Only the person who asked can answer, in a group chat too, and the answer is written to the audit log. Until then their chat takes no new message. An approval that nobody answers expires with the paused run, after 30 minutes by default. The two commands work even with `commands.enabled: false`, with the gateway's own command prefix.
+
 ## The nine push-style platforms
 
 Each platform gets its own page: its `gateways/*.bx` config shape, what's required, and
