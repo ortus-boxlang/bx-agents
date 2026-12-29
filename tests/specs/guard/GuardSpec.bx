@@ -210,6 +210,23 @@ class extends="testbox.system.BaseSpec" {
 				}
 			} )
 
+			it( "shows an account by its username, not its id", function() {
+				store.exec( "INSERT INTO users ( id, username, passwordHash ) VALUES ( 'id-1', 'ana', 'x' )" )
+				var kept = new bxagents.models.guard.GuardStore( store )
+				kept.add( { userId : "id-1", stage : "tools", toolName : "wipe", question : "Risky?", probability : 0.7, action : "review" }, "{}" )
+				kept.mark( kept.list()[ 1 ].id, true, "id-1" )
+
+				expect( kept.list()[ 1 ].user ).toBe( "ana" )
+				expect( kept.list()[ 1 ].reviewedBy ).toBe( "ana" )
+
+				// the audit log names them too, and the Person filter takes the name it shows
+				new bxagents.models.guard.AuditLog( store ).record( "id-1", "approval.approve", "wipe" )
+				var service = new bxagents.models.api.AgentService( aiAgent( name : "reader" ), store )
+				var seen = service.audit( bxagents.models.api.Caller::localUser(), { actor : "ana" } ).data()
+				expect( seen.entries.map( e => e.actor ) ).toBe( [ "ana" ] )
+				expect( seen.actors ).toBe( [ "ana" ] )
+			} )
+
 			it( "keeps a marked check as a sample, counts every check, and suggests limits", function() {
 				var kept = new bxagents.models.guard.GuardStore( store )
 				kept.add( { stage : "tools", toolName : "send_mail", probability : 0.7, action : "review", shadow : true }, '{"to":"x@y.z"}' )

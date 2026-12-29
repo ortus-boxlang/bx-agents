@@ -106,10 +106,15 @@ class {
 		var held = arguments.vault
 		return ( name ) => {
 			try {
-				return ( isClosure( held ) ? held() : held ).resolve( name, { via : "connectors" } )
+				var service = isClosure( held ) ? held() : held
+				// looking for a setting that may not be there is not a use of a secret: only one that is stored is read, and audited
+				if ( service.has( name ) ) {
+					return service.resolve( name, { via : "connectors" } )
+				}
 			} catch ( any e ) {
-				return trim( getSystemSetting( name, "" ) )
+				// a vault that cannot be read falls back to the environment
 			}
+			return trim( getSystemSetting( name, "" ) )
 		}
 	}
 

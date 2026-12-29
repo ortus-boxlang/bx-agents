@@ -700,23 +700,24 @@ class {
 		var params = {}
 		var days = int( val( arguments.filter.days ?: 0 ) )
 		if ( days > 0 ) {
-			where.append( "at >= :since" )
+			where.append( "a.at >= :since" )
 			params[ "since" ] = dateTimeFormat( dateAdd( "d", 1 - days, now() ), "yyyy-MM-dd" ) & " 00:00:00"
 		}
 		var actor = trim( toString( arguments.filter.actor ?: "" ) )
 		if ( len( actor ) ) {
-			where.append( "actor = :actor" )
+			// the name shown: an account's username, or the actor as kept
+			where.append( "( a.actor = :actor OR u.username = :actor )" )
 			params[ "actor" ] = actor
 		}
 		var rows = store.rows(
-			"SELECT at, actor, action, target, runId, outcome, reason FROM audit #where.len() ? 'WHERE ' & where.toList( ' AND ' ) : ''# ORDER BY id DESC LIMIT 200",
+			"SELECT a.at, COALESCE( u.username, a.actor ) AS actor, a.action, a.target, a.runId, a.outcome, a.reason FROM audit a LEFT JOIN users u ON u.id = a.actor #where.len() ? 'WHERE ' & where.toList( ' AND ' ) : ''# ORDER BY a.id DESC LIMIT 200",
 			params
 		)
 		return Outcome::done( {
 			"entries" : rows.map( r => {
 				return { "at" : toString( r.at ), "actor" : r.actor, "action" : r.action, "target" : r.target, "runId" : r.runId, "outcome" : r.outcome, "reason" : r.reason }
 			} ),
-			"actors"  : store.rows( "SELECT DISTINCT actor FROM audit ORDER BY actor" ).map( r => r.actor )
+			"actors"  : store.rows( "SELECT DISTINCT COALESCE( u.username, a.actor ) AS actor FROM audit a LEFT JOIN users u ON u.id = a.actor ORDER BY 1" ).map( r => r.actor )
 		} )
 	}
 

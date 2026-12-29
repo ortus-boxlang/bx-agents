@@ -157,6 +157,17 @@ class extends="testbox.system.BaseSpec" {
 					expect( jsonSerialize( rows ) ).notToInclude( "the-value" );
 				} );
 
+				it( "writes nothing when an app's client id is only looked for and is not there", function() {
+					var read = bxagents.models.connectors.ConnectorEndpoint::credentialReader( vault );
+
+					expect( read( "NOT_STORED_CLIENT_ID" ) ).toBe( "" );
+					expect( vault.audit() ).toBeEmpty();
+
+					vault.add( "STORED_CLIENT_ID", "the-id" );
+					expect( read( "STORED_CLIENT_ID" ) ).toBe( "the-id" );
+					expect( vault.audit().map( r => r.action ) ).toBe( [ "use", "add" ] );
+				} );
+
 				it( "notes when a secret was last used", function() {
 					vault.add( "TOKEN", "t" );
 					expect( vault.list()[ 1 ].lastUsedAt ).toBe( "" );
