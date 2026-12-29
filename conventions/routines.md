@@ -101,7 +101,7 @@ Every minute the **heartbeat**, a scheduler the build adds, looks for routines t
 - is a normal turn as the person who owns the routine, so their notes, volumes and tool approvals all apply, and nothing extra is allowed
 - happens in a conversation of its own, `routine-<name>-<id>`, which the person finds in their conversation list and reads like any other
 - never overlaps itself: a routine still running is skipped, and the skip is logged
-- stops for approval like any chat. The routine shows as waiting, the person answers in its conversation, and after `approvalTimeout` the run is cancelled and counts as a failure
+- stops for approval like any chat. The routine shows as waiting, the person answers, and after `approvalTimeout` the run is cancelled and counts as a failure. A run whose approval is gone, or that fails or is stopped after it, counts as a failure too
 
 Three failures in a row pause the routine. `routine_resume` starts it again. If the server was down when a routine was due, it runs once on start, never once per missed time.
 
@@ -121,7 +121,7 @@ Gateways belong to the person who runs the agent. A person writing from a gatewa
 
 What is sent is a summary: the answer cut to `summaryLength` characters, headed `Routine <name>:`, and a last line naming the reports the run saved. The whole answer is in the routine's conversation. A message that cannot be sent (the gateway is not connected, the chat is unknown, the platform refuses) counts as a failed run, so three in a row pause the routine, and `routines.log` says why. The log never holds the text.
 
-A run that stopped for an approval is not sent anywhere once a person answers: its answer is in its conversation.
+A routine with a chat destination tells that chat when it stops for an approval. When the routine belongs to a person of that chat app (it was made there), they answer with `/approve` or `/deny` in the chat, and the answer follows within a minute. A routine owned by someone else, such as a web user, cannot be answered from the chat.
 
 ## Reports
 
