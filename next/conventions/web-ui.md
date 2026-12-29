@@ -20,6 +20,8 @@ It lives under [gateways/](gateways/index.md) because that is where exposures ar
 
 *Just over three minutes through the whole web app, narrated: the left menu and every page. The answers come from a scripted demo model, so they are canned. Captions are on.*
 
+The Decisions pages have [their own video](models.md#decisions).
+
 ```javascript
 // gateways/chat.bx
 class {
