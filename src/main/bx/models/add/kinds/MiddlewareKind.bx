@@ -1,0 +1,81 @@
+/**
+ * `add middleware` - a class of your own in middleware/, run around every agent's model and tool calls.
+ */
+class {
+
+	/**
+	 * @return The kind's name and summary
+	 */
+	struct function info() {
+		return { name : "middleware", summary : "Your own code around model and tool calls (middleware/<Name>.bx)" }
+	}
+
+	/**
+	 * @answers An Answers
+	 * @ctx The add context
+	 *
+	 * @return { name }
+	 */
+	struct function ask( required any answers, required struct ctx ) {
+		var name = arguments.answers.text(
+			key      = "name",
+			title    = "Middleware name",
+			help     = "The file name: middleware/<Name>.bx, e.g. BusinessHours.",
+			required = true,
+			validate = ( value ) => reFind( "^[A-Za-z][A-Za-z0-9_]*$", value ) ? "" : "Start with a letter and use only letters, digits and underscores."
+		)
+		if ( fileExists( arguments.ctx.root & "/middleware/" & name & ".bx" ) ) {
+			throw( type = "BxAgents.MiddlewareExists", message = "A middleware named #name# already exists. Pick another name." )
+		}
+		return { name : name }
+	}
+
+	/**
+	 * @answers The answers from ask()
+	 * @ctx The add context
+	 * @changes A ChangeSet
+	 */
+	void function plan( required struct answers, required struct ctx, required any changes ) {
+		var tab = char( 9 )
+		var name = arguments.answers.name
+		var lines = [
+			"/**",
+			" * #name#: runs around every agent's model and tool calls.",
+			" */",
+			"import bxModules.bxai.models.middleware.AiMiddlewareResult;",
+			"",
+			"class extends=""bxModules.bxai.models.middleware.BaseAiMiddleware"" {",
+			"",
+			tab & "/**",
+			tab & " * @return The middleware",
+			tab & " */",
+			tab & "function init() {",
+			tab & tab & "variables.name = ""#name#""",
+			tab & tab & "return this",
+			tab & "}",
+			"",
+			tab & "/**",
+			tab & " * @context The tool and its arguments",
+			tab & " *",
+			tab & " * @return continue(), or reject( why )",
+			tab & " */",
+			tab & "AiMiddlewareResult function beforeToolCall( required struct context ) {",
+			tab & tab & "return AiMiddlewareResult.continue()",
+			tab & "}",
+			"",
+			"}"
+		]
+		arguments.changes.file( "middleware/" & name & ".bx", lines.toList( char( 10 ) ) & char( 10 ) )
+	}
+
+	/**
+	 * @answers The answers from ask()
+	 * @ctx The add context
+	 *
+	 * @return [ text ] what is left to do
+	 */
+	array function next( required struct answers, required struct ctx ) {
+		return [ "Fill in middleware/#arguments.answers.name#.bx", "bxAgents build" ]
+	}
+
+}

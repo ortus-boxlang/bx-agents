@@ -1,0 +1,35 @@
+/**
+ * One line in the audit table: who did what. Never message content.
+ */
+class {
+
+	/**
+	 * Writes a line. Auditing must never break what it records, so a failure is only logged.
+	 *
+	 * @actor Who: a person's id, or "guard"
+	 * @action What, for example "guard.block" or "approval.approve"
+	 * @target What it was done to, usually a tool's name
+	 * @runId The run
+	 * @outcome ok, blocked, held or rejected
+	 * @reason A short note
+	 */
+	void function record( required string actor, required string action, string target = "", string runId = "", string outcome = "ok", string reason = "" ) {
+		try {
+			new "models.notes.NotesWiring@bxagents"().store().exec(
+				"INSERT INTO audit ( at, actor, action, target, runId, outcome, reason ) VALUES ( :at, :actor, :action, :target, :runId, :outcome, :reason )",
+				{
+					at      : dateTimeFormat( now(), "yyyy-MM-dd HH:mm:ss" ),
+					actor   : left( arguments.actor, 255 ),
+					action  : left( arguments.action, 64 ),
+					target  : left( arguments.target, 255 ),
+					runId   : left( arguments.runId, 128 ),
+					outcome : left( arguments.outcome, 32 ),
+					reason  : left( arguments.reason, 500 )
+				}
+			)
+		} catch ( any e ) {
+			writeLog( text = "An audit line was not written: " & left( e.message, 200 ), type = "warning", file = "bxagents-guard" )
+		}
+	}
+
+}

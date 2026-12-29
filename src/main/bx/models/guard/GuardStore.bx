@@ -1,0 +1,106 @@
+/**
+ * What the guard held or blocked (or would have, in shadow mode), kept in the chat database so an admin can mark each
+ * one right or wrong. This is the only place the guard keeps content, and only for 30 days.
+ */
+class {
+
+	static {
+		KEEP_DAYS = 30
+		MAX_CONTENT = 4000
+		MAX_ROWS = 200
+	}
+
+	/**
+	 * @store A ChatStore
+	 */
+	function init( required any store ) {
+		variables.store = arguments.store
+		return this
+	}
+
+	/**
+	 * @entry A bx-ai guard audit entry whose action is not allow
+	 * @content What was judged
+	 */
+	void function add( required struct entry, required string content ) {
+		purge()
+		variables.store.exec(
+			"INSERT INTO guard_checks ( id, at, agent, userId, runId, stage, toolName, question, probability, action, shadow, content ) VALUES ( :id, :at, :agent, :userId, :runId, :stage, :toolName, :question, :probability, :action, :shadow, :content )",
+			{
+				id          : createUUID(),
+				at          : stamp( now() ),
+				agent       : left( arguments.entry.agentName ?: "", 255 ),
+				userId      : left( arguments.entry.userId ?: "", 255 ),
+				runId       : left( arguments.entry.runId ?: "", 128 ),
+				stage       : arguments.entry.stage,
+				toolName    : left( arguments.entry.toolName ?: "", 255 ),
+				question    : left( arguments.entry.question ?: "", 500 ),
+				probability : arguments.entry.probability,
+				action      : arguments.entry.action,
+				shadow      : ( arguments.entry.shadow ?: false ) ? 1 : 0,
+				content     : left( arguments.content, static.MAX_CONTENT )
+			}
+		)
+	}
+
+	/**
+	 * @return The newest checks first: [ { id, at, agent, user, runId, stage, toolName, question, probability, action, shadow, content, verdict, reviewedBy } ]
+	 */
+	array function list() {
+		purge()
+		var rows = variables.store.rows( "SELECT * FROM guard_checks ORDER BY at DESC LIMIT #static.MAX_ROWS#" )
+		return rows.map( r => {
+			return {
+				"id"          : r.id,
+				"at"          : toString( r.at ),
+				"agent"       : r.agent,
+				"user"        : r.userId,
+				"runId"       : r.runId,
+				"stage"       : r.stage,
+				"toolName"    : r.toolName,
+				"question"    : r.question,
+				"probability" : r.probability,
+				"action"      : r.action,
+				"shadow"      : r.shadow == 1,
+				"content"     : r.content,
+				"verdict"     : r.verdict,
+				"reviewedBy"  : r.reviewedBy
+			}
+		} )
+	}
+
+	/**
+	 * @id The check
+	 * @correct Whether the guard was right
+	 * @actor Who says so
+	 *
+	 * @return False when there is no such check
+	 */
+	boolean function mark( required string id, required boolean correct, required string actor ) {
+		if ( !variables.store.rows( "SELECT id FROM guard_checks WHERE id = :id", { id : arguments.id } ).len() ) {
+			return false
+		}
+		variables.store.exec(
+			"UPDATE guard_checks SET verdict = :verdict, reviewedBy = :actor WHERE id = :id",
+			{ id : arguments.id, verdict : arguments.correct ? "correct" : "wrong", actor : left( arguments.actor, 255 ) }
+		)
+		return true
+	}
+
+	/**
+	 * Drops what is older than the days it is kept for.
+	 */
+	private void function purge() {
+		variables.store.exec( "DELETE FROM guard_checks WHERE at < :cutoff", { cutoff : stamp( dateAdd( "d", -static.KEEP_DAYS, now() ) ) } )
+	}
+
+	/**
+	 * @when A date
+	 *
+	 * @return It as the text the tables keep
+	 */
+	private string function stamp( required any when ) {
+		return dateTimeFormat( arguments.when, "yyyy-MM-dd HH:mm:ss" )
+	}
+
+}

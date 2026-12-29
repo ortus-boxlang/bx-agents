@@ -563,6 +563,128 @@ class {
 	}
 
 	/**
+	 * The guard's settings, for the Guard tab.
+	 *
+	 * @caller The Caller; only an admin may
+	 *
+	 * @return An Outcome: { enabled, source, shadow, reviewAbove, rejectAbove, tools, toolResults, input, output }
+	 */
+	any function guard( required any caller ) {
+		if ( !arguments.caller.isAdmin() ) {
+			return Outcome::failed( "forbidden", "Only an admin may see the guard" )
+		}
+		return Outcome::done( new "models.guard.GuardSettings@bxagents"().effective() )
+	}
+
+	/**
+	 * Saves the guard settings, which win over the file from now on.
+	 *
+	 * @caller The Caller; only an admin may
+	 * @body What guard() gives, without source
+	 *
+	 * @return An Outcome: what guard() gives, or bad_request
+	 */
+	any function saveGuard( required any caller, required struct body ) {
+		if ( !arguments.caller.isAdmin() ) {
+			return Outcome::failed( "forbidden", "Only an admin may change the guard" )
+		}
+		var settings = new "models.guard.GuardSettings@bxagents"()
+		var enabled = arguments.body.enabled ?: false
+		if ( !isBoolean( enabled ) ) {
+			return Outcome::failed( "bad_request", "enabled must be true or false" )
+		}
+		var values = {}
+		for ( var key in [ "shadow", "reviewAbove", "rejectAbove", "tools", "toolResults", "input", "output" ] ) {
+			if ( arguments.body.keyExists( key ) ) {
+				values[ key ] = arguments.body[ key ]
+			}
+		}
+		if ( enabled ) {
+			if ( !len( new "models.decisions.DecisionRunner@bxagents"().configured() ) ) {
+				return Outcome::failed( "bad_request", "The guard needs a decision model. Add decisions.provider to Agent.yml" )
+			}
+			var problems = settings.valueProblems( values )
+			if ( problems.len() ) {
+				return Outcome::failed( "bad_request", problems.toList( "; " ) )
+			}
+		}
+		var kept = settings.settings( values )
+		kept[ "enabled" ] = enabled ? true : false
+		routerStore().save( "guard", kept, arguments.caller.id() )
+		return guard( arguments.caller )
+	}
+
+	/**
+	 * Goes back to the file's guard settings.
+	 *
+	 * @caller The Caller; only an admin may
+	 *
+	 * @return An Outcome: what guard() gives
+	 */
+	any function resetGuard( required any caller ) {
+		if ( !arguments.caller.isAdmin() ) {
+			return Outcome::failed( "forbidden", "Only an admin may change the guard" )
+		}
+		routerStore().reset( "guard", arguments.caller.id() )
+		return guard( arguments.caller )
+	}
+
+	/**
+	 * @caller The Caller; only an admin may
+	 *
+	 * @return An Outcome: { checks }, see models.guard.GuardStore
+	 */
+	any function guardReview( required any caller ) {
+		if ( !arguments.caller.isAdmin() ) {
+			return Outcome::failed( "forbidden", "Only an admin may review the guard" )
+		}
+		return Outcome::done( { "checks" : guardStore().list() } )
+	}
+
+	/**
+	 * @caller The Caller; only an admin may
+	 * @body { id, correct }
+	 *
+	 * @return An Outcome: { id, correct }, bad_request or not_found
+	 */
+	any function markGuardCheck( required any caller, required struct body ) {
+		if ( !arguments.caller.isAdmin() ) {
+			return Outcome::failed( "forbidden", "Only an admin may review the guard" )
+		}
+		var id = arguments.body.id ?: ""
+		var correct = arguments.body.correct ?: ""
+		if ( !isSimpleValue( id ) || !len( id ) || !isBoolean( correct ) ) {
+			return Outcome::failed( "bad_request", "Send id and correct" )
+		}
+		if ( !guardStore().mark( id, correct, arguments.caller.id() ) ) {
+			return Outcome::failed( "not_found", "There is no such check" )
+		}
+		return Outcome::done( { "id" : id, "correct" : correct ? true : false } )
+	}
+
+	/**
+	 * @caller The Caller; only an admin may
+	 *
+	 * @return An Outcome: { entries : [ { at, actor, action, target, runId, outcome, reason } ] }, newest first
+	 */
+	any function audit( required any caller ) {
+		if ( !arguments.caller.isAdmin() ) {
+			return Outcome::failed( "forbidden", "Only an admin may read the audit log" )
+		}
+		var rows = new "models.notes.NotesWiring@bxagents"().store().rows( "SELECT at, actor, action, target, runId, outcome, reason FROM audit ORDER BY id DESC LIMIT 200" )
+		return Outcome::done( { "entries" : rows.map( r => {
+			return { "at" : toString( r.at ), "actor" : r.actor, "action" : r.action, "target" : r.target, "runId" : r.runId, "outcome" : r.outcome, "reason" : r.reason }
+		} ) } )
+	}
+
+	/**
+	 * @return Where the guard keeps what it held or blocked
+	 */
+	private any function guardStore() {
+		return new "models.guard.GuardStore@bxagents"( new "models.notes.NotesWiring@bxagents"().store() )
+	}
+
+	/**
 	 * The model router, for the Router tab.
 	 *
 	 * @caller The Caller; only an admin may

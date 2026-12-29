@@ -509,8 +509,9 @@ export function chatPage() {
 				return;
 			}
 			const actions = ( result.data.pendingActions || [] ).map( a => ( {
-				name : a.name || a.tool || "action",
-				args : a.arguments ? ( typeof a.arguments === "string" ? a.arguments : JSON.stringify( a.arguments ) ) : ""
+				name   : a.toolName || a.name || a.tool || "action",
+				args   : a.arguments ? ( typeof a.arguments === "string" ? a.arguments : JSON.stringify( a.arguments ) ) : "",
+				reason : a.reason || ""
 			} ) );
 			this.messages.push( { role: "approval", threadId, actions } );
 			this.scrollToEnd( true );

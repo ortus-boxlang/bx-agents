@@ -94,7 +94,7 @@ _bxagents_complete() {
 			connect) flags="--port= --projectRoot= --timeout= --token-env= --user=" ;;
 			connectors) flags="--dir= --json --projectRoot=" ;;
 			data) flags="--projectRoot=" ;;
-			decide) flags="--choices= --compare= --json --projectRoot= --provider= --question= --text= --type=" ;;
+			decide) flags="--choices= --compare= --file= --json --minAccuracy= --projectRoot= --provider= --question= --text= --type=" ;;
 			deploy) flags="--destination= --name= --projectRoot= --target=" ;;
 			doctor) flags="--json --projectRoot=" ;;
 			embed) flags="--agent= --color= --daily= --icon= --id= --max-chars= --name= --origin= --per-minute= --placeholder= --position= --profile= --projectRoot= --suggestions= --theme= --title= --tools= --welcome=" ;;

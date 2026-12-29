@@ -146,7 +146,9 @@ Register-ArgumentCompleter -Native -CommandName 'bxAgents', 'bxagents' -ScriptBl
 		'decide' = @(
 			@{ Name = 'choices'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'compare'; Value = $true; Choices = @(); Dir = $false }
+			@{ Name = 'file'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'json'; Value = $false; Choices = @(); Dir = $false }
+			@{ Name = 'minAccuracy'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'projectRoot'; Value = $true; Choices = @(); Dir = $true }
 			@{ Name = 'provider'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'question'; Value = $true; Choices = @(); Dir = $false }

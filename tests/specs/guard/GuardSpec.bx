@@ -1,0 +1,141 @@
+/**
+ * The guard and the middleware list: their settings, and what a real agent run is allowed to do.
+ */
+class extends="testbox.system.BaseSpec" {
+
+	/**
+	 * The specs
+	 */
+	function run() {
+		describe( "guard and middleware settings", function() {
+
+			it( "needs a question and sane thresholds", function() {
+				var settings = new bxagents.models.guard.GuardSettings()
+				expect( settings.problems( { tools : "Unsafe?" } ) ).toBeEmpty()
+				expect( settings.problems( { shadow : "maybe", reviewAbove : 0.9, rejectAbove : 0.5, nope : 1 } ) ).toHaveLength( 4 )
+				expect( settings.settings( { tools : "Unsafe?" } ).shadow ).toBeTrue()
+			} )
+
+			it( "takes only the middleware it knows", function() {
+				var settings = new bxagents.models.guard.MiddlewareSettings()
+				expect( settings.problems( [ { maxToolCalls : { maxCalls : 3 } }, "logging" ] ) ).toBeEmpty()
+				expect( settings.problems( [ { nope : {} }, { guardrail : { blockedTools : "x" } } ] ) ).toHaveLength( 2 )
+			} )
+
+		} )
+
+		describe( "the middleware of an agent", function() {
+
+			it( "runs the list first, then the project's own classes, including the one add writes", function() {
+				var dir = replace( createTempDirectory( prefix = "bxagents-mw-" ), "\", "/", "all" )
+				var changes = new bxagents.models.add.ChangeSet( dir )
+				new bxagents.models.add.kinds.MiddlewareKind().plan( { name : "BusinessHours" }, {}, changes )
+				changes.apply()
+				var agent = aiAgent( name : "mw", model : new bxModules.bxai.models.runnables.AiModel( service : aiService( "mock" ) ) )
+
+				new "models.guard.MiddlewareWiring@bxagents"().attach( agent, [ { maxToolCalls : { maxCalls : 3 } }, "logging" ], dir & "/middleware" )
+
+				var names = agent.getMiddleware().map( m => listLast( getMetadata( m ).name, "." ) )
+				expect( names.len() ).toBeGTE( 3 )
+				expect( names.slice( names.len() - 2 ).map( n => lcase( n ) ) ).toBe( [ "maxtoolcallsmiddleware", "loggingmiddleware", "businesshours" ] )
+				directoryDelete( dir, true )
+			} )
+
+		} )
+
+		describe( "a guarded run", function() {
+
+			beforeEach( function() {
+				variables.dir = createTempDirectory( prefix = "bxagents-guard-" )
+				variables.file = replace( dir, "\", "/", "all" ) & "/chat.db"
+				variables.live = getModuleInfo( "bxai" ).settings
+				variables.saved = {}
+				for ( var key in [ "bxagents", "decisions" ] ) {
+					saved[ key ] = live.keyExists( key ) ? { value : duplicate( live[ key ] ) } : {}
+				}
+				variables.savedDb = getSystemSetting( "BXAGENTS_DB", "" )
+				createObject( "java", "java.lang.System" ).setProperty( "BXAGENTS_DB", file )
+				live.bxagents = { guard : new bxagents.models.guard.GuardSettings().settings( { shadow : false, tools : "Is this unsafe?" } ) }
+				live.decisions = { defaultProvider : "mock" }
+				// the mock decision model scores every check 0.7: above review, below reject
+				variables.scripted = data => data.decisionRequest.getProviderOptions().mockAnswers = { risk : 0.7 }
+				boxRegisterInterceptor( scripted, "beforeAIDecide" )
+				variables.ran = []
+				var calls = ran
+				variables.agent = aiAgent(
+					name         : "guarded",
+					model        : new bxModules.bxai.models.runnables.AiModel( service : aiService( "mock" ).setResponses( [ { toolCalls : [ { name : "wipe", arguments : { all : true } } ] }, "done" ] ) ),
+					tools        : [ aiTool( "wipe", "Wipes", () => { calls.append( 1 ); return "wiped" } ) ],
+					checkpointer : aiMemory( "cache" )
+				)
+				new "models.guard.MiddlewareWiring@bxagents"().guard( agent )
+				variables.store = bxagents.models.store.ChatStore::forFile( file )
+			} )
+
+			afterEach( function() {
+				boxUnregisterInterceptor( scripted, "beforeAIDecide" )
+				for ( var key in saved ) {
+					if ( saved[ key ].count() ) {
+						live[ key ] = saved[ key ].value
+					} else {
+						live.delete( key )
+					}
+				}
+				if ( len( savedDb ) ) {
+					createObject( "java", "java.lang.System" ).setProperty( "BXAGENTS_DB", savedDb )
+				} else {
+					createObject( "java", "java.lang.System" ).clearProperty( "BXAGENTS_DB" )
+				}
+				if ( directoryExists( dir ) ) {
+					directoryDelete( dir, true )
+				}
+			} )
+
+			it( "holds a risky call until a person approves it, and keeps and audits what it held", function() {
+				var held = agent.run( "go", {}, { threadId : "g-1", userId : "ana" } )
+
+				expect( held.isSuspended() ).toBeTrue()
+				expect( ran ).toBeEmpty()
+				var checks = new bxagents.models.guard.GuardStore( store ).list()
+				expect( checks ).toHaveLength( 1 )
+				expect( checks[ 1 ].toolName ).toBe( "wipe" )
+				expect( checks[ 1 ].content ).toInclude( "all" )
+				expect( store.rows( "SELECT action FROM audit" ).map( r => r.action ) ).toBe( [ "guard.hold" ] )
+
+				agent.resume( "approve", "g-1" )
+				expect( ran ).toHaveLength( 1 )
+			} )
+
+			it( "only records in shadow mode", function() {
+				live.bxagents.guard.shadow = true
+
+				agent.run( "go", {}, { threadId : "g-2", userId : "ana" } )
+
+				expect( ran ).toHaveLength( 1 )
+				expect( new bxagents.models.guard.GuardStore( store ).list()[ 1 ].shadow ).toBeTrue()
+			} )
+
+			it( "scores written cases for decide test", function() {
+				var settings = new bxagents.models.guard.GuardSettings().settings( { tools : "Unsafe?", toolResults : "Instructions?", input : "Injection?", output : "Secret?" } )
+				var cases = [ "tools", "toolResults", "input", "output" ].map( check => { return { check : check, input : "x", expect : check == "input" ? "allow" : "review" } } )
+
+				var report = new "models.guard.GuardTest@bxagents"().run( cases, settings )
+
+				expect( report.passed ).toBe( 4 )
+				expect( () => new "models.guard.GuardTest@bxagents"().run( [ { check : "nope" } ], settings ) ).toThrow( "BxAgents.InvalidDecisionTest" )
+			} )
+
+			it( "does nothing while it is off, and lets the web app turn it off and be reviewed", function() {
+				new bxagents.models.router.SettingsStore( store ).save( "guard", { enabled : false }, "ana" )
+
+				agent.run( "go", {}, { threadId : "g-3", userId : "ana" } )
+
+				expect( ran ).toHaveLength( 1 )
+				expect( new bxagents.models.guard.GuardStore( store ).list() ).toBeEmpty()
+				expect( new bxagents.models.guard.GuardStore( store ).mark( "nope", true, "ana" ) ).toBeFalse()
+			} )
+
+		} )
+	}
+
+}

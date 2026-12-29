@@ -205,6 +205,16 @@ class {
 		var decidedBy = arguments.caller.id()
 		var edited = arguments.request.editedData ?: {}
 		var reason = arguments.request.reason ?: ""
+		var waiting = isNull( state ) ? {} : ( state.suspendData ?: {} )
+		var tools = ( waiting.pendingActions ?: [] ).map( action => action.toolName ?: "" )
+		new "models.guard.AuditLog@bxagents"().record(
+			decidedBy,
+			"approval." & left( reReplace( lcase( decision ), "[^a-z_]", "", "all" ), 40 ),
+			tools.len() ? tools.toList( ", " ) : ( waiting.toolName ?: "" ),
+			isNull( state ) ? "" : ( state.runId ?: "" ),
+			decision == "reject" ? "rejected" : "ok",
+			left( reason, 200 )
+		)
 		return Outcome::done( {
 			threadId : threadId,
 			scoped   : agentThread,
@@ -375,7 +385,10 @@ class {
 				send( "chunk", chunk )
 				// the sentinel for a run that stops on a human decision
 				if ( isStruct( chunk ) && ( chunk.type ?: "" ) == "middleware_stop" ) {
-					send( "suspended", { "threadId" : threadId, "pendingActions" : pendingActionsOf( chunk ) } )
+					var pending = pendingActionsOf( chunk )
+					var visitor = arguments.turn.visitor ?: false
+					pending = pending.map( action => shownTo( visitor, action ) )
+					send( "suspended", { "threadId" : threadId, "pendingActions" : pending } )
 				}
 			} )
 			if ( open() ) {
@@ -447,11 +460,29 @@ class {
 		if ( !state.isEmpty() && ownerOf( state ) != arguments.caller.id() ) {
 			return Outcome::done( { "pending" : false } )
 		}
+		var visitor = arguments.caller.isEmbed()
 		return Outcome::done( {
 			"pending"        : !state.isEmpty(),
-			"pendingActions" : state.suspendData.pendingActions ?: [],
+			"pendingActions" : ( state.suspendData.pendingActions ?: [] ).map( action => shownTo( visitor, action ) ),
 			"threadId"       : arguments.threadId
 		} )
+	}
+
+	/**
+	 * Why a call was held is for the people who run the agent, not for a visitor of an embed.
+	 *
+	 * @visitor True for a visitor of an embed
+	 * @action A pending action
+	 *
+	 * @return The action as that caller may see it
+	 */
+	private any function shownTo( required boolean visitor, required any action ) {
+		if ( !arguments.visitor || !isStruct( arguments.action ) ) {
+			return arguments.action
+		}
+		var copy = duplicate( arguments.action )
+		copy.delete( "reason" )
+		return copy
 	}
 
 	// ----------------------------------------------------------------------------------

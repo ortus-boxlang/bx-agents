@@ -791,6 +791,60 @@ class {
 	}
 
 	/**
+	 * GET the guard settings; POST saves them. Admin only.
+	 */
+	function guard( event, rc, prc ) {
+		if ( refused( event ) ) {
+			return
+		}
+		if ( event.getHTTPMethod() == "POST" ) {
+			answer( event, service().saveGuard( callerOf( event ), bodyOf( event ) ) )
+			return
+		}
+		answer( event, service().guard( callerOf( event ) ) )
+	}
+
+	/**
+	 * Goes back to the guard settings of Agent.yml. Admin only.
+	 */
+	function resetGuard( event, rc, prc ) {
+		if ( refused( event ) ) {
+			return
+		}
+		answer( event, service().resetGuard( callerOf( event ) ) )
+	}
+
+	/**
+	 * What the guard held or blocked. Admin only.
+	 */
+	function guardReview( event, rc, prc ) {
+		if ( refused( event ) ) {
+			return
+		}
+		answer( event, service().guardReview( callerOf( event ) ) )
+	}
+
+	/**
+	 * Body: { id, correct }. Admin only.
+	 */
+	function markGuardCheck( event, rc, prc ) {
+		if ( refused( event ) ) {
+			return
+		}
+		answer( event, service().markGuardCheck( callerOf( event ), bodyOf( event ) ) )
+	}
+
+	/**
+	 * The audit lines, newest first. Admin only.
+	 */
+	function audit( event, rc, prc ) {
+		if ( refused( event ) ) {
+			return
+		}
+		answer( event, service().audit( callerOf( event ) ) )
+	}
+
+	/**
 	 * GET the router's settings; POST { enabled, from, minConfidence?, descriptions? } saves them. Admin only.
 	 */
 	function router( event, rc, prc ) {

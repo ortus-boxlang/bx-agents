@@ -1,0 +1,32 @@
+<!--- Audit (admin): approvals, denials, blocks and setting changes, newest first. State and actions: auditPage
+      (resources/assets/js/components/admin/AuditPage.js). Names and short reasons, never message content. --->
+<bx:output>
+<div class="pg" x-data="auditPage">
+	#view( view = "_components/ui/page-head", module = "bxagentsui", args = {
+		title : "Audit",
+		note  : "Who approved, denied, blocked or changed what. No message content is stored here."
+	} )#
+	<div class="pg-actions">
+		<button type="button" class="btn" @click="load()" :disabled="busy">Refresh</button>
+	</div>
+	<div class="card activity-box" role="region" aria-label="Audit lines" tabindex="0">
+		<table class="activity-table">
+			<thead><tr><th>Time</th><th>Who</th><th>Action</th><th>On</th><th>Result</th><th>Note</th></tr></thead>
+			<tbody>
+				<template x-for="( row, index ) in entries" :key="index">
+					<tr>
+						<td x-text="$fmt.stampText( row.at )"></td>
+						<td x-text="row.actor"></td>
+						<td x-text="row.action"></td>
+						<td x-text="row.target"></td>
+						<td><span class="chip" :class="outcomeKind( row.outcome )" x-text="row.outcome"></span></td>
+						<td x-text="row.reason"></td>
+					</tr>
+				</template>
+			</tbody>
+		</table>
+		<p class="pg-note" x-show="!busy && !failed && !entries.length" x-cloak>Nothing yet.</p>
+	</div>
+	<p class="pg-status" role="status" x-text="failed"></p>
+</div>
+</bx:output>

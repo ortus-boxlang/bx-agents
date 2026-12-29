@@ -1,0 +1,86 @@
+/**
+ * The `middleware:` list of Agent.yml: bx-ai's own middleware, in the order they run.
+ *
+ *   middleware:
+ *     - maxToolCalls: { maxCalls: 10 }
+ *     - guardrail: { blockedTools: [ delete_data ] }
+ *     - logging: { logLevel: info }
+ */
+class {
+
+	static {
+		// name in Agent.yml to the keys it takes
+		KINDS = {
+			"maxToolCalls" : [ "maxCalls" ],
+			"guardrail"    : [ "blockedTools", "argPatterns" ],
+			"logging"      : [ "logLevel", "logToFile", "logToConsole", "prefix" ]
+		}
+	}
+
+	/**
+	 * @list The value of `middleware:` as written
+	 * @label How to name the file in a message
+	 *
+	 * @return [ problems ], empty when the list is fine
+	 */
+	array function problems( required any list, string label = "Agent.yml" ) {
+		var where = "#arguments.label#: middleware"
+		var names = static.KINDS.keyArray().sort( "textnocase" ).toList( ", " )
+		if ( !isArray( arguments.list ) ) {
+			return [ "#where# must be a list, each item one of: #names#" ]
+		}
+		var out = []
+		for ( var item in arguments.list ) {
+			var name = nameOf( item )
+			if ( !len( name ) || !static.KINDS.keyExists( name ) ) {
+				out.append( "#where# has an item that is not one of: #names#. Your own middleware goes in the middleware/ folder" )
+				continue
+			}
+			var options = optionsOf( item )
+			if ( !isStruct( options ) ) {
+				out.append( "#where#: [#name#] takes a mapping of options" )
+				continue
+			}
+			for ( var key in options ) {
+				if ( !static.KINDS[ name ].containsNoCase( key ) ) {
+					out.append( "#where#: [#name#] has an unknown option [#key#]. It takes #static.KINDS[ name ].toList( ', ' )#" )
+				}
+			}
+			if ( options.keyExists( "maxCalls" ) && !( isSimpleValue( options.maxCalls ) && isNumeric( options.maxCalls ) && options.maxCalls >= 1 ) ) {
+				out.append( "#where#: [#name#] maxCalls must be a number from 1" )
+			}
+			if ( options.keyExists( "blockedTools" ) && !isArray( options.blockedTools ) ) {
+				out.append( "#where#: [#name#] blockedTools must be a list of tool names" )
+			}
+			if ( options.keyExists( "argPatterns" ) && !isStruct( options.argPatterns ) ) {
+				out.append( "#where#: [#name#] argPatterns must be a mapping of tool name to patterns" )
+			}
+		}
+		return out
+	}
+
+	/**
+	 * @item One item of the list: a name, or { name : options }
+	 *
+	 * @return The middleware's name, or "" when the item is neither
+	 */
+	string function nameOf( required any item ) {
+		if ( isSimpleValue( arguments.item ) ) {
+			return arguments.item
+		}
+		return isStruct( arguments.item ) && arguments.item.count() == 1 ? arguments.item.keyArray()[ 1 ] : ""
+	}
+
+	/**
+	 * @item One item of the list
+	 *
+	 * @return Its options, empty when it names none
+	 */
+	any function optionsOf( required any item ) {
+		if ( isSimpleValue( arguments.item ) ) {
+			return {}
+		}
+		return arguments.item[ nameOf( arguments.item ) ] ?: {}
+	}
+
+}

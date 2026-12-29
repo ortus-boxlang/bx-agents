@@ -62,6 +62,7 @@ environments:
 | `usage` | boolean | Records what each model call used (the time, who, the provider, the model and the tokens), for [`bxAgents stats`](../cli-reference.md#stats) and `/stats`. **Off by default**: set `usage: true` to turn it on. Counts only, never what was said. A person can turn it on in their own files, and it applies when the app starts. |
 | `tracing` | block | Records each agent run and its steps for the admin [Activity page](web-ui.md#activity): `enabled` (**off by default**) and `keepDays` (30). Names, counts and times only, never a message, a tool's arguments or its result. Root only. |
 | `router` | mapping | Lets the decision model pick the profile for each message: `models: { from: [profiles] }` and `minConfidence` (0.6). See [the router](models.md#the-router). Needs `decisions`. Root only. |
+| `middleware` | list | bx-ai middleware run around every agent's model and tool calls, in order. See [Middleware](#middleware). Root only. |
 | `tui` | mapping | How the terminal chat looks and behaves: `{ prompt, widgets: { top, bottom }, fullscreen, header, spacing, theme, animations, thinking, tools, markdown, menuRows, notify, terminalTitle }`, all optional. The settings after `widgets` are listed in [Settings](../guides/terminal-ui.md#settings); this block is the project's suggestion, and a person's own files win over it. `prompt` is `bars` (default), `bars-hints`, `rule`, `box` or `panel`; `widgets` list what goes in the top bar and at the bottom (`agent`, `profile`, `folder`, `user`, `clock`, `machine`, `git`, `date`, `session`, `elapsed`, `ctx`). A wrong name is refused and the valid ones are listed. See [The prompt and the tables](../cli-reference.md#the-prompt-and-the-tables). |
 | `extensions` | mapping | Values for the project's [extensions](extensions.md), by extension name, and what to turn off: `{ disable: [ roll, "deploy:deploy" ], deploy: { target: production } }`. Each extension's block is merged over the defaults its `configure()` sets. A person's own files can set values too, and theirs win. |
 | `environments` | mapping | Per-environment overrides. See [Environments](#environments). |
@@ -197,6 +198,23 @@ instructions: |
 ```
 
 If both exist, **`instructions.md` wins** - the file is the more deliberate choice, so a stray `instructions:` line cannot override it. If neither exists, `build` fails and says so.
+
+## Middleware
+
+```yaml
+middleware:                      # runs in this order
+  - maxToolCalls: { maxCalls: 10 }
+  - guardrail: { blockedTools: [ delete_data ] }
+  - logging: { logLevel: info }
+```
+
+| Name | Options |
+|---|---|
+| `maxToolCalls` | `maxCalls` (10) |
+| `guardrail` | `blockedTools`, `argPatterns` |
+| `logging` | `logLevel`, `logToFile`, `logToConsole`, `prefix` |
+
+Your own goes in `middleware/Name.bx`, extending bx-ai's `BaseAiMiddleware`; `bxAgents add middleware Name` writes one. These run after the list, by name, and [the guard](models.md#the-guard) runs last. Every agent of the project gets them, each its own copy. The **Agent** page lists them.
 
 ## Environments
 
