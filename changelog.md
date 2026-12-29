@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **New: audit filters.** The Audit page and `GET /audit` filter by period and person.
+- **New: tokens and the vault in the audit log.** Making or revoking a token, and every use of or change to a vault secret, writes a line. Never a value.
+- **New: guard counts and test samples.** Review shows the last 7 days counted. A check marked Correct or Wrong is kept, with its content, until an admin deletes it.
+- **New: `decide test` runs the marked checks and suggests limits.** It suggests `reviewAbove` and `rejectAbove` from the scores and changes nothing.
 - **Fixed: the web approval card showed no arguments.**
 - **Fixed: a run stopped by middleware looked like something else.** The web and terminal chat said it was waiting for approval, chat apps got an empty reply, and a routine or `/invoke` counted it as success. It now says why it was stopped. `/invoke` answers `409` with the code `stopped`, and a routine records a failure. A run stopped before it starts needs the matching bx-ai fix to say so while streaming.
 - **Fixed: a deleted routine could still be approved.** Its paused run goes with it.

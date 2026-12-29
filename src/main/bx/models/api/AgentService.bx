@@ -632,13 +632,35 @@ class {
 	/**
 	 * @caller The Caller; only an admin may
 	 *
-	 * @return An Outcome: { checks }, see models.guard.GuardStore
+	 * @return An Outcome: { checks, counts (the last 7 days), samples }, see models.guard.GuardStore
 	 */
 	any function guardReview( required any caller ) {
 		if ( !arguments.caller.isAdmin() ) {
 			return Outcome::failed( "forbidden", "Only an admin may review the guard" )
 		}
-		return Outcome::done( { "checks" : guardStore().list() } )
+		var kept = guardStore()
+		return Outcome::done( { "checks" : kept.list(), "counts" : kept.counts( 7 ), "samples" : kept.samples() } )
+	}
+
+	/**
+	 * @caller The Caller; only an admin may
+	 * @body { id }
+	 *
+	 * @return An Outcome: { id }, bad_request or not_found
+	 */
+	any function deleteGuardSample( required any caller, required struct body ) {
+		if ( !arguments.caller.isAdmin() ) {
+			return Outcome::failed( "forbidden", "Only an admin may review the guard" )
+		}
+		var id = arguments.body.id ?: ""
+		if ( !isSimpleValue( id ) || !len( id ) ) {
+			return Outcome::failed( "bad_request", "Send id" )
+		}
+		if ( !guardStore().removeSample( id ) ) {
+			return Outcome::failed( "not_found", "There is no such sample" )
+		}
+		new "models.guard.AuditLog@bxagents"().record( arguments.caller.id(), "guard.sample.delete", id )
+		return Outcome::done( { "id" : id } )
 	}
 
 	/**
@@ -664,17 +686,37 @@ class {
 
 	/**
 	 * @caller The Caller; only an admin may
+	 * @filter { days : only the last so many days, today included; 0 or none for all, actor : only this person }
 	 *
-	 * @return An Outcome: { entries : [ { at, actor, action, target, runId, outcome, reason } ] }, newest first
+	 * @return An Outcome: { entries : [ { at, actor, action, target, runId, outcome, reason } ], actors }, newest first
 	 */
-	any function audit( required any caller ) {
+	any function audit( required any caller, struct filter = {} ) {
 		if ( !arguments.caller.isAdmin() ) {
 			return Outcome::failed( "forbidden", "Only an admin may read the audit log" )
 		}
-		var rows = new "models.notes.NotesWiring@bxagents"().store().rows( "SELECT at, actor, action, target, runId, outcome, reason FROM audit ORDER BY id DESC LIMIT 200" )
-		return Outcome::done( { "entries" : rows.map( r => {
-			return { "at" : toString( r.at ), "actor" : r.actor, "action" : r.action, "target" : r.target, "runId" : r.runId, "outcome" : r.outcome, "reason" : r.reason }
-		} ) } )
+		var store = new "models.notes.NotesWiring@bxagents"().store()
+		var where = []
+		var params = {}
+		var days = int( val( arguments.filter.days ?: 0 ) )
+		if ( days > 0 ) {
+			where.append( "at >= :since" )
+			params[ "since" ] = dateTimeFormat( dateAdd( "d", 1 - days, now() ), "yyyy-MM-dd" ) & " 00:00:00"
+		}
+		var actor = trim( toString( arguments.filter.actor ?: "" ) )
+		if ( len( actor ) ) {
+			where.append( "actor = :actor" )
+			params[ "actor" ] = actor
+		}
+		var rows = store.rows(
+			"SELECT at, actor, action, target, runId, outcome, reason FROM audit #where.len() ? 'WHERE ' & where.toList( ' AND ' ) : ''# ORDER BY id DESC LIMIT 200",
+			params
+		)
+		return Outcome::done( {
+			"entries" : rows.map( r => {
+				return { "at" : toString( r.at ), "actor" : r.actor, "action" : r.action, "target" : r.target, "runId" : r.runId, "outcome" : r.outcome, "reason" : r.reason }
+			} ),
+			"actors"  : store.rows( "SELECT DISTINCT actor FROM audit ORDER BY actor" ).map( r => r.actor )
+		} )
 	}
 
 	/**

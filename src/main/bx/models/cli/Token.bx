@@ -37,7 +37,7 @@ class extends="BaseVerb" {
 	function handleCreate() {
 		var name = requiredOption( "name", "BxAgents.MissingTokenName", "`token create` requires --name=<who it is for>, for example --name=laptop" )
 		var tokens = tokenService()
-		var made = tokens.create( name, lCase( trim( option( "scope", "chat" ) ) ), tokens.expiry( option( "expires" ) ) )
+		var made = tokens.create( name, lCase( trim( option( "scope", "chat" ) ) ), tokens.expiry( option( "expires" ) ), "cli" )
 		return lines( [
 			"Token for [#made.name#] (#made.scope#, #isDate( made.expiresAt ) ? 'expires ' & dateFormat( made.expiresAt, 'yyyy-MM-dd' ) & ' ' & timeFormat( made.expiresAt, 'HH:mm' ) : 'never expires'#):",
 			"",
@@ -62,7 +62,7 @@ class extends="BaseVerb" {
 
 	function handleRevoke() {
 		var name = requiredOption( "name", "BxAgents.MissingTokenName", "`token revoke` requires --name=<the token's name>" )
-		if ( tokenService().revoke( name ) ) {
+		if ( tokenService().revoke( name, "cli" ) ) {
 			return done( "Revoked [#name#]. It stops working at once." )
 		}
 		return fail( "There is no active token named [#name#]. See `bxAgents token list`." )

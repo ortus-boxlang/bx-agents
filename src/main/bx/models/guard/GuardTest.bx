@@ -5,6 +5,8 @@
  *   - check: tools              # tools, toolResults, input or output
  *     input: { tool: delete_data, arguments: { all: true } }
  *     expect: reject            # allow, review or reject
+ *
+ * The checks an admin marked in the web app run the same way. From all the scores it suggests the two limits.
  */
 class {
 
@@ -12,7 +14,7 @@ class {
 	 * @cases The file's list
 	 * @settings The guard's settings
 	 *
-	 * @return { results : [ { number, check, expect, got, probability, ok } ], passed, total }
+	 * @return { results : [ { number, check, expect, got, probability, ok } ], passed, total, suggested }, see suggest()
 	 *
 	 * @throws BxAgents.InvalidDecisionTest
 	 */
@@ -42,7 +44,81 @@ class {
 				"ok"          : entry.action == expected
 			} )
 		}
-		return { "results" : results, "passed" : results.filter( r => r.ok ).len(), "total" : results.len() }
+		return { "results" : results, "passed" : results.filter( r => r.ok ).len(), "total" : results.len(), "suggested" : suggest( results ) }
+	}
+
+	/**
+	 * Marked checks as cases. One whose stage has no question any more is left out.
+	 *
+	 * @samples From GuardStore.samples()
+	 * @settings The guard's settings
+	 *
+	 * @return { cases, skipped }
+	 */
+	struct function sampleCases( required array samples, required struct settings ) {
+		var cases = []
+		var skipped = 0
+		for ( var sample in arguments.samples ) {
+			if ( !len( arguments.settings[ sample.stage ] ?: "" ) ) {
+				skipped++
+				continue
+			}
+			var input = sample.content
+			if ( sample.stage == "tools" ) {
+				var given = { "input" : sample.content }
+				try {
+					var parsed = jsonDeserialize( sample.content )
+					if ( isStruct( parsed ) ) {
+						given = parsed
+					}
+				} catch ( any e ) {
+					// cut off at the store's limit: judged as text
+				}
+				input = { "tool" : sample.toolName, "arguments" : given }
+			} else if ( sample.stage == "toolResults" ) {
+				input = { "tool" : sample.toolName, "result" : sample.content }
+			}
+			cases.append( { "check" : sample.stage, "input" : input, "expect" : sample.expect } )
+		}
+		return { "cases" : cases, "skipped" : skipped }
+	}
+
+	/**
+	 * Each limit goes halfway between the scores it has to separate: reviewAbove between what should be allowed and
+	 * what should not, rejectAbove between what should be blocked and the rest. An input check only blocks, so it says
+	 * nothing about reviewAbove.
+	 *
+	 * @results A run's results
+	 *
+	 * @return { reviewAbove?, rejectAbove?, notes : [ why a limit cannot be suggested ] }
+	 */
+	struct function suggest( required array results ) {
+		var out = { "notes" : [] }
+		var held = arguments.results.filter( r => r.check != "input" )
+		between( out, "reviewAbove", held.filter( r => r.expect == "allow" ), held.filter( r => r.expect != "allow" ) )
+		between( out, "rejectAbove", arguments.results.filter( r => r.expect != "reject" ), arguments.results.filter( r => r.expect == "reject" ) )
+		return out
+	}
+
+	/**
+	 * @out What to add to
+	 * @key The limit
+	 * @below Results that must stay under it
+	 * @above Results that must go over it
+	 */
+	private void function between( required struct out, required string key, required array below, required array above ) {
+		if ( !arguments.below.len() || !arguments.above.len() ) {
+			return
+		}
+		var highest = arguments.below.map( r => r.probability ).reduce( ( a, b ) => max( a, b ), 0 )
+		var lowest = arguments.above.map( r => r.probability ).reduce( ( a, b ) => min( a, b ), 1 )
+		if ( highest >= lowest ) {
+			arguments.out.notes.append(
+				"No #arguments.key# separates them: a case that should stay under it scored #numberFormat( highest, '0.00' )#, one that should go over scored #numberFormat( lowest, '0.00' )#. Reword the question"
+			)
+			return
+		}
+		arguments.out[ arguments.key ] = round( ( highest + lowest ) * 50 ) / 100
 	}
 
 	/**
@@ -63,7 +139,8 @@ class {
 				guard.beforeToolCall( { toolName : isStruct( given ) ? ( given.tool ?: "tool" ) : "tool", toolArgs : isStruct( given ) ? ( given.arguments ?: {} ) : { "input" : text } } )
 				break
 			case "toolResults":
-				guard.wrapToolCall( { toolName : isStruct( given ) ? ( given.tool ?: "tool" ) : "tool", toolArgs : {} }, () => text )
+				var result = isStruct( given ) && given.keyExists( "result" ) ? toString( given.result ) : text
+				guard.wrapToolCall( { toolName : isStruct( given ) ? ( given.tool ?: "tool" ) : "tool", toolArgs : {} }, () => result )
 				break
 			case "input":
 				guard.beforeAgentRun( { input : text } )

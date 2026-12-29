@@ -3,6 +3,7 @@
 <bx:output>
 <div class="stack" x-data="reviewPanel">
 	<p class="pg-note">What the guard held or blocked, kept for 30 days. In shadow mode, what it would have.</p>
+	<p class="pg-note" x-show="countsText( counts )" x-text="countsText( counts )" x-cloak></p>
 	<ul class="plain-list stack" aria-label="Guard checks">
 		<template x-for="check in checks" :key="check.id">
 			<li class="card stack">
@@ -21,6 +22,23 @@
 		</template>
 	</ul>
 	<p class="pg-note" x-show="!busy && !status && !checks.length" x-cloak>Nothing to review.</p>
+	<div class="stack" x-show="samples.length" x-cloak>
+		<h2>Test samples</h2>
+		<p class="pg-note">Checks you marked, with what the guard should decide. Kept until you delete them; <code>bxAgents decide test</code> runs them.</p>
+		<ul class="plain-list stack" aria-label="Test samples">
+			<template x-for="sample in samples" :key="sample.id">
+				<li class="card stack">
+					<div class="pg-actions">
+						<strong x-text="sample.toolName || sample.stage"></strong>
+						<span class="chip" x-text="'should ' + ( sample.expect === 'reject' ? 'block' : sample.expect === 'review' ? 'ask' : 'allow' )"></span>
+						<span class="pg-note" x-text="$fmt.stampText( sample.at ) + ' ' + sample.markedBy"></span>
+						<button type="button" class="btn" @click="removeSample( sample )">Delete</button>
+					</div>
+					<pre class="guard-content" x-text="sample.content"></pre>
+				</li>
+			</template>
+		</ul>
+	</div>
 	<p class="pg-status" role="status" x-text="status"></p>
 </div>
 </bx:output>

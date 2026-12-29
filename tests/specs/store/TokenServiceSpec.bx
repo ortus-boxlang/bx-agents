@@ -120,6 +120,23 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 		} );
+		describe( "the audit of tokens", function() {
+
+			it( "says who made and who revoked a token, never the token", function() {
+				var chat = new bxagents.models.store.ChatStore( { driver : "sqlite", database : getTempDirectory() & "bxagents-token-audit-#createUUID()#.db" } )
+				chat.migrate()
+				var tokens = new bxagents.models.store.TokenService( chat )
+
+				var made = tokens.create( "ci", "admin", "", "ana" )
+				tokens.revoke( "ci", "bob" )
+
+				var lines = chat.rows( "SELECT actor, action, target, reason FROM audit ORDER BY id" )
+				expect( lines.map( l => l.actor & " " & l.action & " " & l.target ) ).toBe( [ "ana token.create ci", "bob token.revoke ci" ] )
+				expect( jsonSerialize( lines ) ).notToInclude( made.token )
+			} )
+
+		} )
+
 	}
 
 }

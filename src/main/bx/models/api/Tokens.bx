@@ -54,7 +54,7 @@ class {
 			return refused
 		}
 		try {
-			var made = variables.service.create( arguments.name, len( arguments.scope ) ? arguments.scope : "chat", variables.service.expiry( arguments.expires ) )
+			var made = variables.service.create( arguments.name, len( arguments.scope ) ? arguments.scope : "chat", variables.service.expiry( arguments.expires ), arguments.caller.id() )
 			return Outcome::done( { "token" : made.token, "name" : made.name, "scope" : made.scope, "expiresAt" : stamped( made.expiresAt ?: "" ) } )
 		} catch ( any e ) {
 			if ( e.type == "BxAgents.TokenNameTaken" ) {
@@ -81,7 +81,7 @@ class {
 		if ( !len( trim( arguments.name ) ) ) {
 			return Outcome::failed( "bad_request", "name is required" )
 		}
-		return variables.service.revoke( arguments.name )
+		return variables.service.revoke( arguments.name, arguments.caller.id() )
 			? Outcome::done( { "revoked" : true } )
 			: Outcome::failed( "not_found", "There is no active token named [#trim( arguments.name )#]" )
 	}
