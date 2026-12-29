@@ -88,7 +88,7 @@ class extends="testbox.system.BaseSpec" {
 						runId       : "r-1",
 						parentRunId : "",
 						threadId    : "t-1",
-						agent       : { getAgentName : () => "routed" },
+						agent       : { getAgentName : () => "routed", getProfile : () => "" },
 						messages    : [ { role : "user", content : "hello" } ],
 						options     : options
 					}
@@ -121,6 +121,21 @@ class extends="testbox.system.BaseSpec" {
 				store.reset( "router", "ana" )
 				expect( settings.effective().source ).toBe( "file" )
 				expect( bxagents.models.store.ChatStore::forFile( file ).rows( "SELECT action FROM audit ORDER BY id" ).map( r => r.action ) ).toBe( [ "router.save", "router.reset" ] )
+			} )
+
+			it( "keeps the agent's own profile when it is not sure, and leaves a resumed run alone", function() {
+				var settings = new bxagents.models.router.RouterSettings().effective()
+				settings.minConfidence = 1.01
+				expect( new bxagents.models.router.ModelRouter( settings ).pick( [ "hello" ], false, "coder" ).profile ).toBe( "coder" )
+
+				var resumed = {
+					runId : "r-9", parentRunId : "", threadId : "t-9",
+					agent : { getAgentName : () => "routed", getProfile : () => "" },
+					messages : [ { role : "user", content : "hello" } ],
+					options : { _resumeContext : {} }
+				}
+				router.beforeAIAgentRun( resumed )
+				expect( resumed.options.keyExists( "profile" ) ).toBeFalse()
 			} )
 
 			it( "falls back to the default profile when it is not sure, and skips a blind one for a picture", function() {

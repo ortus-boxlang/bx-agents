@@ -1,0 +1,62 @@
+/**
+ * A subagent's run cannot wait for a person: its pause never reaches the conversation, so nobody is asked and the call
+ * never happens. Such a run is ended with the reason instead. A subagent that is talked to directly pauses as usual.
+ */
+import bxModules.bxai.models.middleware.AiMiddlewareResult;
+
+class extends="bxModules.bxai.models.middleware.BaseAiMiddleware" {
+
+	/**
+	 * @return The middleware
+	 */
+	function init() {
+		variables.name = "DelegatedRunMiddleware"
+		variables.description = "Refuses calls that need approval while another agent delegated the run"
+		// the ids of the delegated runs in progress: only the start of a run says it has a parent
+		variables.delegated = {}
+		return this
+	}
+
+	/**
+	 * @context The agent context, with runId and parentRunId
+	 *
+	 * @return Continue
+	 */
+	AiMiddlewareResult function beforeAgentRun( required struct context ) {
+		if ( len( arguments.context.parentRunId ?: "" ) ) {
+			variables.delegated[ arguments.context.runId ] = true
+		}
+		return AiMiddlewareResult.continue()
+	}
+
+	/**
+	 * @context The agent context
+	 *
+	 * @return Continue
+	 */
+	AiMiddlewareResult function afterAgentRun( required struct context ) {
+		variables.delegated.delete( arguments.context.runId ?: "" )
+		return AiMiddlewareResult.continue()
+	}
+
+	/**
+	 * Runs when a call in the batch is waiting for a person.
+	 *
+	 * @context { chatRequest, assistantMessage, batch }
+	 *
+	 * @return Cancel for a delegated run, otherwise continue
+	 */
+	AiMiddlewareResult function afterToolBatch( required struct context ) {
+		var runId = arguments.context.chatRequest.getRunId()
+		if ( !variables.delegated.keyExists( runId ) ) {
+			return AiMiddlewareResult.continue()
+		}
+		variables.delegated.delete( runId )
+		var tools = arguments.context.batch
+			.filter( entry => entry.result.isDeferred() || entry.result.isSuspended() )
+			.map( entry => entry.toolName )
+			.toList( ", " )
+		return AiMiddlewareResult.cancel( "[#tools#] needs a person's approval, which cannot be asked while another agent delegates the task" )
+	}
+
+}

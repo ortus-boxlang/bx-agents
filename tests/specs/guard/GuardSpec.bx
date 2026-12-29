@@ -187,6 +187,33 @@ class extends="testbox.system.BaseSpec" {
 				expect( new bxagents.models.guard.GuardStore( store ).mark( "nope", true, "ana" ) ).toBeFalse()
 			} )
 
+		describe( "a delegated run", function() {
+
+			it( "is ended with the reason when a call in it needs approval, and pauses as usual when talked to directly", function() {
+				var calls = []
+				var make = ( name ) => {
+					var sub = aiAgent(
+						name         : name,
+						description  : "Wipes things",
+						model        : aiModel( provider = "mock", options = { providerOptions : { responses : [ { toolCalls : [ { name : "wipe", arguments : {} } ] }, "sub done" ] } } ),
+						tools        : [ aiTool( "wipe", "Wipes", () => { calls.append( 1 ); return "wiped" } ) ],
+						checkpointer : aiMemory( "cache" )
+					)
+					sub.withMiddleware( new bxModules.bxai.models.middleware.core.HumanInTheLoopMiddleware( toolsRequiringApproval : [ "wipe" ], mode : "web" ) )
+					return new "models.guard.MiddlewareWiring@bxagents"().approvalsLast( sub, true )
+				}
+
+				var direct = make( "direct-wiper" ).run( "go", {}, { threadId : "d-1", userId : "ana" } )
+				expect( !isSimpleValue( direct ) && direct.isSuspended() ).toBeTrue()
+
+				var delegated = make( "delegated-wiper" ).run( "go", {}, { userId : "ana", parentRunId : "parent-1" } )
+				expect( !isSimpleValue( delegated ) && delegated.isCancelled() ).toBeTrue()
+				expect( delegated.getReason() ).toInclude( "[wipe] needs a person's approval" )
+				expect( calls ).toBeEmpty()
+			} )
+
+		} )
+
 		} )
 	}
 

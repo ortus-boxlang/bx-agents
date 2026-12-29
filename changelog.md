@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **Fixed: the web approval card showed no arguments.**
+- **Fixed: a run stopped by middleware looked like something else.** The web and terminal chat said it was waiting for approval, chat apps got an empty reply, and a routine or `/invoke` counted it as success. It now says why it was stopped. `/invoke` answers `409` with the code `stopped`, and a routine records a failure. A run stopped before it starts needs the matching bx-ai fix to say so while streaming.
+- **Fixed: a deleted routine could still be approved.** Its paused run goes with it.
+- **Fixed: a call needing approval inside a delegated subagent hung nowhere.** It is now refused with the reason. A subagent you talk to directly still asks.
+- **Fixed: an unsure router replaced an agent's own profile** with `defaultProfile`, and could send a picture to a model that cannot see it. A resumed approval is no longer routed again.
+- **Fixed: Activity left subagent tokens out of a run's total.**
 - **Fixed: a held tool call could be rewritten by whoever approved it.** `POST /resume` also took bx-ai's `edit`, which ran the call with new arguments that no rule had checked. It now takes `approve`, `approve_session` or `reject` only, and `editedData` is gone.
 - **Fixed: approving a call could run a tool that `middleware:` or the guard blocks.** The approval of notes, skills, routines and of a class agent's own came first in the chain, so the rules were never asked. Approvals now come last.
 - **New: quiet routines.** A routine can send its answer only when something needs attention: ask for it in chat, or use `--quiet=true`, the API's `quiet` or the Routines page. It replies `ALL_OK` when all is well, which is not sent, and its chat is told when it fails.

@@ -460,6 +460,8 @@ export function chatPage() {
 			this.hint = "";
 			this.threadId = body.threadId;
 			this.controller = new AbortController();
+			// why the server ended the turn, when it said
+			let failure = "";
 			const outcome = await this.$sse( path, {
 				body,
 				signal  : this.controller.signal,
@@ -468,6 +470,10 @@ export function chatPage() {
 						turn.route = data;
 					}
 					applyFrame( turn, data );
+					if ( name === "error" ) {
+						failure = ( data && data.message ) || "Something went wrong.";
+						turn.suspended = false;
+					}
 					this.scrollToEnd();
 				}
 			} );
@@ -480,6 +486,10 @@ export function chatPage() {
 				if ( outcome.status === 401 ) {
 					window.dispatchEvent( new CustomEvent( "bxagents:refused" ) );
 				}
+			}
+			if ( failure ) {
+				this.messages.push( { role: "error", text: failure } );
+				this.scrollToEnd( true );
 			}
 			const threadId = this.threadId;
 			this.controller = null;
@@ -510,7 +520,7 @@ export function chatPage() {
 			}
 			const actions = ( result.data.pendingActions || [] ).map( a => ( {
 				name   : a.toolName || a.name || a.tool || "action",
-				args   : a.arguments ? ( typeof a.arguments === "string" ? a.arguments : JSON.stringify( a.arguments ) ) : "",
+				args   : a.toolArgs && Object.keys( a.toolArgs ).length ? JSON.stringify( a.toolArgs ) : "",
 				reason : a.reason || ""
 			} ) );
 			this.messages.push( { role: "approval", threadId, actions } );

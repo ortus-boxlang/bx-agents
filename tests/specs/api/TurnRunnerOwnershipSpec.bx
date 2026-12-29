@@ -75,7 +75,8 @@ class extends="testbox.system.BaseSpec" {
 				expect( runner.cancel( ada, "other3" ).data().cancelled ).toBeTrue();
 				var names = finish( run );
 
-				expect( names ).toInclude( "suspended" );
+				expect( names ).toInclude( "error" );
+				expect( names ).notToInclude( "suspended", "a cancelled run waits for nobody" );
 				expect( run.frames.first().data.threadId ).toBe( "other3" );
 			} );
 
@@ -86,7 +87,7 @@ class extends="testbox.system.BaseSpec" {
 				var answer = runner.cancel( bob, "other3" ).data().cancelled;
 				var names = finish( run );
 
-				expect( names ).notToInclude( "suspended", "ada's run was stopped by bob" );
+				expect( names ).notToInclude( "error", "ada's run was stopped by bob" );
 				expect( answer ).toBeFalse();
 				expect( names.last() ).toBe( "done" );
 			} );
@@ -116,8 +117,8 @@ class extends="testbox.system.BaseSpec" {
 				var bobNames = mine.frames.map( ( f ) => f.name );
 				var adaNames = finish( theirs );
 
-				expect( adaNames ).toInclude( "suspended" );
-				expect( bobNames ).notToInclude( "suspended" );
+				expect( adaNames ).toInclude( "error" );
+				expect( bobNames ).notToInclude( "error" );
 				expect( bobNames.last() ).toBe( "done" );
 				// each client sees the id it sent, not the one the agent knows
 				expect( theirs.frames.first().data.threadId ).toBe( "shared" );

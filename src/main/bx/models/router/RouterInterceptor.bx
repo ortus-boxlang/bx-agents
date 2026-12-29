@@ -79,7 +79,7 @@ class {
 	 */
 	void function beforeAIAgentRun( required struct data ) {
 		try {
-			if ( len( data.parentRunId ?: "" ) || len( data.options.profile ?: "" ) || static.pinned.keyExists( data.agent.getAgentName() ) ) {
+			if ( len( data.parentRunId ?: "" ) || len( data.options.profile ?: "" ) || data.options.keyExists( "_resumeContext" ) || static.pinned.keyExists( data.agent.getAgentName() ) ) {
 				return
 			}
 			var settings = new "models.router.RouterSettings@bxagents"().effective()
@@ -87,7 +87,7 @@ class {
 				return
 			}
 			var seen = read( data.messages )
-			var route = new "models.router.ModelRouter@bxagents"( settings ).pick( seen.texts, seen.hasImages )
+			var route = new "models.router.ModelRouter@bxagents"( settings ).pick( seen.texts, seen.hasImages, data.agent.getProfile() ?: "" )
 			if ( len( route.profile ) ) {
 				data.options.profile = route.profile
 			}

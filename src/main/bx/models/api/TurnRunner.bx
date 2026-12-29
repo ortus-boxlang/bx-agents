@@ -284,7 +284,12 @@ class {
 		}
 		var turn = prepared.data()
 		try {
-			var answered = { output : turn.run(), threadId : turn.threadId }
+			var output = turn.run()
+			// a run middleware ended answers with its result object: that is a failure, not an answer
+			if ( !isNull( output ) && isInstanceOf( output, "bxModules.bxai.models.middleware.AiMiddlewareResult" ) && output.isCancelled() ) {
+				return Outcome::failed( "stopped", stoppedText( output.getReason() ) )
+			}
+			var answered = { output : output, threadId : turn.threadId }
 			var route = new "models.router.RouterInterceptor@bxagents"().take( turn.scoped )
 			if ( len( route.profile ?: "" ) ) {
 				answered[ "profile" ] = route.profile
@@ -392,7 +397,10 @@ class {
 				sendRoute()
 				send( "chunk", chunk )
 				// the sentinel for a run that stops on a human decision
-				if ( isStruct( chunk ) && ( chunk.type ?: "" ) == "middleware_stop" ) {
+				if ( isStruct( chunk ) && ( chunk.type ?: "" ) == "middleware_stop" && chunk.keyExists( "result" ) && !chunk.result.isSuspended() ) {
+					// middleware ended the run: nothing is waiting for anyone, so say why
+					send( "error", { "message" : stoppedText( chunk.result.getReason() ) } )
+				} else if ( isStruct( chunk ) && ( chunk.type ?: "" ) == "middleware_stop" ) {
 					var pending = pendingActionsOf( chunk )
 					var visitor = arguments.turn.visitor ?: false
 					pending = pending.map( action => shownTo( visitor, action ) )
@@ -608,6 +616,15 @@ class {
 			}
 		}
 		return shown
+	}
+
+	/**
+	 * @reason Why middleware ended a run
+	 *
+	 * @return What the person is told
+	 */
+	private string function stoppedText( required string reason ) {
+		return "The run was stopped: " & ( len( arguments.reason ) ? arguments.reason : "no reason was given" )
 	}
 
 	/**

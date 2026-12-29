@@ -42,10 +42,14 @@ class {
 	 * and runs an approved call without asking the chain again, so every rule that can block a call has to come first.
 	 *
 	 * @agent The AiAgent, after all of its middleware is attached
+	 * @subagent True for a subagent, whose delegated runs cannot wait for a person
 	 *
 	 * @return The agent
 	 */
-	any function approvalsLast( required any agent ) {
+	any function approvalsLast( required any agent, boolean subagent = false ) {
+		if ( arguments.subagent ) {
+			arguments.agent.withMiddleware( new "models.guard.DelegatedRunMiddleware@bxagents"() )
+		}
 		var chain = arguments.agent.getMiddleware()
 		var approvals = []
 		for ( var i = chain.len(); i >= 1; i-- ) {

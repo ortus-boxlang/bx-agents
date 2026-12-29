@@ -134,6 +134,7 @@ class {
 		var sessions = new "models.store.SessionStore@bxagents"( store() )
 		var turns = new "models.api.TurnRunner@bxagents"( arguments.agent, sessions )
 		var notifier = new "models.routines.Notifier@bxagents"( chats(), resolved )
+		bxModules.bxagents.models.routines.Routines::forgetWith( ( ownerId, threadId ) => turns.discard( new "models.api.Caller@bxagents"( id = ownerId, source = "routine" ), threadId ) )
 		var runner = new "models.routines.RoutineRunner@bxagents"( routines = routines, turns = turns, settings = resolved, notifier = notifier, approvals = new "models.gateways.WaitingApprovals@bxagents"( store() ) )
 		return new "models.routines.Heartbeat@bxagents"( routines, runner, resolved )
 	}

@@ -301,6 +301,10 @@ class extends="bxModules.bxai.models.gateway.GatewaySession" {
 				said.actions = actionsOf( chunk.result.getData() )
 				return
 			}
+			if ( isStruct( chunk ) && ( chunk.type ?: "" ) == "middleware_stop" ) {
+				send( ( len( said.text ) ? char( 10 ) & char( 10 ) : "" ) & "The run was stopped: " & chunk.result.getReason() )
+				return
+			}
 			var text = extractChunkText( chunk )
 			if ( len( text ) ) {
 				send( text )
