@@ -1461,7 +1461,7 @@ With `--choices` the question is a choice, unless `--type=score` says they are l
 | `--choices=<a,b>` | Options to pick from, or score levels from low to high. |
 | `--type=<type>` | yesno, choice or score. Default: choice with --choices, else yesno. |
 | `--provider=<name>` | Ask this provider instead of the configured one. |
-| `--compare=<name>` | Also ask this provider. |
+| `--compare=<name>` | Also ask this provider; a,b asks those two. |
 | `--file=<path>` | test: the cases. Default: decisions.test.yml. |
 | `--minAccuracy=<0-1>` | test: fail below this share of cases as expected. Default: 1. |
 | `--json` | Print results as JSON. |
