@@ -219,19 +219,8 @@ class {
 			threadId : threadId,
 			scoped   : agentThread,
 			work     : ( onChunk ) => {
-				// a routine that was waiting is told what this run answers, so it can send it on
-				var said = { text : "", paused : false }
-				thisAgent.resumeStream( ( chunk ) => {
-					if ( isStruct( chunk ) && ( chunk.type ?: "" ) == "middleware_stop" ) {
-						said.paused = true
-					} else if ( isStruct( chunk ) && ( chunk.choices ?: [] ).len() ) {
-						said.text &= chunk.choices[ 1 ].delta.content ?: ""
-					}
-					onChunk( chunk )
-				}, decision, agentThread, edited, decidedBy, reason )
-				if ( !said.paused ) {
-					bxModules.bxagents.models.routines.RoutineRunner::noteAnswer( threadId, said.text )
-				}
+				// a routine that was waiting is followed, so its answer or failure reaches it
+				bxModules.bxagents.models.routines.RoutineRunner::resumed( threadId, decidedBy, ( handler ) => thisAgent.resumeStream( handler, decision, agentThread, edited, decidedBy, reason ), onChunk )
 			}
 		} )
 	}
@@ -422,6 +411,19 @@ class {
 	// ----------------------------------------------------------------------------------
 	// Controlling a run
 	// ----------------------------------------------------------------------------------
+
+	/**
+	 * Throws away a paused run of the caller's, so it can no longer be approved.
+	 *
+	 * @caller The Caller that started it
+	 * @threadId The run
+	 */
+	void function discard( required any caller, required string threadId ) {
+		var checkpointer = variables.agent.getCheckpointer()
+		if ( !isNull( checkpointer ) ) {
+			checkpointer.clearState( scoped( arguments.caller, arguments.threadId ) )
+		}
+	}
 
 	/**
 	 * Stops a run at its next checkpoint (before the next model call or tool call). A run belongs to the caller that

@@ -17,8 +17,6 @@ import bxModules.bxagents.models.logs.Logger;
 class {
 
 	static {
-		// how long a run whose approval was answered is given to finish writing its answer
-		ANSWER_GRACE_MS = 600000
 		// routine runs in flight or waiting for an approval, by thread id: { id, name, ownerId, files : [ reports saved so far ] }
 		active = {}
 	}
@@ -29,13 +27,17 @@ class {
 	 * @settings The resolved routines block
 	 * @clock A function that returns now in epoch milliseconds; the system clock when left out
 	 * @notifier A Notifier: sends the answer to the routine's destination. Without one nothing is sent
+	 * @approvals A WaitingApprovals: lets the owner answer from the routine's chat. Without one they cannot
 	 */
-	function init( required any routines, required any turns, required struct settings, any clock, any notifier ) {
+	function init( required any routines, required any turns, required struct settings, any clock, any notifier, any approvals ) {
 		variables.notifier = arguments.notifier ?: nullValue()
 		variables.routines = arguments.routines
 		variables.turns = arguments.turns
 		variables.settings = arguments.settings
 		variables.clock = isNull( arguments.clock ) ? () => createObject( "java", "java.lang.System" ).currentTimeMillis() : arguments.clock
+		if ( !isNull( arguments.approvals ) ) {
+			variables.approvals = arguments.approvals
+		}
 		return this
 	}
 
@@ -70,14 +72,50 @@ class {
 	}
 
 	/**
-	 * Remembers what a resumed run answered. checkWaiting() sends it on.
+	 * Runs the rest of a paused run and remembers how it went, for checkWaiting() to act on. A thread that is not a
+	 * routine's, or not this caller's, is run as it is.
 	 *
 	 * @threadId A run's thread id
-	 * @text The answer
+	 * @callerId Who answered
+	 * @work Called with a chunk handler; resumes the run
+	 * @onChunk Gets every chunk
+	 * @routine True when the answerer knows it is a routine's run, so it is followed even after a restart
 	 */
-	static void function noteAnswer( required string threadId, required string text ) {
-		if ( static.active.keyExists( arguments.threadId ) ) {
-			static.active[ arguments.threadId ].answer = arguments.text
+	static void function resumed( required string threadId, required string callerId, required function work, required function onChunk, boolean routine = false ) {
+		if ( !static.active.keyExists( arguments.threadId ) && arguments.routine ) {
+			static.active[ arguments.threadId ] = { ownerId : arguments.callerId, files : [] }
+		}
+		var run = static.active[ arguments.threadId ] ?: {}
+		if ( !run.count() || run.ownerId != arguments.callerId ) {
+			arguments.work( arguments.onChunk )
+			return
+		}
+		run.resumed = true
+		var said = { text : "", paused : false, stopped : false, done : false }
+		var passOn = arguments.onChunk
+		try {
+			arguments.work( ( chunk ) => {
+				if ( isStruct( chunk ) && ( chunk.type ?: "" ) == "middleware_stop" ) {
+					if ( chunk.keyExists( "result" ) && chunk.result.isSuspended() ) {
+						said.paused = true
+					} else {
+						said.stopped = true
+					}
+				} else if ( isStruct( chunk ) && ( chunk.choices ?: [] ).len() ) {
+					said.text &= chunk.choices[ 1 ].delta.content ?: ""
+				}
+				passOn( chunk )
+			} )
+			said.done = true
+		} finally {
+			if ( said.paused ) {
+				run.repaused = true
+				run.resumed = false
+			} else if ( said.stopped || !said.done ) {
+				run.failure = said.stopped ? "The request was denied, or the run was stopped." : "The run failed after its approval was answered. The log says why."
+			} else {
+				run.answer = said.text
+			}
 		}
 	}
 
@@ -109,7 +147,7 @@ class {
 			if ( asked.succeeded() && ( asked.data().pending ?: false ) ) {
 				variables.routines.markWaiting( arguments.row.id )
 				waiting = true
-				tellWaiting( arguments.row, asked.data().pendingActions ?: [] )
+				tellWaiting( arguments.row, threadId, asked.data().pendingActions ?: [] )
 				Logger::log( "routines", "info", "[#arguments.row.name#] is waiting for an approval", arguments.row.ownerId )
 				return { started : true, status : "waiting" }
 			}
@@ -145,14 +183,26 @@ class {
 		if ( !stillPending ) {
 			return answered( arguments.row )
 		}
+		// after a restart the run is not in memory; known again, its answer can be followed
+		if ( !static.active.keyExists( threadId ) ) {
+			static.active[ threadId ] = { id : arguments.row.id, name : arguments.row.name, ownerId : arguments.row.ownerId, files : [] }
+		}
+		if ( static.active[ threadId ].repaused ?: false ) {
+			static.active[ threadId ].repaused = false
+			variables.routines.markWaiting( arguments.row.id )
+			tellWaiting( arguments.row, threadId, asked.data().pendingActions ?: [] )
+			return "waiting"
+		}
 		var waitedMs = variables.clock() - ( isNumeric( arguments.row.waitingSince ?: "" ) ? arguments.row.waitingSince : variables.clock() )
 		if ( waitedMs >= variables.settings.approvalTimeout * 60000 ) {
 			try {
 				variables.turns.cancel( owner, threadId, "No one approved in time." )
+				// so that it cannot be approved, and the tool run, after the routine gave up on it
+				variables.turns.discard( owner, threadId )
 			} catch ( any e ) {
 				// the routine is settled either way
 			}
-			structDelete( static.active, threadId )
+			forget( arguments.row, threadId )
 			variables.routines.settle( arguments.row.id, "failed", "No one approved the request in time." )
 			return "failed"
 		}
@@ -162,9 +212,8 @@ class {
 	// ----------------------------------------------------------------------------------
 
 	/**
-	 * Sends the answer of a run whose approval was answered. The approval is gone from the moment the run starts again,
-	 * so while its answer has not arrived the run is given time to finish. Approved somewhere this process cannot see
-	 * (another process, or before a restart), the answer stays in the conversation.
+	 * Settles a waiting run whose approval is gone: with the answer the resumed run gave, as failed when it failed or
+	 * nobody ever answered (the approval expired, was cancelled, or was lost in a restart), or not yet.
 	 *
 	 * @row The routine's row
 	 *
@@ -173,33 +222,54 @@ class {
 	private string function answered( required struct row ) {
 		var run = static.active[ arguments.row.threadId ] ?: {}
 		if ( run.keyExists( "answer" ) ) {
+			forget( arguments.row, arguments.row.threadId )
 			var told = tell( arguments.row, run.answer, run.files )
 			if ( !told.ok ) {
-				structDelete( static.active, arguments.row.threadId )
 				variables.routines.settle( arguments.row.id, "failed", told.reason )
 				return "failed"
 			}
-		} else if ( run.count() ) {
-			run.resumedAt = run.resumedAt ?: variables.clock()
-			if ( variables.clock() - run.resumedAt < static.ANSWER_GRACE_MS ) {
-				return "waiting"
-			}
+			variables.routines.settle( arguments.row.id, "ok" )
+			return "ok"
 		}
-		structDelete( static.active, arguments.row.threadId )
-		variables.routines.settle( arguments.row.id, "ok" )
-		return "ok"
+		if ( ( run.resumed ?: false ) && !run.keyExists( "failure" ) ) {
+			return "waiting"
+		}
+		forget( arguments.row, arguments.row.threadId )
+		variables.routines.settle( arguments.row.id, "failed", run.failure ?: "The approval was gone before anyone answered it." )
+		return "failed"
 	}
 
 	/**
-	 * Tells the routine's chat that it is waiting. A chat that cannot be reached is logged by the notifier and changes
-	 * nothing: the routine waits either way.
+	 * @row The routine's row
+	 * @threadId The run that is over
+	 */
+	private void function forget( required struct row, required string threadId ) {
+		structDelete( static.active, arguments.threadId )
+		if ( !isNull( variables.approvals ) ) {
+			variables.approvals.remove( bxModules.bxagents.models.api.TurnRunner::scope( arguments.row.ownerId, arguments.threadId ) )
+		}
+	}
+
+	/**
+	 * Tells the routine's chat that it is waiting. When the owner is a person of that chat app, they can answer there.
+	 * A chat that cannot be reached is logged by the notifier and changes nothing: the routine waits either way.
 	 *
 	 * @row The routine's row
+	 * @threadId The paused run
 	 * @actions The pending actions
 	 */
-	private void function tellWaiting( required struct row, required array actions ) {
+	private void function tellWaiting( required struct row, required string threadId, required array actions ) {
+		var destination = arguments.row.destination ?: "routine"
+		var how = "It cannot be answered from this chat."
+		if ( !isNull( variables.approvals ) && destination != "routine" ) {
+			var gateway = listRest( destination, ":" )
+			if ( left( arguments.row.ownerId, len( gateway ) + 1 ) == gateway & ":" ) {
+				variables.approvals.add( gateway, arguments.row.destinationChat, arguments.row.ownerId, bxModules.bxagents.models.api.TurnRunner::scope( arguments.row.ownerId, arguments.threadId ), arguments.threadId )
+				how = "Reply /approve or /deny here."
+			}
+		}
 		var lines = arguments.actions.map( a => ( a.toolName ?: "a tool" ) & " " & left( jsonSerialize( a.toolArgs ?: {} ), 200 ) )
-		tell( arguments.row, "Waiting for your approval: " & lines.toList( "; " ) & char( 10 ) & "Answer it in the conversation " & conversationOf( arguments.row ) & " on the web page or in the terminal.", [] )
+		tell( arguments.row, "Routine #arguments.row.name# is waiting for your approval: " & lines.toList( "; " ) & char( 10 ) & how, [] )
 	}
 
 	/** Sends the answer to the routine's destination. A routine with no notifier, or that keeps its answer, sends nothing. */
