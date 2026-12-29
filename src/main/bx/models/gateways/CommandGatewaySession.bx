@@ -81,6 +81,9 @@ class extends="bxModules.bxai.models.gateway.GatewaySession" {
 		variables.service = new "models.chat.commands.CommandService@bxagents"( argumentCollection = serviceArgs )
 		// the choices last offered to each person in each chat, so "2" can answer a numbered list
 		variables.pendingChoices = {}
+		// the paused run of each person in each chat. Found by this rather than by the message's thread: some platforms
+		// give every message (Slack), reply (Discord, WhatsApp) or slash command a thread id of its own
+		variables.paused = {}
 		return this
 	}
 
@@ -244,6 +247,9 @@ class extends="bxModules.bxai.models.gateway.GatewaySession" {
 		var context = arguments.message.getContext()
 		// checked here, not on arrival, so that a message queued behind the paused turn is held back too
 		var held = heldCall( arguments.threadId )
+		if ( !held.count() ) {
+			held = heldFor( context )
+		}
 		if ( held.count() ) {
 			tell(
 				arguments.message,
@@ -257,7 +263,7 @@ class extends="bxModules.bxai.models.gateway.GatewaySession" {
 		var text = arguments.message.getText()
 		var thread = arguments.threadId
 		var options = { threadId : arguments.threadId, userId : personOf( context ), conversationId : resolveConversationId( arguments.message, arguments.sourceGateway ) }
-		relay( arguments.message, arguments.sourceGateway, ( onChunk ) => variables.agent.stream( onChunk, text, {}, options ) )
+		relay( arguments.message, arguments.sourceGateway, thread, ( onChunk ) => variables.agent.stream( onChunk, text, {}, options ) )
 		// the turn may end after the list was touched (handleInbound() returns as the turn is queued)
 		settleTitle( personOf( context ), resolveConversationId( arguments.message, arguments.sourceGateway ) )
 	}
@@ -267,9 +273,10 @@ class extends="bxModules.bxai.models.gateway.GatewaySession" {
 	 *
 	 * @message The message being answered
 	 * @sourceGateway The gateway it arrived on
+	 * @threadId The run's thread
 	 * @work Called with the chunk handler; runs the agent
 	 */
-	private void function relay( required GatewayMessage message, required IGateway sourceGateway, required function work ) {
+	private void function relay( required GatewayMessage message, required IGateway sourceGateway, required string threadId, required function work ) {
 		var context           = arguments.message.getContext()
 		var supportsStreaming = arguments.sourceGateway.supports( "streaming" )
 		var gateway           = arguments.sourceGateway
@@ -297,6 +304,7 @@ class extends="bxModules.bxai.models.gateway.GatewaySession" {
 		} )
 
 		if ( said.actions.len() ) {
+			variables.paused[ pausedKey( context ) ] = arguments.threadId
 			send( ( len( said.text ) ? char( 10 ) & char( 10 ) : "" ) & "Approval needed. " & approvalPrompt( said.actions, context ) )
 		}
 
@@ -321,8 +329,9 @@ class extends="bxModules.bxai.models.gateway.GatewaySession" {
 	 */
 	private any function decide( required GatewayMessage message, required IGateway sourceGateway, required any line ) {
 		var context = arguments.message.getContext()
-		var threadId = resolveThreadId( arguments.message, arguments.sourceGateway )
 		var who = personOf( context )
+		var mine = heldFor( context )
+		var threadId = mine.count() ? mine.threadId : resolveThreadId( arguments.message, arguments.sourceGateway )
 		var claimId = createUUID()
 		if ( !isNull( variables.claims.putIfAbsent( threadId, claimId ) ) ) {
 			tell( arguments.message, arguments.sourceGateway, "Still working. Send that again in a moment." )
@@ -330,9 +339,9 @@ class extends="bxModules.bxai.models.gateway.GatewaySession" {
 		}
 		var held = heldCall( threadId )
 		if ( !held.count() || held.owner != who ) {
-			variables.claims.remove( threadId, claimId )
-			tell( arguments.message, arguments.sourceGateway, held.count() ? "Only the person who asked can answer this." : "Nothing is waiting for approval." )
-			return nullValue()
+			tell( arguments.message, arguments.sourceGateway, held.count() || othersWaiting( context ) ? "Only the person who asked can answer this." : "Nothing is waiting for approval." )
+			// through the queue: a message may have lined up behind this claim while the checkpoint was read
+			return asyncRun( () => drainQueue( threadId, claimId ), "io-tasks" )
 		}
 		var decision = arguments.line.name() == "approve" ? "approve" : "reject"
 		var reason = decision == "reject" ? left( trim( arguments.line.args() ), 200 ) : ""
@@ -348,7 +357,8 @@ class extends="bxModules.bxai.models.gateway.GatewaySession" {
 		var gateway = arguments.sourceGateway
 		return asyncRun( () => {
 			try {
-				relay( answered, gateway, ( onChunk ) => variables.agent.resumeStream( onChunk, decision, threadId, {}, who, reason ) )
+				variables.paused.delete( pausedKey( answered.getContext() ) )
+				relay( answered, gateway, threadId, ( onChunk ) => variables.agent.resumeStream( onChunk, decision, threadId, {}, who, reason ) )
 			} catch ( any e ) {
 				Logger::log( "gateways", "error", "An approved run failed: #e.message#" )
 				tell( answered, gateway, "That did not work. The details are in the log." )
@@ -373,6 +383,46 @@ class extends="bxModules.bxai.models.gateway.GatewaySession" {
 			return {}
 		}
 		return { owner : state.options.userId ?: "", runId : state.runId ?: "", actions : actionsOf( state.suspendData ) }
+	}
+
+	/**
+	 * @context A message's context
+	 *
+	 * @return The paused run of this person in this chat, as heldCall() gives it plus threadId, or an empty struct
+	 */
+	private struct function heldFor( required any context ) {
+		var key = pausedKey( arguments.context )
+		var threadId = variables.paused[ key ] ?: ""
+		if ( !len( threadId ) ) {
+			return {}
+		}
+		var held = heldCall( threadId )
+		if ( !held.count() || held.owner != personOf( arguments.context ) ) {
+			variables.paused.delete( key )
+			return {}
+		}
+		held.threadId = threadId
+		return held
+	}
+
+	/**
+	 * @context A message's context
+	 *
+	 * @return True when somebody else has a paused run in this chat
+	 */
+	private boolean function othersWaiting( required any context ) {
+		var chat = arguments.context.getGateway() & "|" & arguments.context.getConversationID() & "|"
+		var own = pausedKey( arguments.context )
+		return variables.paused.keyArray().some( key => left( key, len( chat ) ) == chat && key != own && heldCall( variables.paused[ key ] ?: "" ).count() > 0 )
+	}
+
+	/**
+	 * @context A message's context
+	 *
+	 * @return The chat and the person, without the platform thread
+	 */
+	private string function pausedKey( required any context ) {
+		return arguments.context.getGateway() & "|" & arguments.context.getConversationID() & "|" & personOf( arguments.context )
 	}
 
 	/**

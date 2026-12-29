@@ -40,11 +40,12 @@ class extends="testbox.system.BaseSpec" {
 			 *
 			 * @text What is typed
 			 * @user Who types it
+			 * @thread The platform thread the message is in
 			 *
 			 * @return The last reply
 			 */
-			function say( required string text, string user = "ada" ) {
-				var context = new GatewayContext( gateway : "mock", conversationID : chat, userID : user )
+			function say( required string text, string user = "ada", string thread = "" ) {
+				var context = new GatewayContext( gateway : "mock", conversationID : chat, userID : user, threadID : thread )
 				var turn = session.handleInbound( new GatewayMessage( text : text, context : context ), mock )
 				if ( !isNull( turn ) ) {
 					turn.get()
@@ -62,6 +63,14 @@ class extends="testbox.system.BaseSpec" {
 				expect( say( "/approve" ) ).toBe( "done" )
 				expect( ran ).toHaveLength( 1 )
 				expect( say( "/approve" ) ).toBe( "Nothing is waiting for approval." )
+			} )
+
+			it( "finds the paused run when every message has a thread of its own, as on Slack", function() {
+				say( "wipe it", "ada", "100.1" & chat )
+				expect( say( "/approve", "bob" ) ).toBe( "Only the person who asked can answer this." )
+				expect( say( "yes", "ada", "100.2" & chat ) ).toInclude( "Still waiting" )
+				expect( say( "/approve" ) ).toBe( "done" )
+				expect( ran ).toHaveLength( 1 )
 			} )
 
 			it( "does not run a denied call", function() {

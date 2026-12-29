@@ -22,7 +22,6 @@ class extends="testbox.system.BaseSpec" {
 				variables.pendingNow = false;
 				variables.cancelled = [];
 				variables.inFlight = [];
-				variables.answer = "";
 				variables.fakeTurns = {
 					run     : ( caller, req ) => {
 						seen.append( { caller : caller, request : req } );
@@ -33,7 +32,6 @@ class extends="testbox.system.BaseSpec" {
 						return Outcome::done( { output : "done", threadId : req.threadId } );
 					},
 					pending : ( caller, threadId ) => Outcome::done( { pending : pendingNow, threadId : threadId } ),
-					lastAnswer : ( caller, conversationId ) => Outcome::done( { text : answer, mark : answer } ),
 					cancel  : ( caller, threadId, reason = "" ) => { cancelled.append( threadId ); pendingNow = false; return Outcome::done( { cancelled : true } ); }
 				};
 				variables.runner = new bxModules.bxagents.models.routines.RoutineRunner( routines, fakeTurns, settings, () => clockNow );
@@ -158,10 +156,11 @@ class extends="testbox.system.BaseSpec" {
 				it( "sends the answer once the approval is given", function() {
 					mode = "approval";
 					sending.run( row() );
+					var thread = row().threadId;
 					pendingNow = false;
 					// the approved run is still writing its answer
 					expect( sending.checkWaiting( row() ) ).toBe( "waiting" );
-					answer = "Wiped.";
+					RoutineRunner::noteAnswer( thread, "Wiped." );
 					expect( sending.checkWaiting( row() ) ).toBe( "ok" );
 					expect( told ).toHaveLength( 2 );
 					expect( told[ 2 ].text ).toBe( "Wiped." );
@@ -197,7 +196,7 @@ class extends="testbox.system.BaseSpec" {
 				it( "settles ok once a person has answered", function() {
 					var thread = row().threadId;
 					pendingNow = false;
-					answer = "Done.";
+					RoutineRunner::noteAnswer( thread, "Done." );
 					expect( runner.checkWaiting( row() ) ).toBe( "ok" );
 					expect( row().status ).toBe( "idle" );
 					expect( row().lastStatus ).toBe( "ok" );
