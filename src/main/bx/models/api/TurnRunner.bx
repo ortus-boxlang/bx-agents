@@ -181,7 +181,7 @@ class {
 	 *
 	 * @caller The Caller; it must be who started the run
 	 * @threadId The run
-	 * @request { decision : approve | approve_session | reject, editedData?, reason? }
+	 * @request { decision : approve | approve_session | reject, reason? }
 	 *
 	 * @return An Outcome: the turn { threadId, scoped, work }, bad_request or not_your_run (also when nothing of the caller is waiting on that id)
 	 */
@@ -190,6 +190,12 @@ class {
 		if ( !len( arguments.threadId ) || !len( decision ) ) {
 			return Outcome::failed( "bad_request", "threadId and decision are required" )
 		}
+		// bx-ai also takes "edit" and a list of per call decisions, and either would run a held call with arguments
+		// that were never checked: only these answers are taken from a caller, and never editedData
+		if ( !isSimpleValue( decision ) || ![ "approve", "approve_session", "reject" ].findNoCase( decision ) ) {
+			return Outcome::failed( "bad_request", "decision must be approve, approve_session or reject" )
+		}
+		decision = lcase( decision )
 		var checkpointer = variables.agent.getCheckpointer()
 		if ( !isNull( checkpointer ) ) {
 			var state = checkpointer.loadState( scoped( arguments.caller, arguments.threadId ) )
@@ -203,7 +209,6 @@ class {
 		var threadId = arguments.threadId
 		var agentThread = scoped( arguments.caller, arguments.threadId )
 		var decidedBy = arguments.caller.id()
-		var edited = arguments.request.editedData ?: {}
 		var reason = arguments.request.reason ?: ""
 		var waiting = isNull( state ) ? {} : ( state.suspendData ?: {} )
 		var tools = ( waiting.pendingActions ?: [] ).map( action => action.toolName ?: "" )
@@ -220,7 +225,7 @@ class {
 			scoped   : agentThread,
 			work     : ( onChunk ) => {
 				// a routine that was waiting is followed, so its answer or failure reaches it
-				bxModules.bxagents.models.routines.RoutineRunner::resumed( threadId, decidedBy, ( handler ) => thisAgent.resumeStream( handler, decision, agentThread, edited, decidedBy, reason ), onChunk )
+				bxModules.bxagents.models.routines.RoutineRunner::resumed( threadId, decidedBy, ( handler ) => thisAgent.resumeStream( handler, decision, agentThread, {}, decidedBy, reason ), onChunk )
 			}
 		} )
 	}

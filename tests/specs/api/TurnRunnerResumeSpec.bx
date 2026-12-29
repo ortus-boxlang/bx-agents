@@ -70,6 +70,21 @@ class extends="testbox.system.BaseSpec" {
 				expect( ran.count ).toBe( 0 );
 			} );
 
+			it( "takes only approve, approve_session or reject, so a held call cannot be rewritten", function() {
+				runner.stream( caller, { input : "go", threadId : "t-edit" }, collect );
+
+				for ( var decision in [ "edit", "approve_always", "EDIT", [ { decision : "edit", editedData : { x : 1 } } ] ] ) {
+					var outcome = runner.resume( caller, "t-edit", { decision : decision, editedData : { x : 1 } }, collect );
+
+					expect( outcome.code() ).toBe( "bad_request" );
+				}
+				expect( ran.count ).toBe( 0 );
+
+				// the run is still waiting, and can be answered properly
+				runner.resume( caller, "t-edit", { decision : "approve" }, collect );
+				expect( ran.count ).toBe( 1 );
+			} );
+
 		} );
 	}
 

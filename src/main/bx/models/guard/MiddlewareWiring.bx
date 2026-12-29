@@ -38,6 +38,28 @@ class {
 	}
 
 	/**
+	 * Moves the approval middleware to the end of the chain. bx-ai stops at the first middleware that asks for approval,
+	 * and runs an approved call without asking the chain again, so every rule that can block a call has to come first.
+	 *
+	 * @agent The AiAgent, after all of its middleware is attached
+	 *
+	 * @return The agent
+	 */
+	any function approvalsLast( required any agent ) {
+		var chain = arguments.agent.getMiddleware()
+		var approvals = []
+		for ( var i = chain.len(); i >= 1; i-- ) {
+			if ( isInstanceOf( chain[ i ], "bxModules.bxai.models.middleware.core.HumanInTheLoopMiddleware" ) ) {
+				approvals.prepend( chain[ i ] )
+				chain.deleteAt( i )
+			}
+		}
+		// the chain is the agent's own array: onAttach already ran, so these are not attached again
+		chain.append( approvals, true )
+		return arguments.agent
+	}
+
+	/**
 	 * @folder The middleware/ folder
 	 *
 	 * @return The class names in it, by name

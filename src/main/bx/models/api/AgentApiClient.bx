@@ -122,20 +122,16 @@ class {
 	 * Carries on a run that paused for approval.
 	 *
 	 * @threadId The run's id, from the answer that was suspended
-	 * @decision approve, reject or edit
+	 * @decision approve, approve_session or reject
 	 * @onEvent As events(); optional
-	 * @editedData The changed arguments, for `edit`
 	 * @reason Why, for `reject`
 	 *
 	 * @return As events()
 	 */
-	struct function resume( required string threadId, required string decision, any onEvent, struct editedData = {}, string reason = "", string agent = "" ) {
+	struct function resume( required string threadId, required string decision, any onEvent, string reason = "", string agent = "" ) {
 		var body = { "threadId" : arguments.threadId, "decision" : arguments.decision }
 		if ( len( arguments.agent ) ) {
 			body[ "agent" ] = arguments.agent
-		}
-		if ( !arguments.editedData.isEmpty() ) {
-			body[ "editedData" ] = arguments.editedData
 		}
 		if ( len( arguments.reason ) ) {
 			body[ "reason" ] = arguments.reason

@@ -106,6 +106,58 @@ class extends="testbox.system.BaseSpec" {
 				expect( ran ).toHaveLength( 1 )
 			} )
 
+			it( "never asks for approval of a call the rules block, whichever middleware was attached first", function() {
+				var calls = ran
+				var asked = { count : 0 }
+				var counted = asked
+				var make = () => {
+					var held = aiAgent(
+						name         : "ordered",
+						// a mock of its own, so every agent here really is asked to call the tool
+						model        : aiModel( provider = "mock", options = { providerOptions : { responses : [ { toolCalls : [ { name : "wipe", arguments : {} } ] }, "done" ] } } ),
+						tools        : [ aiTool( "wipe", "Wipes", () => { calls.append( 1 ); return "wiped" } ) ],
+						checkpointer : aiMemory( "cache" )
+					)
+					// what notes, skills, routines and a class agent do: their approval goes on first
+					held.withMiddleware( new bxModules.bxai.models.middleware.core.HumanInTheLoopMiddleware( toolsRequiringApproval : [ "wipe" ], mode : "web" ) )
+					held.withMiddleware( { beforeToolCall : ( context ) => { counted.count++; return new bxModules.bxai.models.middleware.AiMiddlewareResult().continue() } } )
+					return held
+				}
+				var waits = ( answer ) => !isSimpleValue( answer ) && answer.isSuspended()
+				var wiring = new "models.guard.MiddlewareWiring@bxagents"()
+
+				// a guardrail that blocks the tool: nobody is asked, and it does not run
+				live.bxagents.guard.shadow = true
+				var blocked = make()
+				wiring.attach( blocked, [ { guardrail : { blockedTools : [ "wipe" ] } } ] )
+				wiring.approvalsLast( blocked )
+				expect( waits( blocked.run( "go", {}, { threadId : "o-1", userId : "ana" } ) ) ).toBeFalse()
+				expect( calls ).toBeEmpty()
+
+				// the guard rejecting it: the same
+				live.bxagents.guard.shadow = false
+				live.bxagents.guard.reviewAbove = 0.5
+				live.bxagents.guard.rejectAbove = 0.6
+				var rejected = make()
+				wiring.guard( rejected )
+				wiring.approvalsLast( rejected )
+				expect( waits( rejected.run( "go", {}, { threadId : "o-2", userId : "ana" } ) ) ).toBeFalse()
+				expect( calls ).toBeEmpty()
+				expect( new bxagents.models.guard.GuardStore( store ).list()[ 1 ].toolName ).toBe( "wipe" )
+
+				// with nothing blocking it, the approval still holds the call, and approving runs it once
+				live.bxagents = {}
+				counted.count = 0
+				var allowed = make()
+				wiring.guard( allowed )
+				wiring.approvalsLast( allowed )
+				expect( waits( allowed.run( "go", {}, { threadId : "o-3", userId : "ana" } ) ) ).toBeTrue()
+				expect( calls ).toBeEmpty()
+				expect( counted.count ).toBe( 1 )
+				allowed.resume( "approve", "o-3" )
+				expect( calls ).toHaveLength( 1 )
+			} )
+
 			it( "only records in shadow mode", function() {
 				live.bxagents.guard.shadow = true
 
