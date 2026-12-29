@@ -49,13 +49,14 @@ class {
 	 */
 	array function list() {
 		purge()
-		var rows = variables.store.rows( "SELECT * FROM guard_checks ORDER BY at DESC LIMIT #static.MAX_ROWS#" )
+		// an account is kept by its id and shown by its username; anyone else (a token, a gateway user) is shown as kept
+		var rows = variables.store.rows( "SELECT g.*, u.username AS userName, v.username AS reviewerName FROM guard_checks g LEFT JOIN users u ON u.id = g.userId LEFT JOIN users v ON v.id = g.reviewedBy ORDER BY g.at DESC LIMIT #static.MAX_ROWS#" )
 		return rows.map( r => {
 			return {
 				"id"          : r.id,
 				"at"          : toString( r.at ),
 				"agent"       : r.agent,
-				"user"        : r.userId,
+				"user"        : len( r.userName ?: "" ) ? r.userName : r.userId,
 				"runId"       : r.runId,
 				"stage"       : r.stage,
 				"toolName"    : r.toolName,
@@ -65,7 +66,7 @@ class {
 				"shadow"      : r.shadow == 1,
 				"content"     : r.content,
 				"verdict"     : r.verdict,
-				"reviewedBy"  : r.reviewedBy
+				"reviewedBy"  : len( r.reviewerName ?: "" ) ? r.reviewerName : r.reviewedBy
 			}
 		} )
 	}

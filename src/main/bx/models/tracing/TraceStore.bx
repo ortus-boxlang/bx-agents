@@ -132,7 +132,7 @@ class {
 				params[ key ] = trim( arguments.filter[ key ] )
 			}
 		}
-		var model = "( SELECT s.name FROM spans s WHERE s.runId = r.runId AND s.type = 'model' ORDER BY s.seq LIMIT 1 )"
+		var model = firstModel()
 		return variables.store.rows( "SELECT r.*, u.username AS username, #model# AS model, #treeTokens()# AS treeTokens FROM runs r LEFT JOIN users u ON u.id = r.userId WHERE #where# ORDER BY r.at DESC, r.rowid DESC LIMIT #limit#", params ).map( row => shape( row ) )
 	}
 
@@ -143,7 +143,7 @@ class {
 	 *         or an empty struct when there is no such run
 	 */
 	struct function get( required string runId ) {
-		var model = "( SELECT s.name FROM spans s WHERE s.runId = r.runId AND s.type = 'model' ORDER BY s.seq LIMIT 1 )"
+		var model = firstModel()
 		var found = variables.store.rows( "SELECT r.*, u.username AS username, #model# AS model, #treeTokens()# AS treeTokens FROM runs r LEFT JOIN users u ON u.id = r.userId WHERE r.runId = :runId", { runId : arguments.runId } )
 		if ( !found.len() ) {
 			return {}
@@ -155,6 +155,14 @@ class {
 			"steps"    : steps.map( s => { "type" : s.type, "name" : s.name, "at" : s.at, "ms" : val( s.ms ), "status" : s.status, "tokens" : val( s.tokens ), "score" : val( s.score ?: 0 ) } ),
 			"children" : children.map( c => this.get( c.runId ) )
 		}
+	}
+
+	/**
+	 * @return SQL for the model that answered run `r`: its own first model call or, when it made none because a sub-agent
+	 *         answered it whole, the sub-agent's
+	 */
+	private string function firstModel() {
+		return "COALESCE( ( SELECT s.name FROM spans s WHERE s.runId = r.runId AND s.type = 'model' ORDER BY s.seq LIMIT 1 ), ( SELECT s.name FROM spans s JOIN runs c ON c.runId = s.runId WHERE c.parentRunId = r.runId AND s.type = 'model' ORDER BY s.id LIMIT 1 ) )"
 	}
 
 	/**

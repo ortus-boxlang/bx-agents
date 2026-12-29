@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **Fixed: the chat page no longer scrolls sideways** once a conversation has started on a narrow window.
+- **Fixed: Audit and Decisions > Review name an account by its username** instead of its id.
+- **Fixed: Activity shows the sub-agent's model** for a run the router handed over.
+- **Fixed: starting an agent no longer fills the audit log with blocked `vault.use` lines** for app settings that are not stored.
 - **Docs: a narrated video of the decision features**, on the home page and in [Models](docs/conventions/models.md#decisions).
 - **New: the router can pick a sub-agent.** `router: { agents: { from: [ ... ] } }` hands a message to the sub-agent it belongs to, on every surface. Needs bx-ai's `delegateTo`.
 - **New: Decisions > Settings.** The decision provider, days of runs kept and the `middleware:` list, edited in the web app. `middleware:` also takes `retry`.
