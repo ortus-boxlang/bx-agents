@@ -49,6 +49,10 @@ class {
 		var tools = new RoutineTools( () => me.service( resolved ), resolved, () => me.destinations() ).tools()
 		tools.append( new ReportTools( () => me.service( resolved ), () => me.results( resolved, theAgent, theHome ) ).tools(), true )
 		arguments.agent.withTools( tools )
+		// a paused run must be kept at least as long as a routine waits for its approval (bx-ai keeps it 30 minutes)
+		if ( !isNull( arguments.agent.getCheckpointer() ) ) {
+			arguments.agent.withCheckpointer( arguments.agent.getCheckpointer(), resolved.approvalTimeout + 10 )
+		}
 		arguments.agent.withMiddleware( new bxModules.bxai.models.middleware.core.HumanInTheLoopMiddleware(
 			toolsRequiringApproval = RoutineTools::approvalNames(),
 			mode                   = "web"
@@ -130,7 +134,7 @@ class {
 		var sessions = new "models.store.SessionStore@bxagents"( store() )
 		var turns = new "models.api.TurnRunner@bxagents"( arguments.agent, sessions )
 		var notifier = new "models.routines.Notifier@bxagents"( chats(), resolved )
-		var runner = new "models.routines.RoutineRunner@bxagents"( routines = routines, turns = turns, settings = resolved, notifier = notifier )
+		var runner = new "models.routines.RoutineRunner@bxagents"( routines = routines, turns = turns, settings = resolved, notifier = notifier, approvals = new "models.gateways.WaitingApprovals@bxagents"( store() ) )
 		return new "models.routines.Heartbeat@bxagents"( routines, runner, resolved )
 	}
 

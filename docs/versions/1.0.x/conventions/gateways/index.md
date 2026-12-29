@@ -165,7 +165,7 @@ Approval needed. wipe {"all":true}
 Reply /approve or /deny
 ```
 
-`/approve` runs it and `/deny` (with a reason if you like) refuses it. Only the person who asked can answer, in a group chat too, and the answer is written to the audit log. Until then their chat takes no new message. An approval that nobody answers lapses when the paused run expires. The two commands work even with `commands.enabled: false`, with the gateway's own command prefix.
+`/approve` runs it and `/deny` (with a reason if you like) refuses it. Only the person who asked can answer, in a group chat too, and the answer is written to the audit log. Until then their chat takes no new message. With more than one waiting they are listed by number: `/approve 2` or `/deny 2 not now`. A paused run can still be answered after a restart, when the [checkpointer](../agent-yaml.md) keeps it (`cache` does not). An approval that nobody answers lapses when the paused run expires. The two commands work even with `commands.enabled: false`, with the gateway's own command prefix.
 
 ## The nine push-style platforms
 

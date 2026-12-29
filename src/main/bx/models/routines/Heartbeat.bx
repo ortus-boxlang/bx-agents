@@ -29,7 +29,12 @@ class {
 	 * @return How many were put back
 	 */
 	numeric function start() {
-		var back = variables.routines.recover()
+		var runner = variables.runner
+		var back = variables.routines.recover( ( row ) => {
+			if ( ( row.quiet ?: 0 ) == 1 ) {
+				runner.interrupted( row )
+			}
+		} )
 		Logger::log( "heartbeat", "info", "Heartbeat started" & ( back ? ", #back# interrupted routine(s) put back in line" : "" ) )
 		return back
 	}

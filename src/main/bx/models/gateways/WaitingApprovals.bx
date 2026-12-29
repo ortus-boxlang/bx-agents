@@ -1,0 +1,58 @@
+/**
+ * The paused runs a chat can answer with /approve or /deny: which chat was asked, who may answer, and the thread the
+ * checkpoint is under. Kept in the chat database, so a restart does not lose them. The checkpoint stays the truth: a row
+ * whose checkpoint is gone means nothing, and is removed by whoever finds it.
+ */
+class {
+
+	/**
+	 * @store The shared ChatStore
+	 */
+	function init( required any store ) {
+		variables.store = arguments.store
+		return this
+	}
+
+	/**
+	 * @gateway The gateway's name
+	 * @chatId The chat that was asked
+	 * @person Who may answer, such as `slack:U123`
+	 * @threadId The thread the checkpoint is saved under
+	 * @routineThread The routine run's thread id, blank for a turn typed in the chat
+	 */
+	void function add( required string gateway, required string chatId, required string person, required string threadId, string routineThread = "" ) {
+		remove( arguments.threadId )
+		variables.store.exec(
+			"INSERT INTO pending_approvals ( threadId, gateway, chatId, person, routineThread, createdAt ) VALUES ( :threadId, :gateway, :chatId, :person, :routineThread, :createdAt )",
+			{
+				threadId      : arguments.threadId,
+				gateway       : arguments.gateway,
+				chatId        : arguments.chatId,
+				person        : arguments.person,
+				routineThread : arguments.routineThread,
+				createdAt     : { value : getTickCount(), cfsqltype : "bigint" }
+			}
+		)
+	}
+
+	/**
+	 * @gateway The gateway's name
+	 * @chatId The chat
+	 *
+	 * @return The rows of that chat, oldest first: { threadId, person, routineThread }
+	 */
+	array function inChat( required string gateway, required string chatId ) {
+		return variables.store.rows(
+			"SELECT threadId, person, routineThread FROM pending_approvals WHERE gateway = :gateway AND chatId = :chatId ORDER BY createdAt, threadId",
+			{ gateway : arguments.gateway, chatId : arguments.chatId }
+		)
+	}
+
+	/**
+	 * @threadId The thread of an answered or vanished checkpoint
+	 */
+	void function remove( required string threadId ) {
+		variables.store.exec( "DELETE FROM pending_approvals WHERE threadId = :threadId", { threadId : arguments.threadId } )
+	}
+
+}

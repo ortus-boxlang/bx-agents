@@ -1108,6 +1108,7 @@ bxAgents routines clean <name> [--older-than=30d | --all] [--yes]
 - A schedule is five cron fields or `every 30m`. `list` shows it in words and the next run.
 - `run` marks a routine due. It starts at the next minute of a served app, and the command says so.
 - `delete` asks for `--yes` and keeps the routine's reports. `clean` only lists what it would remove unless you add `--yes`.
+- `add` and `edit` take `--quiet=<true|false>`: send the answer only when something needs attention. See [routines](conventions/routines.md#only-when-something-needs-attention).
 
 ### `sessions`
 

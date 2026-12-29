@@ -316,7 +316,7 @@ class {
 	 * @id The routine's id
 	 */
 	void function markWaiting( required string id ) {
-		variables.store.exec( "UPDATE routines SET status = 'waiting', waitingSince = :now WHERE id = :id AND status = 'running'", { now : big( variables.clock() ), id : arguments.id } )
+		variables.store.exec( "UPDATE routines SET status = 'waiting', waitingSince = :now WHERE id = :id AND status IN ( 'running', 'waiting' )", { now : big( variables.clock() ), id : arguments.id } )
 	}
 
 	/**
@@ -380,13 +380,18 @@ class {
 	 * After a crash or restart: a run that was in flight is gone, so the routine goes back to idle. A routine waiting for an
 	 * approval stays, because its checkpoint is stored.
 	 *
+	 * @onEach Called with the row of each, when given
+	 *
 	 * @return How many were put back
 	 */
-	numeric function recover() {
-		var stuck = variables.store.rows( "SELECT id, name, ownerId FROM routines WHERE status = 'running'" )
+	numeric function recover( any onEach ) {
+		var stuck = variables.store.rows( "SELECT * FROM routines WHERE status = 'running'" )
 		for ( var row in stuck ) {
 			variables.store.exec( "UPDATE routines SET status = 'idle', threadId = '', lastStatus = 'failed', lastError = 'The server stopped while it was running.' WHERE id = :id", { id : row.id } )
 			Logger::log( "heartbeat", "warn", "[#row.name#] was running when the server stopped; it will run again at its next time", row.ownerId )
+			if ( !isNull( arguments.onEach ) ) {
+				arguments.onEach( row )
+			}
 		}
 		return stuck.len()
 	}

@@ -158,9 +158,7 @@ class extends="testbox.system.BaseSpec" {
 					sending.run( row() );
 					var thread = row().threadId;
 					pendingNow = false;
-					// the approved run is still writing its answer
-					expect( sending.checkWaiting( row() ) ).toBe( "waiting" );
-					RoutineRunner::noteAnswer( thread, "Wiped." );
+					RoutineRunner::resumed( thread, "ada", ( handler ) => handler( { choices : [ { delta : { content : "Wiped." } } ] } ), ( chunk ) => {} );
 					expect( sending.checkWaiting( row() ) ).toBe( "ok" );
 					expect( told ).toHaveLength( 2 );
 					expect( told[ 2 ].text ).toBe( "Wiped." );
@@ -212,6 +210,12 @@ class extends="testbox.system.BaseSpec" {
 					expect( told ).toBeEmpty();
 				} );
 
+				it( "tells a quiet routine's chat about a run a restart cut off, and no other chat", function() {
+					sending.interrupted( row() );
+					expect( told ).toHaveLength( 1 );
+					expect( told[ 1 ] ).toInclude( "cut off by a restart" );
+				} );
+
 				it( "sends anything else", function() {
 					expect( answering( "ALL_OK, but the disk is nearly full." ).status ).toBe( "ok" );
 					expect( told ).toHaveLength( 1 );
@@ -254,11 +258,49 @@ class extends="testbox.system.BaseSpec" {
 				it( "settles ok once a person has answered", function() {
 					var thread = row().threadId;
 					pendingNow = false;
-					RoutineRunner::noteAnswer( thread, "Done." );
+					RoutineRunner::resumed( thread, "ada", ( handler ) => handler( { choices : [ { delta : { content : "Done." } } ] } ), ( chunk ) => {} );
 					expect( runner.checkWaiting( row() ) ).toBe( "ok" );
 					expect( row().status ).toBe( "idle" );
 					expect( row().lastStatus ).toBe( "ok" );
 					expect( RoutineRunner::isRoutineThread( thread ) ).toBeFalse();
+				} );
+
+				it( "stays waiting while the approved run is still going", function() {
+					var thread = row().threadId;
+					pendingNow = false;
+					var during = []
+					RoutineRunner::resumed( thread, "ada", ( handler ) => during.append( runner.checkWaiting( row() ) ), ( chunk ) => {} );
+					expect( during ).toBe( [ "waiting" ] );
+				} );
+
+				it( "fails when the approval is gone and nobody answered it", function() {
+					pendingNow = false;
+					expect( runner.checkWaiting( row() ) ).toBe( "failed" );
+					expect( row().lastError ).toInclude( "gone before anyone answered" );
+				} );
+
+				it( "fails when the run is stopped or throws after the approval", function() {
+					var thread = row().threadId;
+					pendingNow = false;
+					expect( () => RoutineRunner::resumed( thread, "ada", ( handler ) => { throw( type = "Boom", message = "down" ) }, ( chunk ) => {} ) ).toThrow( "Boom" );
+					expect( runner.checkWaiting( row() ) ).toBe( "failed" );
+					expect( row().lastError ).toInclude( "failed after its approval" );
+				} );
+
+				it( "ignores an answer from somebody else", function() {
+					var thread = row().threadId;
+					pendingNow = false;
+					RoutineRunner::resumed( thread, "bob", ( handler ) => handler( { choices : [ { delta : { content : "Mine." } } ] } ), ( chunk ) => {} );
+					expect( runner.checkWaiting( row() ) ).toBe( "failed" );
+				} );
+
+				it( "counts the time of a second approval from when it was asked", function() {
+					var thread = row().threadId;
+					clockNow += 50 * 60000;
+					RoutineRunner::resumed( thread, "ada", ( handler ) => handler( { type : "middleware_stop", result : { isSuspended : () => true } } ), ( chunk ) => {} );
+					expect( runner.checkWaiting( row() ) ).toBe( "waiting" );
+					clockNow += 50 * 60000;
+					expect( runner.checkWaiting( row() ) ).toBe( "waiting" );
 				} );
 
 				it( "gives up after approvalTimeout: cancels the run and counts a failure", function() {

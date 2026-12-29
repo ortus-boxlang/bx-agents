@@ -264,8 +264,15 @@ class {
 				]
 			},
 			{
-				// a quiet routine sends its answer only when something needs attention (see models/routines/RoutineRunner)
+				// the paused runs a chat app can answer (see models/gateways/WaitingApprovals)
 				version    : 19,
+				statements : [
+					"CREATE TABLE IF NOT EXISTS pending_approvals ( threadId VARCHAR(400) NOT NULL PRIMARY KEY, gateway VARCHAR(64) NOT NULL, chatId VARCHAR(255) NOT NULL, person VARCHAR(255) NOT NULL, routineThread VARCHAR(64) NOT NULL DEFAULT '', createdAt INTEGER NOT NULL )"
+				]
+			},
+			{
+				// a quiet routine sends its answer only when something needs attention (see models/routines/RoutineRunner)
+				version    : 20,
 				statements : [
 					"ALTER TABLE routines ADD COLUMN quiet INTEGER NOT NULL DEFAULT 0"
 				]

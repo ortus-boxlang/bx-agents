@@ -15,10 +15,11 @@ class extends="testbox.system.BaseSpec" {
 			beforeEach( function() {
 				variables.dir = createTempDirectory( prefix = "bxagents-approval-" )
 				variables.ran = []
+				variables.llm = aiService( "mock" ).setResponses( [ { toolCalls : [ { name : "wipe", arguments : { all : true } } ] }, "done", "hello" ] )
 				var calls = ran
 				variables.agent = aiAgent(
 					name         : "careful",
-					model        : new bxModules.bxai.models.runnables.AiModel( service : aiService( "mock" ).setResponses( [ { toolCalls : [ { name : "wipe", arguments : { all : true } } ] }, "done", "hello" ] ) ),
+					model        : new bxModules.bxai.models.runnables.AiModel( service : llm ),
 					tools        : [ aiTool( "wipe", "Wipes", () => { calls.append( 1 ); return "wiped" } ) ],
 					checkpointer : aiMemory( "cache" ),
 					middleware   : [ new bxModules.bxai.models.middleware.core.HumanInTheLoopMiddleware( toolsRequiringApproval : [ "wipe" ], mode : "web" ) ]
@@ -70,6 +71,38 @@ class extends="testbox.system.BaseSpec" {
 				expect( say( "/approve", "bob" ) ).toBe( "Only the person who asked can answer this." )
 				expect( say( "yes", "ada", "100.2" & chat ) ).toInclude( "Still waiting" )
 				expect( say( "/approve" ) ).toBe( "done" )
+				expect( ran ).toHaveLength( 1 )
+			} )
+
+			it( "lists them when two are waiting, and runs the one picked", function() {
+				var waiting = new bxagents.models.gateways.WaitingApprovals( bxagents.models.store.ChatStore::forFile( dir & "/chat.db" ) )
+				for ( var n in [ 1, 2 ] ) {
+					llm.setResponses( [ { toolCalls : [ { name : "wipe", arguments : { n : n } } ] }, "done #n#" ] )
+					agent.run( "wipe", {}, { threadId : "t#n#" & chat, userId : "mock:ada" } )
+					waiting.add( "mock", chat, "mock:ada", "t#n#" & chat )
+					sleep( 5 )
+				}
+				var listed = say( "/approve" )
+				expect( listed ).toInclude( "1. wipe" )
+				expect( listed ).toInclude( "2. wipe" )
+				expect( ran ).toBeEmpty()
+				say( "/approve 2" )
+				expect( ran ).toHaveLength( 1 )
+			} )
+
+			it( "can still be answered after a restart", function() {
+				say( "wipe it", "ada", "100.1" & chat )
+				variables.session = new bxagents.models.gateways.CommandGatewaySession( store : bxagents.models.store.ChatStore::forFile( dir & "/chat.db" ), agent : agent, gateways : [ mock ] )
+				expect( say( "/approve" ) ).toBe( "done" )
+				expect( ran ).toHaveLength( 1 )
+			} )
+
+			it( "lets the owner of a routine answer it from its chat", function() {
+				var threadId = "u:mock%3Aada:" & chat
+				agent.run( "wipe it", {}, { threadId : threadId, userId : "mock:ada" } )
+				new bxagents.models.gateways.WaitingApprovals( bxagents.models.store.ChatStore::forFile( dir & "/chat.db" ) ).add( "mock", chat, "mock:ada", threadId, chat )
+				expect( say( "/approve", "bob" ) ).toBe( "Only the person who asked can answer this." )
+				expect( say( "/approve" ) ).toBe( "Approved. The routine takes it from here." )
 				expect( ran ).toHaveLength( 1 )
 			} )
 
