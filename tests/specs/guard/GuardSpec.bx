@@ -59,7 +59,7 @@ class extends="testbox.system.BaseSpec" {
 				live.decisions = { defaultProvider : "mock" }
 				// the mock decision model scores every check 0.7: above review, below reject
 				variables.scripted = data => data.decisionRequest.getProviderOptions().mockAnswers = { risk : 0.7 }
-				boxRegisterInterceptor( scripted, "beforeAIDecide" )
+				variables.registered = bxagents.models.runtime.InterceptorRegistration::register( scripted, [ "beforeAIDecide" ] )
 				variables.ran = []
 				var calls = ran
 				variables.agent = aiAgent(
@@ -73,7 +73,7 @@ class extends="testbox.system.BaseSpec" {
 			} )
 
 			afterEach( function() {
-				boxUnregisterInterceptor( scripted, "beforeAIDecide" )
+				bxagents.models.runtime.InterceptorRegistration::unregister( registered )
 				for ( var key in saved ) {
 					if ( saved[ key ].count() ) {
 						live[ key ] = saved[ key ].value
