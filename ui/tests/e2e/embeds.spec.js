@@ -415,6 +415,23 @@ test.describe( "A visitor of another website", () => {
 		await context.close();
 	} );
 
+	visitorTest( "shows the reason when a guard stops the run, and a generic apology for any other failure", async( { browser } ) => {
+		const context = await browser.newContext( { storageState: { cookies: [], origins: [] } } );
+		const page = await context.newPage();
+		let reply = "event: error\ndata: {\"message\":\"The run was stopped: The decision guard rejected this request\"}\n\n";
+		await page.route( /\/events$/, route => route.fulfill( { status: 200, contentType: "text/event-stream", body: reply } ) );
+		await page.goto( ALLOWED + "/" );
+		await page.locator( "bx-agent .launcher" ).click();
+		await page.locator( "bx-agent textarea" ).fill( "first" );
+		await page.keyboard.press( "Enter" );
+		await expect( page.locator( "bx-agent .msg.error" ).last() ).toHaveText( "The run was stopped: The decision guard rejected this request" );
+		reply = "event: error\ndata: {\"message\":\"connect timed out to 10.0.0.5\"}\n\n";
+		await page.locator( "bx-agent textarea" ).fill( "second" );
+		await page.keyboard.press( "Enter" );
+		await expect( page.locator( "bx-agent .msg.error" ).last() ).toHaveText( "Sorry, something went wrong. Try again." );
+		await context.close();
+	} );
+
 	visitorTest( "gets nothing on a website that is not listed: no launcher, no config, no session, no CORS header", async( { browser, visitor } ) => {
 		const context = await browser.newContext( { storageState: { cookies: [], origins: [] } } );
 		const page = await context.newPage();

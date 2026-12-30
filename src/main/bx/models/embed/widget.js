@@ -390,8 +390,10 @@
 				return;
 			}
 			var limited = e && e.status === 429;
+			// a guard or middleware that stops a run says why ("The run was stopped: ..."), which is not a failure: show it
+			var stopped = e && typeof e.message === "string" && e.message.indexOf( "The run was stopped" ) === 0;
 			self._messages.pop();
-			self._messages.push( { role: "error", text: limited ? ( e.message || "Please wait a moment." ) : "Sorry, something went wrong. Try again." } );
+			self._messages.push( { role: "error", text: limited ? ( e.message || "Please wait a moment." ) : stopped ? e.message : "Sorry, something went wrong. Try again." } );
 			self._finish( "", true, e );
 		} );
 	};
