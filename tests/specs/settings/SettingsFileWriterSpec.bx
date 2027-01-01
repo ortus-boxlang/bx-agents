@@ -111,9 +111,78 @@ class extends="testbox.system.BaseSpec" {
 
 			it( "refuses a name that is not a setting name", function() {
 				expect( writer.set( "", "a b", "1" ).ok ).toBeFalse()
-				expect( writer.set( "", "a.b.c", "1" ).ok ).toBeFalse()
+				expect( writer.set( "", "a..b", "1" ).ok ).toBeFalse()
+				expect( writer.set( "", "a.b.c.d.e.f.g", "1" ).ok ).toBeFalse()
+				expect( writer.set( "", "-a", "1" ).ok ).toBeFalse()
 				expect( writer.set( "", "", "1" ).ok ).toBeFalse()
 			} );
+
+			describe( "a path of more than two names", function() {
+
+				var url = "providers.openai-compatible.options.baseURL"
+
+				it( "makes every block above a setting that is not there, one level in each", function() {
+					expect( writer.set( file( [ "model: m" ] ), url, "http://127.0.0.1:1234/v1" ).text ).toBe( file( [
+						"model: m", "providers:", "  openai-compatible:", "    options:", "      baseURL: http://127.0.0.1:1234/v1"
+					] ) )
+					expect( writer.set( "", url, "x" ).action ).toBe( "added" )
+				} );
+
+				it( "adds to the block that is there and makes only what is missing, keeping what follows", function() {
+					var text = file( [ "providers:", "  openai-compatible:", "    params:", "      top_p: 1", "## next", "model: m" ] )
+					expect( writer.set( text, url, "http://h/v1" ).text ).toBe( file( [
+						"providers:", "  openai-compatible:", "    params:", "      top_p: 1", "    options:", "      baseURL: http://h/v1", "## next", "model: m"
+					] ) )
+				} )
+
+				it( "adds a sibling under the innermost block that is there", function() {
+					var text = file( [ "providers:", "  openai-compatible:", "    options:", "      timeout: 30", "model: m" ] )
+					expect( writer.set( text, url, "http://h/v1" ).text ).toBe( file( [
+						"providers:", "  openai-compatible:", "    options:", "      timeout: 30", "      baseURL: http://h/v1", "model: m"
+					] ) )
+				} )
+
+				it( "replaces the value where it is, keeping a comment, and reads it back", function() {
+					var text = file( [ "providers:", "  openai-compatible:", "    options:", "      baseURL: http://old/v1  ## the lab box", "      timeout: 30" ] )
+					var result = writer.set( text, url, "http://new/v1" )
+					expect( result.action ).toBe( "changed" )
+					expect( result.text ).toBe( file( [ "providers:", "  openai-compatible:", "    options:", "      baseURL: http://new/v1  ## the lab box", "      timeout: 30" ] ) )
+					expect( writer.valueOf( result.text, url ) ).toBe( "http://new/v1" )
+				} )
+
+				it( "does not take a key of another provider for the one it wants", function() {
+					var text = file( [ "providers:", "  ollama:", "    options:", "      baseURL: http://o/v1" ] )
+					expect( writer.valueOf( text, url ) ).toBe( "" )
+					expect( writer.set( text, url, "http://h/v1" ).text ).toBe( file( [
+						"providers:", "  ollama:", "    options:", "      baseURL: http://o/v1", "  openai-compatible:", "    options:", "      baseURL: http://h/v1"
+					] ) )
+				} )
+
+				it( "says so when a block on the way is written on one line", function() {
+					var result = writer.set( file( [ "providers: { ollama: {} }" ] ), url, "x" )
+					expect( result.ok ).toBeFalse()
+					expect( result.reason ).toInclude( "providers is written on one line" )
+					var deeper = writer.set( file( [ "providers:", "  openai-compatible: { options: {} }" ] ), url, "x" )
+					expect( deeper.reason ).toInclude( "providers.openai-compatible is written on one line" )
+				} )
+
+				it( "takes the setting out and the blocks it leaves empty, and nothing else", function() {
+					var text = file( [ "model: m", "providers:", "  openai-compatible:", "    options:", "      baseURL: http://h/v1", "params:", "  temperature: 0.2" ] )
+					expect( writer.unset( text, url ).text ).toBe( file( [ "model: m", "params:", "  temperature: 0.2" ] ) )
+				} )
+
+				it( "keeps a block that still has something in it", function() {
+					var text = file( [ "providers:", "  openai-compatible:", "    options:", "      baseURL: http://h/v1", "      timeout: 30", "  ollama:", "    params:", "      top_p: 1" ] )
+					expect( writer.unset( text, url ).text ).toBe( file( [ "providers:", "  openai-compatible:", "    options:", "      timeout: 30", "  ollama:", "    params:", "      top_p: 1" ] ) )
+					var other = file( [ "providers:", "  openai-compatible:", "    options:", "      baseURL: http://h/v1", "  ollama:", "    params:", "      top_p: 1" ] )
+					expect( writer.unset( other, url ).text ).toBe( file( [ "providers:", "  ollama:", "    params:", "      top_p: 1" ] ) )
+				} )
+
+				it( "takes out the block above a setting it was the only child of, as before for two names", function() {
+					expect( writer.unset( file( [ "model: m", "params:", "  temperature: 0.2" ] ), "params.temperature" ).text ).toBe( file( [ "model: m" ] ) )
+				} )
+
+			} )
 
 		} );
 	}

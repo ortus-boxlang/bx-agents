@@ -2,21 +2,29 @@
  * Writes one setting into an Agent.yml, on the lines of the file. What the person wrote is kept: other settings, comments,
  * the order, the line endings. Only the entry that is set or reset is touched.
  *
- * A setting is a path of one or two names: `model`, `tools+`, `params.temperature`. The value is the text as it would
- * follow the colon in the file (`ollama/qwen3`, `[ a, b ]`, `true`), so the person's own quoting is kept.
+ * A setting is a path of names joined by dots: `model`, `tools+`, `params.temperature`,
+ * `providers.openai-compatible.options.baseURL`. The value is the text as it would follow the colon in the file
+ * (`ollama/qwen3`, `[ a, b ]`, `true`), so the person's own quoting is kept.
  *
  *   set     the entry is replaced where it is (a trailing comment of a one line entry stays), or added at the end of the
- *           file, or at the end of its block when the path has two names
- *   unset   the entry is taken out
+ *           file, or at the end of its block when the path has more than one name; the blocks above it are made when
+ *           they are not there
+ *   unset   the entry is taken out, and so is a block it leaves empty: an empty `params:` reads as `params: ~`, which
+ *           removes the setting of the layer below it, so it must not be left behind
  *
  * A block written in flow style (`params: { temperature: 0.2 }`) is not edited line by line: the writer says so and the
  * person edits that line by hand. This class works on text; reading and writing the file is SettingsFileEditor's job.
  */
 class {
 
+	static {
+		// a path is at most this many names deep: providers.<name>.options.<key> is four
+		MAX_DEPTH = 6
+	}
+
 	/**
 	 * @text The file's text
-	 * @path The setting: `name`, `name+`, `name-`, or `block.name`
+	 * @path The setting: `name`, `name+`, `name-`, or names joined by dots (`block.name`)
 	 * @value The value as written after the colon
 	 *
 	 * @return { ok : true, text, action : added|changed } or { ok : false, reason }
@@ -28,28 +36,26 @@ class {
 		}
 		var eol = eolOf( arguments.text )
 		var lines = split( arguments.text )
-
-		if ( parts.names.len() == 1 ) {
-			var top = entryAt( lines, 1, 0, parts.names[ 1 ] )
-			if ( top.found ) {
-				return replaceEntry( lines, top, parts.names[ 1 ], arguments.value, "", eol )
-			}
-			return { ok : true, action : "added", text : appendLines( lines, [ parts.names[ 1 ] & ": " & arguments.value ], eol ) }
+		var at = locate( lines, parts.names )
+		if ( len( at.flow ) ) {
+			return { ok : false, reason : "#at.flow# is written on one line (#at.flowValue#), so it can not be edited line by line. Edit that line in the file." }
 		}
-
-		var block = entryAt( lines, 1, 0, parts.names[ 1 ] )
-		if ( !block.found ) {
-			return { ok : true, action : "added", text : appendLines( lines, [ parts.names[ 1 ] & ":", "  " & parts.names[ 2 ] & ": " & arguments.value ], eol ) }
+		if ( at.found ) {
+			return replaceEntry( lines, at.entry, parts.names[ parts.names.len() ], arguments.value, repeatString( " ", at.indent ), eol )
 		}
-		if ( reFind( "^[^:]+:\s*[^\s##]", lines[ block.start ] ) ) {
-			return { ok : false, reason : "#parts.names[ 1 ]# is written on one line (#trim( reReplace( lines[ block.start ], "^[^:]+:", "" ) )#), so it can not be edited line by line. Edit that line in the file." }
+		// the blocks from the first missing name down are made, each one level in from the one above
+		var added = []
+		var indent = at.indent
+		for ( var i = at.depth + 1; i <= parts.names.len(); i++ ) {
+			added.append( repeatString( " ", indent ) & parts.names[ i ] & ":" & ( i == parts.names.len() ? " " & arguments.value : "" ) )
+			indent += 2
 		}
-		var indent = childIndent( lines, block )
-		var child = entryAt( lines, block.start + 1, len( indent ), parts.names[ 2 ], block.finish )
-		if ( child.found ) {
-			return replaceEntry( lines, child, parts.names[ 2 ], arguments.value, indent, eol )
+		if ( !isStruct( at.parent ) ) {
+			return { ok : true, action : "added", text : appendLines( lines, added, eol ) }
 		}
-		lines.insertAt( block.finish + 1, indent & parts.names[ 2 ] & ": " & arguments.value )
+		for ( var i = added.len(); i >= 1; i-- ) {
+			lines.insertAt( at.parent.finish + 1, added[ i ] )
+		}
 		return { ok : true, action : "added", text : lines.toList( eol ) }
 	}
 
@@ -66,16 +72,20 @@ class {
 		}
 		var eol = eolOf( arguments.text )
 		var lines = split( arguments.text )
-		var found = entryAt( lines, 1, 0, parts.names[ 1 ] )
-		if ( found.found && parts.names.len() == 2 ) {
-			var indent = childIndent( lines, found )
-			found = entryAt( lines, found.start + 1, len( indent ), parts.names[ 2 ], found.finish )
-		}
-		if ( !found.found ) {
+		var at = locate( lines, parts.names )
+		if ( !at.found ) {
 			return { ok : true, action : "unchanged", text : arguments.text }
 		}
-		for ( var i = found.finish; i >= found.start; i-- ) {
+		for ( var i = at.entry.finish; i >= at.entry.start; i-- ) {
 			lines.deleteAt( i )
+		}
+		// a block with nothing left in it goes too, from the inside out
+		for ( var depth = parts.names.len() - 1; depth >= 1; depth-- ) {
+			var above = locate( lines, parts.names.slice( 1, depth ) )
+			if ( !above.found || above.entry.start != above.entry.finish || reFind( "^[^:]+:\s*[^\s##]", lines[ above.entry.start ] ) ) {
+				break
+			}
+			lines.deleteAt( above.entry.start )
 		}
 		return { ok : true, action : "removed", text : lines.toList( eol ) }
 	}
@@ -92,24 +102,69 @@ class {
 			return ""
 		}
 		var lines = split( arguments.text )
-		var found = entryAt( lines, 1, 0, parts.names[ 1 ] )
-		if ( found.found && parts.names.len() == 2 ) {
-			found = entryAt( lines, found.start + 1, len( childIndent( lines, found ) ), parts.names[ 2 ], found.finish )
-		}
-		return found.found ? trim( reReplace( reReplace( lines[ found.start ], "^\s*[^:]+:", "" ), "\s+##.*$", "" ) ) : ""
+		var at = locate( lines, parts.names )
+		return at.found ? trim( reReplace( reReplace( lines[ at.entry.start ], "^\s*[^:]+:", "" ), "\s+##.*$", "" ) ) : ""
 	}
 
 	// ----------------------------------------------------------------------------------
 
 	/**
-	 * @return { ok, names } for a path of one or two names
+	 * @return { ok, names } for a path of up to MAX_DEPTH names; a name may have a dash inside it (`openai-compatible`) and a marker at the end
 	 */
 	private struct function parsePath( required string path ) {
-		var names = listToArray( trim( arguments.path ), "." )
-		if ( !names.len() || names.len() > 2 || names.some( name => !reFind( "^[A-Za-z][A-Za-z0-9_]*[+-]?$", name ) ) ) {
+		var names = listToArray( trim( arguments.path ), ".", true )
+		if ( !names.len() || names.len() > static.MAX_DEPTH || names.some( name => !reFind( "^[A-Za-z][A-Za-z0-9_]*(-[A-Za-z0-9_]+)*[+-]?$", name ) ) ) {
 			return { ok : false, reason : "[#arguments.path#] is not a setting name. Use a name like model, tools+ or params.temperature." }
 		}
 		return { ok : true, names : names }
+	}
+
+	/**
+	 * Walks the names down the file, one block inside the last.
+	 *
+	 * @lines The file's lines
+	 * @names The path
+	 *
+	 * @return { found, entry : { start, finish } of the last name when found, indent : how far in the last name is, or would go, depth : how many names were found, parent : the entry of the block the last found name opens ("" at the top), flow, flowValue : the block that is written on one line and so can not be walked into }
+	 */
+	private struct function locate( required array lines, required array names ) {
+		var from = 1
+		var upTo = arguments.lines.len()
+		var indent = 0
+		var parent = ""
+		for ( var i = 1; i <= arguments.names.len(); i++ ) {
+			var entry = entryAt( arguments.lines, from, indent, arguments.names[ i ], upTo )
+			if ( !entry.found ) {
+				return { found : false, entry : {}, indent : indent, depth : i - 1, parent : parent, flow : "", flowValue : "" }
+			}
+			if ( i == arguments.names.len() ) {
+				return { found : true, entry : entry, indent : indent, depth : i, parent : parent, flow : "", flowValue : "" }
+			}
+			if ( reFind( "^[^:]+:\s*[^\s##]", arguments.lines[ entry.start ] ) ) {
+				return {
+					found : false, entry : {}, indent : indent, depth : i - 1, parent : parent,
+					flow : arguments.names.slice( 1, i ).toList( "." ),
+					flowValue : trim( reReplace( arguments.lines[ entry.start ], "^[^:]+:", "" ) )
+				}
+			}
+			indent = childIndentOf( arguments.lines, entry, indent )
+			parent = entry
+			from = entry.start + 1
+			upTo = entry.finish
+		}
+	}
+
+	/**
+	 * @return How far in the children of a block are: as the first child is, or two more than the block when it has none yet
+	 */
+	private numeric function childIndentOf( required array lines, required struct block, required numeric blockIndent ) {
+		for ( var i = arguments.block.start + 1; i <= arguments.block.finish; i++ ) {
+			var found = reFind( "^(\s+)\S", arguments.lines[ i ], 1, true )
+			if ( found.pos.len() > 1 && left( trim( arguments.lines[ i ] ), 1 ) != "##" && found.len[ 2 ] > arguments.blockIndent ) {
+				return found.len[ 2 ]
+			}
+		}
+		return arguments.blockIndent + 2
 	}
 
 	/**
@@ -144,19 +199,6 @@ class {
 			}
 		}
 		return { found : false, start : 0, finish : 0 }
-	}
-
-	/**
-	 * @return The indent the children of a block use, two spaces when it has none yet
-	 */
-	private string function childIndent( required array lines, required struct block ) {
-		for ( var i = arguments.block.start + 1; i <= arguments.block.finish; i++ ) {
-			var found = reFind( "^(\s+)\S", arguments.lines[ i ], 1, true )
-			if ( found.pos.len() > 1 && left( trim( arguments.lines[ i ] ), 1 ) != "##" ) {
-				return arguments.lines[ i ].mid( found.pos[ 2 ], found.len[ 2 ] )
-			}
-		}
-		return "  "
 	}
 
 	private struct function replaceEntry( required array lines, required struct entry, required string name, required string value, required string indent, required string eol ) {
