@@ -32,6 +32,7 @@ Register-ArgumentCompleter -Native -CommandName 'bxAgents', 'bxagents' -ScriptBl
 		'routines' = 'Manage scheduled work and reports'
 		'serve' = 'Start the HTTP server'
 		'sessions' = 'Manage conversations and transcripts'
+		'settings' = 'Read and change an agent''s settings'
 		'skills' = 'Find and install skills from the registry'
 		'stats' = 'View model calls and token usage'
 		'test' = 'Run project tests'
@@ -324,6 +325,12 @@ Register-ArgumentCompleter -Native -CommandName 'bxAgents', 'bxagents' -ScriptBl
 			@{ Name = 'session'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'user'; Value = $true; Choices = @(); Dir = $false }
 		)
+		'settings' = @(
+			@{ Name = 'agent'; Value = $true; Choices = @(); Dir = $false }
+			@{ Name = 'projectRoot'; Value = $true; Choices = @(); Dir = $true }
+			@{ Name = 'value'; Value = $true; Choices = @(); Dir = $false }
+		)
+		'settings:positional' = 'dir'
 		'skills' = @(
 			@{ Name = 'dry-run'; Value = $false; Choices = @(); Dir = $false }
 			@{ Name = 'json'; Value = $false; Choices = @(); Dir = $false }

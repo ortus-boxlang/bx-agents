@@ -1,0 +1,37 @@
+/**
+ * The checks of the AI-side settings that the build runs on the project's Agent.yml (`ProjectValidator.validateAiSettings`),
+ * for a merged set of settings, so a value a person writes is refused when it is written and not at the next build or start.
+ * The person's file is only checked for keys and types by SettingsLayers; these look at what the values say: a model
+ * provider that exists, a `baseURL` that is an address, a middleware option of the right kind.
+ */
+class {
+
+	/**
+	 * @config The merged settings (SettingsLayers.merged)
+	 * @label How to name the settings in a message
+	 *
+	 * @return [ problems ], empty when the settings are fine
+	 */
+	array function problems( required struct config, string label = "Agent.yml" ) {
+		var c = arguments.config
+		var out = []
+		out.append( new "models.build.AiSettings@bxagents"().problems( c, arguments.label ), true )
+		if ( c.keyExists( "middleware" ) ) {
+			out.append( new "models.guard.MiddlewareSettings@bxagents"().problems( c.middleware, arguments.label ), true )
+		}
+		if ( c.keyExists( "tui" ) ) {
+			out.append( new "models.tui.TuiLook@bxagents"().problems( c.tui, arguments.label ), true )
+		}
+		if ( c.keyExists( "extensions" ) ) {
+			out.append( new "models.extensions.ExtensionSettings@bxagents"().problems( c.extensions, arguments.label ), true )
+		}
+		if ( c.keyExists( "tracing" ) ) {
+			out.append( new "models.tracing.TracingSettings@bxagents"().problems( c.tracing, arguments.label ), true )
+		}
+		if ( c.keyExists( "usage" ) && !isBoolean( c.usage ) ) {
+			out.append( "#arguments.label#: 'usage' must be true or false" )
+		}
+		return out
+	}
+
+}

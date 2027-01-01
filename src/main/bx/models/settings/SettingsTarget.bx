@@ -1,0 +1,97 @@
+/**
+ * Which Agent.yml a settings command reads and writes, from what it was given: a project folder, an agent name, or --global.
+ *
+ *   <project>/Agent.yml             the author's file, read as the base and never written here
+ *   ~/.bxagents/Agent.yml           the person's file for every agent          --global
+ *   ~/.bxagents/<agent>/Agent.yml   the person's file for one agent            --agent=NAME, or the project's data home
+ *
+ * Without --agent the agent's own file is the one in the project's data home (what the chat's `/settings` writes), so a
+ * command run in a project folder and the chat agree. With --agent=NAME there is no project needed: the file is the
+ * conventional one, `~/.bxagents/NAME/Agent.yml`. Used by the `settings` verb; the layering itself is SettingsLayers'.
+ */
+import bxModules.bxagents.models.util.NameRules;
+
+class {
+
+	/**
+	 * @projectRoot The project folder, or blank
+	 * @agent The agent's name for --agent=NAME, or blank
+	 * @global True for the person's file for every agent
+	 *
+	 * @throws BxAgents.InvalidSettingsTarget When the agent's name is not a name
+	 */
+	function init( string projectRoot = "", string agent = "", boolean global = false ) {
+		variables.projectRoot = arguments.projectRoot.replace( "\", "/", "all" ).reReplace( "/+$", "" )
+		variables.agent = trim( arguments.agent )
+		variables.global = arguments.global
+		if ( len( variables.agent ) && !NameRules::isValid( variables.agent ) ) {
+			throw( type = "BxAgents.InvalidSettingsTarget", message = "[#variables.agent#] is not an agent name. It starts with a letter and then uses letters, digits, - and _." )
+		}
+		return this
+	}
+
+	/**
+	 * @return The project's Agent.yml when there is one, else blank
+	 */
+	string function projectFile() {
+		var file = len( variables.projectRoot ) ? variables.projectRoot & "/Agent.yml" : ""
+		return len( file ) && fileExists( file ) ? file : ""
+	}
+
+	/**
+	 * @return The person's file for every agent: BXAGENTS_USER_CONFIG, else ~/.bxagents/Agent.yml
+	 */
+	string function globalFile() {
+		return new "models.settings.SettingsLayers@bxagents"().defaultGlobalFile()
+	}
+
+	/**
+	 * @return The person's file for this agent, or blank when there is neither an agent name nor a project to find it from
+	 */
+	string function agentFile() {
+		if ( len( variables.agent ) ) {
+			return new "models.data.DataHome@bxagents"( projectRoot = "/", environment = {}, agentName = variables.agent ).conventionalPath() & "/Agent.yml"
+		}
+		if ( len( projectFile() ) ) {
+			return new "models.data.ProjectData@bxagents"().of( variables.projectRoot ).home.path() & "/Agent.yml"
+		}
+		return ""
+	}
+
+	/**
+	 * @return "global" for --global, else "agent"
+	 */
+	string function scope() {
+		return variables.global ? "global" : "agent"
+	}
+
+	/**
+	 * @return The file a write goes to: the global file for --global, else the agent's
+	 */
+	string function writeFile() {
+		return variables.global ? globalFile() : agentFile()
+	}
+
+	/**
+	 * @return A SettingsLayers for what this target reads: the global file, and the agent's unless --global
+	 */
+	any function layers() {
+		return new "models.settings.SettingsLayers@bxagents"( globalFile(), variables.global ? "" : agentFile() )
+	}
+
+	/**
+	 * @return [ { layer, path, exists } ] in the order they apply: the project's, the global one, the agent's (not for --global)
+	 */
+	array function layerList() {
+		var out = []
+		if ( len( projectFile() ) ) {
+			out.append( { layer : "project", path : projectFile(), exists : true } )
+		}
+		out.append( { layer : "global", path : globalFile(), exists : fileExists( globalFile() ) } )
+		if ( !variables.global && len( agentFile() ) ) {
+			out.append( { layer : "agent", path : agentFile(), exists : fileExists( agentFile() ) } )
+		}
+		return out
+	}
+
+}

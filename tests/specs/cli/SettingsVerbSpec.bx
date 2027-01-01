@@ -1,0 +1,314 @@
+/**
+ * The settings verb: read what an agent runs with, write the person's file for it, with a backup each time, and say what it
+ * did in JSON. The person's files are under the temporary home the test run made (runTests.bxs sets user.home), so the
+ * real ~/.bxagents is never touched.
+ */
+class extends="testbox.system.BaseSpec" {
+
+	/**
+	 * Runs the verb the way the dispatcher does.
+	 *
+	 * @words The words after `settings`: the action and what it takes
+	 * @flags The flags as the dispatcher parses them
+	 *
+	 * @return { exitCode, message, json } where json is the message read as JSON when it is JSON
+	 */
+	private struct function go( required array words, struct flags = {} ) {
+		var options = { projectRoot : variables.root, _positional : arguments.words[ 1 ], _positionals : arguments.words }
+		options.append( arguments.flags )
+		var result = variables.verb.run( options )
+		var text = result.message
+		if ( ( arguments.flags.json ?: false ) == true && len( text ) ) {
+			result.json = jsonDeserialize( text )
+		}
+		return result
+	}
+
+	/**
+	 * The specs.
+	 */
+	function run() {
+		describe( "cli.Settings", function() {
+
+			beforeEach( function() {
+				variables.nl = char( 10 )
+				variables.verb = new bxagents.models.cli.Settings()
+				variables.root = replace( createTempDirectory( prefix = "bxagents-cli-settings-" ), "\", "/", "all" )
+				variables.home = replace( createObject( "java", "java.lang.System" ).getProperty( "user.home" ), "\", "/", "all" )
+				variables.agentName = "SpecBoxy" & createUUID().left( 8 )
+				variables.agentFile = home & "/.bxagents/" & agentName & "/Agent.yml"
+				variables.globalFile = home & "/.bxagents/Agent.yml"
+				variables.globalBefore = fileExists( globalFile ) ? fileRead( globalFile ) : javacast( "null", 0 )
+				fileWrite( root & "/Agent.yml", "name: " & agentName & nl & "model: ollama/qwen3" & nl & "params:" & nl & "  temperature: 0.2" & nl & "  max_tokens: 1000" & nl & "tools:" & nl & "  - now@bxai" & nl & "profiles:" & nl & "  fast:" & nl & "    provider: mock" & nl & "    apiKeyEnv: FAST_KEY" & nl )
+			} )
+
+			afterEach( function() {
+				for ( var folder in [ root, home & "/.bxagents/" & agentName, home & "/.bxagents/backups" ] ) {
+					if ( directoryExists( folder ) ) {
+						directoryDelete( folder, true )
+					}
+				}
+				if ( isNull( globalBefore ) ) {
+					if ( fileExists( globalFile ) ) {
+						fileDelete( globalFile )
+					}
+				} else {
+					fileWrite( globalFile, globalBefore )
+				}
+			} )
+
+			describe( "reading", function() {
+
+				it( "lists what the agent runs with, flat, with where each value came from, as JSON", function() {
+					var answer = go( [ "list" ], { json : true, agent : agentName } )
+
+					expect( answer.exitCode ).toBe( 0 )
+					expect( answer.json.keyArray().sort( "text" ) ).toBe( [ "file", "hidden", "layers", "scope", "sources", "values" ] )
+					expect( answer.json.file ).toBe( agentFile )
+					expect( answer.json.scope ).toBe( "agent" )
+					expect( answer.json.values[ "params.temperature" ] ).toBe( 0.2 )
+					expect( answer.json.values[ "model" ] ).toBe( "ollama/qwen3" )
+					expect( answer.json.values[ "tools" ] ).toBe( [ "now@bxai" ] )
+					expect( answer.json.values[ "profiles.fast.apiKeyEnv" ] ).toBe( "FAST_KEY" )
+					expect( answer.json.sources[ "params.temperature" ] ).toBe( "project" )
+					expect( answer.json.layers.map( l => l.layer ) ).toBe( [ "project", "global", "agent" ] )
+					expect( answer.json.layers[ 1 ].path ).toBe( root & "/Agent.yml" )
+					expect( answer.json.layers[ 1 ].exists ).toBeTrue()
+					expect( answer.json.layers[ 3 ].exists ).toBeFalse()
+				} )
+
+				it( "layers the person's files over the project's and says so", function() {
+					go( [ "set", "params.temperature", "0.9" ], { agent : agentName } )
+					go( [ "set", "params.max_tokens", "50" ], { global : true } )
+
+					var answer = go( [ "list" ], { json : true, agent : agentName } )
+					expect( answer.json.values[ "params.temperature" ] ).toBe( 0.9 )
+					expect( answer.json.sources[ "params.temperature" ] ).toBe( "agent" )
+					expect( answer.json.values[ "params.max_tokens" ] ).toBe( 50 )
+					expect( answer.json.sources[ "params.max_tokens" ] ).toBe( "global" )
+					expect( answer.json.sources[ "model" ] ).toBe( "project" )
+					var changed = go( [ "list" ], { json : true, agent : agentName, changed : true } )
+					expect( changed.json.values.keyArray().sort( "text" ) ).toBe( [ "params.max_tokens", "params.temperature" ] )
+				} )
+
+				it( "gets one setting, a block, and one that is not set", function() {
+					var one = go( [ "get", "params.temperature" ], { json : true, agent : agentName } )
+					expect( one.json ).toBe( { key : "params.temperature", value : 0.2, source : "project" } )
+
+					var block = go( [ "get", "params" ], { json : true, agent : agentName } )
+					expect( block.json.value ).toBe( { temperature : 0.2, max_tokens : 1000 } )
+
+					var none = go( [ "get", "usage" ], { json : true, agent : agentName } )
+					expect( none.exitCode ).toBe( 0 )
+					expect( none.json.source ).toBe( "unset" )
+					expect( none.message ).toInclude( """value"":null" )
+				} )
+
+				it( "never lists what looks like a secret, and names its key", function() {
+					fileWrite( root & "/Agent.yml", fileRead( root & "/Agent.yml" ) & "mcpServers:" & nl & "  - url: https://mcp.example.com" & nl & "    token: sk-live-123" & nl )
+					var all = go( [ "list" ], { json : true, agent : agentName } )
+					expect( all.message ).notToInclude( "sk-live-123" )
+					expect( all.json.values[ "mcpServers" ] ).toBe( [ { url : "https://mcp.example.com", token : "(hidden)" } ] )
+					expect( all.json.hidden ).toBe( [ "mcpServers.token" ] )
+					var one = go( [ "get", "mcpServers" ], { json : true, agent : agentName } )
+					expect( one.message ).notToInclude( "sk-live-123" )
+				} )
+
+				it( "prints a table as text", function() {
+					var answer = go( [ "list" ], { agent : agentName } )
+					expect( answer.message ).toInclude( "params.temperature" )
+					expect( answer.message ).toInclude( "project" )
+					expect( answer.message ).toInclude( agentFile )
+				} )
+
+			} )
+
+			describe( "writing", function() {
+
+				it( "writes the person's file for the agent, and never the project's, and says what it did", function() {
+					var project = fileRead( root & "/Agent.yml" )
+					var answer = go( [ "set", "params.temperature", "0.7" ], { agent : agentName, json : true } )
+
+					expect( answer.exitCode ).toBe( 0 )
+					expect( answer.json.ok ).toBeTrue()
+					expect( answer.json.key ).toBe( "params.temperature" )
+					expect( answer.json.value ).toBe( "0.7" )
+					expect( answer.json.file ).toBe( agentFile )
+					expect( answer.json.scope ).toBe( "agent" )
+					expect( answer.json.action ).toBe( "added" )
+					expect( answer.message ).toInclude( """backup"":null" )
+					expect( fileRead( agentFile ) ).toBe( "params:" & nl & "  temperature: 0.7" & nl )
+					expect( fileRead( root & "/Agent.yml" ) ).toBe( project )
+				} )
+
+				it( "backs the file up before every write and names the copy", function() {
+					go( [ "set", "model", "ollama/a" ], { agent : agentName } )
+					var answer = go( [ "set", "model", "ollama/b" ], { agent : agentName, json : true } )
+
+					expect( answer.json.action ).toBe( "changed" )
+					expect( answer.json.backup ).toMatch( "/backups/Agent\.yml\.\d{8}-\d{6}" )
+					expect( fileRead( answer.json.backup ) ).toBe( "model: ollama/a" & nl )
+					expect( fileRead( agentFile ) ).toBe( "model: ollama/b" & nl )
+				} )
+
+				it( "writes the file for every agent with --global", function() {
+					var answer = go( [ "set", "usage", "true" ], { global : true, json : true } )
+					expect( answer.json.file ).toBe( globalFile )
+					expect( answer.json.scope ).toBe( "global" )
+					expect( fileRead( globalFile ) ).toInclude( "usage: true" )
+				} )
+
+				it( "writes a setting four names deep, with a dash in a name, the way the file reads it back", function() {
+					go( [ "set", "providers.openai-compatible.options.baseURL", "http://127.0.0.1:1234/v1" ], { agent : agentName } )
+					expect( fileRead( agentFile ) ).toBe( "providers:" & nl & "  openai-compatible:" & nl & "    options:" & nl & "      baseURL: http://127.0.0.1:1234/v1" & nl )
+					var answer = go( [ "get", "providers.openai-compatible.options.baseURL" ], { agent : agentName, json : true } )
+					expect( answer.json.value ).toBe( "http://127.0.0.1:1234/v1" )
+					expect( answer.json.source ).toBe( "agent" )
+				} )
+
+				it( "takes a value that starts with a dash from --value and one from standard input", function() {
+					go( [ "set", "params.seed" ], { agent : agentName, value : "-1" } )
+					go( [ "set", "instructions" ], { agent : agentName, stdinText : """Be brief.\nNo emoji.""" & nl } )
+					var answer = go( [ "list" ], { json : true, agent : agentName } )
+					expect( answer.json.values[ "params.seed" ] ).toBe( -1 )
+					expect( answer.json.values[ "instructions" ] ).toBe( "Be brief." & nl & "No emoji." )
+				} )
+
+				it( "adds to a list with a marker, and takes a setting out with unset, and a block it leaves empty", function() {
+					go( [ "set", "tools+", "[ files@bxai ]" ], { agent : agentName } )
+					expect( go( [ "get", "tools" ], { agent : agentName, json : true } ).json.value ).toBe( [ "now@bxai", "files@bxai" ] )
+
+					go( [ "set", "params.temperature", "0.7" ], { agent : agentName } )
+					var gone = go( [ "unset", "params.temperature", "usage", "tools+" ], { agent : agentName, json : true } )
+					expect( gone.json.removed ).toBe( [ "params.temperature", "tools+" ] )
+					expect( gone.json.unchanged ).toBe( [ "usage" ] )
+					expect( gone.json.backups ).toHaveLength( 2 )
+					expect( fileExists( agentFile ) ? fileRead( agentFile ) : "" ).notToInclude( "params" )
+					expect( go( [ "get", "params.temperature" ], { agent : agentName, json : true } ).json.value ).toBe( 0.2 )
+				} )
+
+				it( "keeps the person's comments and the rest of the file", function() {
+					directoryCreate( getDirectoryFromPath( agentFile ), true, true )
+					fileWrite( agentFile, "## mine" & nl & "model: a   ## why" & nl & "usage: true" & nl )
+					go( [ "set", "model", "ollama/b" ], { agent : agentName } )
+					expect( fileRead( agentFile ) ).toBe( "## mine" & nl & "model: ollama/b   ## why" & nl & "usage: true" & nl )
+				} )
+
+			} )
+
+			describe( "refusing", function() {
+
+				it( "refuses a value that is not YAML, exit 2, with an error and a hint, and leaves the file alone", function() {
+					go( [ "set", "model", "ollama/a" ], { agent : agentName } )
+					var answer = go( [ "set", "tools", "[ unclosed" ], { agent : agentName, json : true } )
+
+					expect( answer.exitCode ).toBe( 2 )
+					expect( answer.json.keyArray().sort( "text" ) ).toBe( [ "error", "hint" ] )
+					expect( answer.json.error ).toInclude( "not valid YAML" )
+					expect( fileRead( agentFile ) ).toBe( "model: ollama/a" & nl )
+				} )
+
+				it( "refuses a setting the build would not accept, and leaves no copy behind", function() {
+					go( [ "set", "model", "ollama/a" ], { agent : agentName } )
+					var backupsBefore = go( [ "backups" ], { agent : agentName, json : true } ).json.backups.len()
+
+					var typo = go( [ "set", "modle", "x" ], { agent : agentName, json : true } )
+					var endpoint = go( [ "set", "providers.openai-compatible.options.baseURL", "http://h:1/v1/chat/completions" ], { agent : agentName, json : true } )
+					var middleware = go( [ "set", "middleware", "[ { llmGuard: { failMode: shut } } ]" ], { agent : agentName, json : true } )
+
+					expect( typo.exitCode ).toBe( 2 )
+					expect( typo.json.error ).toInclude( "unknown setting [modle]" )
+					expect( endpoint.exitCode ).toBe( 2 )
+					expect( endpoint.json.error ).toInclude( "is an endpoint" )
+					expect( middleware.exitCode ).toBe( 2 )
+					expect( middleware.json.error ).toInclude( "failMode must be one of: open, closed" )
+					expect( fileRead( agentFile ) ).toBe( "model: ollama/a" & nl )
+					expect( go( [ "backups" ], { agent : agentName, json : true } ).json.backups.len() ).toBe( backupsBefore )
+				} )
+
+				it( "refuses a block written on one line, and a key written as a secret", function() {
+					directoryCreate( getDirectoryFromPath( agentFile ), true, true )
+					fileWrite( agentFile, "params: { temperature: 0.2 }" & nl )
+					var flow = go( [ "set", "params.max_tokens", "5" ], { agent : agentName, json : true } )
+					expect( flow.exitCode ).toBe( 2 )
+					expect( flow.json.error ).toInclude( "written on one line" )
+
+					var secret = go( [ "set", "profiles.fast.apiKey", "sk-real" ], { agent : agentName, json : true } )
+					expect( secret.exitCode ).toBe( 2 )
+					expect( secret.json.error ).toInclude( "looks like a secret" )
+					expect( go( [ "set", "profiles.fast.apiKeyEnv", "OTHER_KEY" ], { agent : agentName, json : true } ).exitCode ).toBe( 0 )
+					expect( secret.message ).notToInclude( "sk-real" & "!" )
+				} )
+
+				it( "refuses what only a project may say, and the agent's name", function() {
+					expect( go( [ "set", "name", "Other" ], { agent : agentName, json : true } ).exitCode ).toBe( 2 )
+					expect( go( [ "set", "environments.x.model", "m" ], { agent : agentName, json : true } ).exitCode ).toBe( 2 )
+				} )
+
+				it( "is used wrongly, exit 1, when there is no action, no key, no value, no agent or no project", function() {
+					expect( go( [ "nope" ], { json : true } ).exitCode ).toBe( 1 )
+					expect( go( [ "get" ], { json : true, agent : agentName } ).exitCode ).toBe( 1 )
+					expect( go( [ "set", "model" ], { json : true, agent : agentName } ).exitCode ).toBe( 1 )
+					expect( go( [ "unset" ], { json : true, agent : agentName } ).exitCode ).toBe( 1 )
+					expect( go( [ "list" ], { json : true, agent : "not a name" } ).exitCode ).toBe( 1 )
+					var bare = variables.verb.run( { projectRoot : createTempDirectory( prefix = "bxagents-no-project-" ), _positional : "set", _positionals : [ "set", "model", "m" ], json : true } )
+					expect( bare.exitCode ).toBe( 1 )
+					expect( jsonDeserialize( bare.message ).error ).toInclude( "no Agent.yml" )
+				} )
+
+			} )
+
+			describe( "backups and restore", function() {
+
+				it( "lists the copies, newest first, and puts one back after backing up the file as it is", function() {
+					go( [ "set", "model", "ollama/a" ], { agent : agentName } )
+					go( [ "set", "model", "ollama/b" ], { agent : agentName } )
+					go( [ "set", "model", "ollama/c" ], { agent : agentName } )
+
+					var all = go( [ "backups" ], { agent : agentName, json : true } )
+					expect( all.json.file ).toBe( agentFile )
+					expect( all.json.backups ).toHaveLength( 2 )
+					expect( fileRead( all.json.backups[ 1 ].path ) ).toBe( "model: ollama/b" & nl )
+
+					var back = go( [ "restore", all.json.backups[ 2 ].name ], { agent : agentName, json : true } )
+					expect( back.exitCode ).toBe( 0 )
+					expect( back.json.restored ).toBe( all.json.backups[ 2 ].name )
+					expect( fileRead( agentFile ) ).toBe( "model: ollama/a" & nl )
+					expect( fileRead( back.json.backup ) ).toBe( "model: ollama/c" & nl )
+				} )
+
+				it( "takes a copy by its name or by its path in the backups folder, and nothing else", function() {
+					go( [ "set", "model", "ollama/a" ], { agent : agentName } )
+					go( [ "set", "model", "ollama/b" ], { agent : agentName } )
+					var copy = go( [ "backups" ], { agent : agentName, json : true } ).json.backups[ 1 ]
+					expect( go( [ "restore", copy.path ], { agent : agentName, json : true } ).exitCode ).toBe( 0 )
+
+					fileWrite( root & "/elsewhere", "model: stolen" & nl )
+					var refused = go( [ "restore", root & "/elsewhere" ], { agent : agentName, json : true } )
+					expect( refused.exitCode ).toBe( 2 )
+					expect( fileRead( agentFile ) ).notToInclude( "stolen" )
+					expect( go( [ "restore", "Agent.yml.19990101-000000" ], { agent : agentName, json : true } ).exitCode ).toBe( 2 )
+				} )
+
+				it( "says there are none yet", function() {
+					var answer = go( [ "backups" ], { agent : agentName } )
+					expect( answer.message ).toInclude( "no copies" )
+				} )
+
+			} )
+
+			describe( "in a project folder", function() {
+
+				it( "writes the agent's file in the project's data home when no agent is named", function() {
+					var answer = go( [ "set", "params.temperature", "0.5" ], { json : true } )
+					expect( answer.exitCode ).toBe( 0 )
+					expect( answer.json.file ).toBe( agentFile )
+					expect( go( [ "get", "params.temperature" ], { json : true } ).json.value ).toBe( 0.5 )
+				} )
+
+			} )
+
+		} )
+	}
+
+}

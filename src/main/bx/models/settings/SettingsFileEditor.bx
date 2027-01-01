@@ -19,10 +19,24 @@ class {
 	}
 
 	/**
+	 * Adds a check a write has to pass after the file is valid: it is called with the file's path once the new text is in
+	 * place, and throws to refuse it, which puts the old text back like any other refusal. The `settings` verb uses it to
+	 * run the value checks of the build (SettingsChecks) on the merged settings.
+	 *
+	 * @check A function( file ) that throws when the file, as it now is, should not stand
+	 *
+	 * @return this
+	 */
+	function withCheck( required function check ) {
+		variables.check = arguments.check
+		return this
+	}
+
+	/**
 	 * @return The backup the last write made of the file it replaced, or "" when there was no file to copy
 	 */
 	string function lastBackup() {
-		return variables.lastBackup ?: ""
+		return variables.madeBackup ?: ""
 	}
 
 	/**
@@ -100,6 +114,9 @@ class {
 		fileWrite( arguments.file, arguments.text, "UTF-8" )
 		try {
 			new "models.settings.SettingsLayers@bxagents"( arguments.file ).load()
+			if ( !isNull( variables.check ) ) {
+				variables.check( arguments.file )
+			}
 		} catch ( any e ) {
 			if ( existed ) {
 				fileWrite( arguments.file, before, "UTF-8" )
@@ -110,7 +127,7 @@ class {
 			if ( len( copy ) && fileExists( copy ) ) {
 				fileDelete( copy )
 			}
-			variables.lastBackup = ""
+			variables.madeBackup = ""
 			rethrow
 		}
 		prune( arguments.file )
@@ -124,7 +141,7 @@ class {
 	 * @return The path of the copy, or "" when there was nothing to copy
 	 */
 	string function backup( required string file ) {
-		variables.lastBackup = ""
+		variables.madeBackup = ""
 		if ( !fileExists( arguments.file ) ) {
 			return ""
 		}
@@ -144,7 +161,7 @@ class {
 			target = folder & "/" & base & "-" & ( highest + 1 )
 		}
 		fileCopy( arguments.file, target )
-		variables.lastBackup = target
+		variables.madeBackup = target
 		return target
 	}
 
