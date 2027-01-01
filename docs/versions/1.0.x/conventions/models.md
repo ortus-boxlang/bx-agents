@@ -39,6 +39,19 @@ image:         { provider: openai, model: gpt-image-1, size: 1024x1024 }
 
 `providers` holds `params` and `options` for a provider by name, for the ones you use through a profile or a subagent. `bxAgents add provider` writes one for you. The key for each provider is read from its usual environment variable (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, ...); `bxAgents doctor` tells you when one is missing.
 
+### A server of your own: `baseURL`
+
+The `openai-compatible` provider talks to any server that speaks the OpenAI chat API (LM Studio, vLLM, llama.cpp, a gateway in front of one). `options.baseURL` is where it is:
+
+```yaml
+providers:
+  openai-compatible:
+    options:
+      baseURL: http://127.0.0.1:1234/v1
+```
+
+bx-ai adds `/chat/completions` and `/embeddings` to it (read from its `OpenAICompatibleService`), so give the address up to the version, not an endpoint. Without one, bx-ai uses `http://localhost:8080/v1`. The build checks `baseURL` wherever `options` is written (the default `options`, `providers.<name>.options`, a profile's `options`): it must be an `http://` or `https://` address, and one that ends in `/chat/completions` or `/embeddings` is refused with what to write instead. A value with `${env.NAME:default}` is resolved when the app starts. `bxAgents settings set providers.openai-compatible.options.baseURL http://127.0.0.1:1234/v1` writes it for a person without opening the file, see [settings](../cli-reference.md#settings).
+
 ## Profiles
 
 A profile is a named combination: a provider, a model, params, options and the name of the environment variable that holds its key. It can carry a `description`.
