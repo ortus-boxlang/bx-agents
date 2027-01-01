@@ -1,0 +1,72 @@
+/**
+ * The schema of `inspect --json`, as docs/cli-reference.md documents it. Another program reads this, so a key that goes
+ * missing or changes type fails here before it fails there.
+ */
+class extends="testbox.system.BaseSpec" {
+
+	/**
+	 * The specs.
+	 */
+	function run() {
+		describe( "inspect --json", function() {
+
+			beforeEach( function() {
+				variables.root = createTempDirectory( prefix = "bxagents-inspect-json-" )
+				directoryCopy( expandPath( "/fixtures" ) & "/full-project", root, true )
+				var result = new bxagents.models.cli.Inspect().run( { projectRoot : root, json : true } )
+				variables.exitCode = result.exitCode
+				variables.report = jsonDeserialize( result.message )
+			} )
+
+			afterEach( function() {
+				directoryDelete( root, true )
+			} )
+
+			it( "has every documented key at the top, and nothing narrows it", function() {
+				expect( exitCode ).toBe( 0 )
+				expect( report.keyArray().sort( "text" ) ).toBe( [ "agent", "ai", "build", "connectors", "deploy", "env", "gateways", "interceptors", "mcpHosted", "modules", "project", "schedule", "validation" ] )
+				var narrowed = new bxagents.models.cli.Inspect().run( { projectRoot : root, json : true, section : "env" } )
+				expect( jsonDeserialize( narrowed.message ).keyArray().sort( "text" ) ).toBe( report.keyArray().sort( "text" ) )
+			} )
+
+			it( "types each top-level value as documented", function() {
+				for ( var name in [ "project", "agent", "ai", "connectors", "schedule", "validation", "build" ] ) {
+					expect( isStruct( report[ name ] ) ).toBeTrue( "#name# is an object" )
+				}
+				for ( var name in [ "gateways", "mcpHosted", "interceptors", "modules", "deploy", "env" ] ) {
+					expect( isArray( report[ name ] ) ).toBeTrue( "#name# is an array" )
+				}
+				expect( report.project.keyArray().sort( "text" ) ).toBe( [ "definition", "description", "environment", "name", "root" ] )
+				expect( report.validation.keyArray().sort( "text" ) ).toBe( [ "errors", "warnings" ] )
+				expect( report.build.keyArray().sort( "text" ) ).toBe( [ "built", "files", "generator", "manifestVersion" ] )
+				expect( report.schedule.keyArray().sort( "text" ) ).toBe( [ "present", "schedulers" ] )
+				expect( report.connectors.keyArray().sort( "text" ) ).toBe( [ "available", "excluded", "mode", "shadowed" ] )
+				expect( report.ai.keyArray().sort( "text" ) ).toBe( [ "defaultProfile", "keys", "model", "options", "params", "profiles", "provider", "providers", "slots" ] )
+			} )
+
+			it( "describes the agent node and its tools as documented", function() {
+				expect( report.agent.keyArray().sort( "text" ) ).toBe( [ "agentApi", "apiKeyEnvVar", "checkpointer", "children", "classBased", "definition", "description", "folder", "gatewaySession", "id", "instructions", "mcpServers", "memory", "model", "modelId", "modelSource", "name", "profile", "provider", "security", "skills", "tools" ] )
+				expect( report.agent.instructions.keyArray().sort( "text" ) ).toBe( [ "chars", "source" ] )
+				expect( report.agent.tools.keyArray().sort( "text" ) ).toBe( [ "module", "options", "own" ] )
+				expect( report.agent.tools.own ).notToBeEmpty()
+				expect( report.agent.tools.own[ 1 ].keyArray().sort( "text" ) ).toBe( [ "description", "file", "name" ] )
+				expect( isBoolean( report.agent.security ) ).toBeTrue()
+				expect( isBoolean( report.agent.classBased ) ).toBeTrue()
+			} )
+
+			it( "lists an environment variable by name and whether it is set, and never its value", function() {
+				expect( report.env ).notToBeEmpty()
+				for ( var variable in report.env ) {
+					expect( variable.keyArray().sort( "text" ) ).toBe( [ "name", "set", "usedBy" ] )
+					expect( isBoolean( variable.set ) ).toBeTrue()
+					expect( isArray( variable.usedBy ) ).toBeTrue()
+				}
+				for ( var key in report.ai.keys ) {
+					expect( key.keyArray().sort( "text" ) ).toBe( [ "name", "set", "usedBy" ] )
+				}
+			} )
+
+		} )
+	}
+
+}

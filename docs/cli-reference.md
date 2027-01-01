@@ -1742,6 +1742,43 @@ The report has these sections, in this order. `--section` takes any of the names
 - `--md=FILE` is the only thing `inspect` ever writes. A relative file is created inside the project.
 - A folder with no `Agent.yml` or `Agent.bx` is an error.
 
+#### The JSON report
+
+`--json` prints one object. This is a stable contract for scripts and for another program such as a desktop settings panel: a key may be added but never renamed or removed, and a value keeps its type. Every top-level key is always present, even when empty (`[]` or `{}`), and `--section` does not narrow the JSON. Key order is not part of the contract.
+
+| Key | Type | What it holds |
+|---|---|---|
+| `project` | object | `root`, `name`, `description`, `definition` (`Agent.yml` or `Agent.bx`), `environment` (the [environment override](conventions/layered-settings.md) in use, `""` for none). |
+| `agent` | object | The root agent node, below. |
+| `ai` | object | `provider`, `model`, `params`, `options`, `providers`, `profiles`, `defaultProfile`, `slots` (the capability defaults) and `keys`: `[ { name, usedBy: [text], set } ]`, the key variables the models need. |
+| `connectors` | object | `mode`, `available: [ { id, name, risk, ways, overridden } ]`, `excluded`, `shadowed`. |
+| `gateways` | array | `{ name, file, kind, summary, path }` for every `gateways/` entry. |
+| `mcpHosted` | array | `{ name, file, description, tools }` for the MCP servers the project hosts. |
+| `interceptors` | array | `{ name, file, scope }`. |
+| `schedule` | object | `present`, and `schedulers: [ { name, file, tasks: [ { name, when, agent } ] } ]`. |
+| `modules` | array | `{ name }`. |
+| `deploy` | array | `{ name, file, target }`. |
+| `env` | array | `{ name, usedBy: [text], set }` for every environment variable the project reads. `set` says whether it is set now. The value is never included. |
+| `validation` | object | `errors` and `warnings`, both arrays of text: what `build` would reject or warn about. |
+| `build` | object | `built`, `manifestVersion`, `generator`, `files`. |
+
+The root agent node, and each entry of its `children` (sub-agents), has:
+
+| Key | Type | What it holds |
+|---|---|---|
+| `id`, `name`, `folder`, `description` | text | Who the agent is, and where it lives, relative to the project. |
+| `model`, `modelSource`, `provider`, `modelId`, `profile`, `apiKeyEnvVar` | text | The model it uses. `modelSource` is `profile`, `slug`, `provider`, `default` or `none`. `apiKeyEnvVar` is the variable's name, never a key. |
+| `definition` | text | `Agent.yml` or `Agent.bx`. |
+| `instructions` | object | `source` (`instructions.md`, `inline`, `code` or `none`) and `chars`. |
+| `tools` | object | `own: [ { name, description, file } ]`, `module` (text, for example `now@bxai`) and `options`. |
+| `skills`, `mcpServers` | array | Skill names, and `{ name, url, env }` with the URL without a user name or query. |
+| `memory`, `checkpointer` | text | The type, `""` for none. |
+| `security`, `classBased` | boolean | The prompt-injection guard is on, and the agent is an `Agent.bx` class. |
+| `gatewaySession`, `agentApi` | object | The agent's `gatewaySession` and `agentApi` settings (`enabled`, `tokenEnvVar`). |
+| `children` | array | The sub-agents, as nodes. |
+
+The same JSON is what [`settings`](#settings) and the desktop panels read alongside `settings list`: `settings` shows what a person can change, `inspect` shows what the project is.
+
 <!-- cli:inspect -->
 **Usage:** `bxAgents inspect [options]`
 
