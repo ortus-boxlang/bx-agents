@@ -5,8 +5,25 @@
  * The edit is SettingsFileWriter's, on the lines of the file. This class adds the file and the check: the file is read, the
  * entry changed, the result written, and then read back with the same rules the build and the app use (SettingsLayers). A
  * file that would not pass is put back as it was and the message names it, so a typo here never breaks the next start.
+ *
+ * Before every write the file as it is now is copied to `backups/Agent.yml.<yyyyMMdd-HHmmss>` in its own folder, and the newest
+ * KEEP copies stay. `backups()` lists them and `restore()` puts one back (which is a write, so it is backed up too). The chat's
+ * `/settings` and `bxAgents settings` both write through here, so both leave the same trail.
  */
 class {
+
+	static {
+		// how many backups of one file are kept
+		KEEP = 20
+		BACKUP_FOLDER = "backups"
+	}
+
+	/**
+	 * @return The backup the last write made of the file it replaced, or "" when there was no file to copy
+	 */
+	string function lastBackup() {
+		return variables.lastBackup ?: ""
+	}
 
 	/**
 	 * @file The Agent.yml to change; it and its folder are made when they are not there
@@ -79,6 +96,7 @@ class {
 		var before = existing( arguments.file )
 		var existed = fileExists( arguments.file )
 		directoryCreate( path = getDirectoryFromPath( arguments.file ), createPath = true, ignoreExists = true )
+		var copy = backup( arguments.file )
 		fileWrite( arguments.file, arguments.text, "UTF-8" )
 		try {
 			new "models.settings.SettingsLayers@bxagents"( arguments.file ).load()
@@ -88,8 +106,114 @@ class {
 			} else {
 				fileDelete( arguments.file )
 			}
+			// nothing changed, so the copy made a moment ago says nothing the file does not
+			if ( len( copy ) && fileExists( copy ) ) {
+				fileDelete( copy )
+			}
+			variables.lastBackup = ""
 			rethrow
 		}
+		prune( arguments.file )
+	}
+
+	/**
+	 * Copies the file as it is to its backups/ folder, named for the moment. Nothing is copied when there is no file yet.
+	 *
+	 * @file The Agent.yml about to change
+	 *
+	 * @return The path of the copy, or "" when there was nothing to copy
+	 */
+	string function backup( required string file ) {
+		variables.lastBackup = ""
+		if ( !fileExists( arguments.file ) ) {
+			return ""
+		}
+		var folder = backupFolder( arguments.file )
+		directoryCreate( path = folder, createPath = true, ignoreExists = true )
+		var stamp = dateTimeFormat( now(), "yyyyMMdd-HHmmss" )
+		var base = getFileFromPath( arguments.file ) & "." & stamp
+		var target = folder & "/" & base
+		// two writes in the same second keep both. The number goes past the highest one there is, not into a gap an earlier
+		// prune left, or the newest copy would sort as the oldest and be the first one pruned
+		var taken = backups( arguments.file ).filter( entry => entry.name == base || entry.name.startsWith( base & "-" ) )
+		if ( taken.len() ) {
+			var highest = 1
+			for ( var entry in taken ) {
+				highest = max( highest, entry.name == base ? 1 : val( mid( entry.name, len( base ) + 2, 10 ) ) )
+			}
+			target = folder & "/" & base & "-" & ( highest + 1 )
+		}
+		fileCopy( arguments.file, target )
+		variables.lastBackup = target
+		return target
+	}
+
+	/**
+	 * @file The Agent.yml
+	 *
+	 * @return [ { name, path, bytes, madeAt } ] for each backup of it, newest first
+	 */
+	array function backups( required string file ) {
+		var folder = backupFolder( arguments.file )
+		if ( !directoryExists( folder ) ) {
+			return []
+		}
+		var prefix = getFileFromPath( arguments.file ) & "."
+		var found = []
+		for ( var row in directoryList( path = folder, listInfo = "query", type = "file" ) ) {
+			if ( row.name.startsWith( prefix ) && reFind( "^\d{8}-\d{6}(-\d+)?$", mid( row.name, len( prefix ) + 1, len( row.name ) ) ) ) {
+				found.append( { name : row.name, path : folder & "/" & row.name, bytes : row.size, madeAt : dateTimeFormat( row.dateLastModified, "yyyy-MM-dd'T'HH:mm:ss" ) } )
+			}
+		}
+		// by the moment in the name, then by the number a second write of the same second got (Agent.yml.<stamp>-10 is after -9)
+		var order = ( entry ) => {
+			var tail = mid( entry.name, len( prefix ) + 1, len( entry.name ) )
+			return left( tail, 15 ) & right( "000000" & ( len( tail ) > 15 ? val( mid( tail, 17, 10 ) ) : 1 ), 6 )
+		}
+		return found.sort( ( a, b ) => compare( order( b ), order( a ) ) )
+	}
+
+	/**
+	 * Puts a backup back as the file. The file as it is now is backed up first, and a backup that would not pass the checks
+	 * a write has to pass is refused with the file left as it was.
+	 *
+	 * @file The Agent.yml to put it back over
+	 * @name The backup, by the name `backups()` gives it. Never a path: only a file of that folder is taken.
+	 *
+	 * @return A sentence about what was put back
+	 *
+	 * @throws BxAgents.InvalidSettings When there is no such backup
+	 * @throws BxAgents.InvalidAgentYaml When the backup is no longer a valid Agent.yml
+	 */
+	string function restore( required string file, required string name ) {
+		var wanted = trim( arguments.name )
+		var known = backups( arguments.file ).filter( entry => entry.name == wanted )
+		if ( !known.len() ) {
+			throw( type = "BxAgents.InvalidSettings", message = "There is no backup [#wanted#] of #arguments.file#. `bxAgents settings backups` lists them." )
+		}
+		save( arguments.file, fileRead( known[ 1 ].path, "UTF-8" ) )
+		return "#arguments.file# is back as it was in #wanted#. It applies the next time the agent starts."
+	}
+
+	/**
+	 * Deletes the oldest backups of the file beyond KEEP.
+	 *
+	 * @file The Agent.yml
+	 */
+	private void function prune( required string file ) {
+		var all = backups( arguments.file )
+		for ( var i = static.KEEP + 1; i <= all.len(); i++ ) {
+			fileDelete( all[ i ].path )
+		}
+	}
+
+	/**
+	 * @file The Agent.yml
+	 *
+	 * @return The folder its backups are in, beside it
+	 */
+	private string function backupFolder( required string file ) {
+		return getDirectoryFromPath( arguments.file ).replace( "\", "/", "all" ).reReplace( "/+$", "" ) & "/" & static.BACKUP_FOLDER
 	}
 
 }
