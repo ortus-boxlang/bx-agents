@@ -53,6 +53,8 @@ At start the files are merged over the *author's* settings, never over what the 
 !!! warning
     A build bakes the files of the machine it runs on. If you ship an agent, build it on a machine without your own `~/.bxagents/Agent.yml`, or look at the lines the build prints.
 
+`bxAgents routines`, `bxAgents connect` and the terminal chat's `/connect` read the person's files too, so they agree with the built app.
+
 ## Merge rules
 
 | Written as | Result |
