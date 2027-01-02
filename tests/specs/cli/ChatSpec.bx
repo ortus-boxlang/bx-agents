@@ -42,6 +42,23 @@ class extends="testbox.system.BaseSpec" {
 				} ).toThrow( "BxAgents.NotBuilt" );
 			} );
 
+			it( "offers /connect for a server only the person's own Agent.yml has", function() {
+				var dir = createTempDirectory( prefix = "bxagents-cli-chat-" );
+				var agentName = "chat-" & lCase( createUUID() );
+				var home = createObject( "java", "java.lang.System" ).getProperty( "user.home" ) & "/.bxagents/" & agentName;
+				tempDirs.append( dir );
+				tempDirs.append( home );
+				fileWrite( dir & "/Agent.yml", "name: " & agentName & char( 10 ) & "model: mock/mock-model" & char( 10 ) );
+				fileWrite( dir & "/instructions.md", "Be helpful." );
+				makePublic( chatVerb, "openConnections" );
+				expect( isNull( chatVerb.openConnections( dir ) ) ).toBeTrue();
+
+				directoryCreate( home, true, true );
+				fileWrite( home & "/Agent.yml", "mcpServers:" & char( 10 ) & "  - name: wiki" & char( 10 ) & "    url: https://wiki.example.com/mcp" & char( 10 ) & "    oauth: true" & char( 10 ) );
+
+				expect( isNull( chatVerb.openConnections( dir ) ) ).toBeFalse();
+			} );
+
 			it( "rejects --server and --connect together rather than silently honoring one", function() {
 				// They are opposite instructions: one says "start a server for
 				// me", the other "do not, talk to this one". Picking either

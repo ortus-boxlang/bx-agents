@@ -66,6 +66,14 @@ class extends="testbox.system.BaseSpec" {
 				expect( out.message ).toInclude( "bxAgents connect mail" );
 			} );
 
+			it( "lists a server the person added in their own Agent.yml", function() {
+				// BXAGENTS_HOME is the project's data folder here, so this is the person's file for this agent
+				directoryCreate( project & "/data", true, true );
+				fileWrite( project & "/data/Agent.yml", "mcpServers+:" & char( 10 ) & "  - name: wiki" & char( 10 ) & "    url: https://wiki.example.com/mcp" & char( 10 ) & "    oauth: true" & char( 10 ) );
+
+				expect( connectVerb().message ).toInclude( "wiki" );
+			} );
+
 			it( "lists as JSON for a script", function() {
 				var out = connectVerb( { json : true } );
 				var parsed = jsonDeserialize( out.message );
