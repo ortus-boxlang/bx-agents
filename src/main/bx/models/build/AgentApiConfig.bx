@@ -2,7 +2,7 @@
  * The agent API as the build sees it: `agentApi` from the agent's config, plus what a web UI entry in `gateways/` brings
  * with it, because the page calls this API and so is part of who may call it and what it may offer:
  *
- *   webAccounts   true when a web UI entry lists `users`: a page with accounts must not sit in front of an API that
+ *   webAccounts   true when a web UI entry has `accounts : true`: a page with accounts must not sit in front of an API that
  *                 anyone can call, so the API then needs a sign-in (see api.AccessMode)
  *   tokenEnvVar   the entry's `apiKeyEnvVar` when the agent's own config names none: the page's key is the API's secret
  *   profiles      the entry's `profiles` when the agent's own config offers none
@@ -21,7 +21,7 @@ class {
 		var effective = duplicate( arguments.agentApi )
 		effective[ "webAccounts" ] = false
 		for ( var entry in webEntries( arguments.discovery ) ) {
-			if ( isArray( entry.users ?: "" ) && entry.users.len() ) {
+			if ( ( entry.accounts ?: false ) == true ) {
 				effective[ "webAccounts" ] = true
 			}
 			if ( !len( trim( effective.tokenEnvVar ?: "" ) ) && len( trim( entry.apiKeyEnvVar ?: "" ) ) ) {

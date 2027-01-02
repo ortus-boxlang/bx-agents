@@ -22,6 +22,7 @@
  */
 import bxModules.bxagents.models.api.Outcome;
 import bxModules.bxagents.models.api.TurnOptions;
+import bxModules.bxagents.models.api.RunningTurns;
 import bxModules.bxagents.models.logs.Logger;
 import bxModules.bxagents.models.runtime.InterceptorRegistration;
 
@@ -161,14 +162,14 @@ class {
 			visitor  : arguments.caller.isEmbed(),
 			work     : ( onChunk ) => {
 				try {
-					return thisAgent.stream( onChunk, input, params, options )
+					return RunningTurns::during( options.threadId, thisAgent, () => thisAgent.stream( onChunk, input, params, options ) )
 				} finally {
 					settle()
 				}
 			},
 			run      : () => {
 				try {
-					return thisAgent.run( input, params, options )
+					return RunningTurns::during( options.threadId, thisAgent, () => thisAgent.run( input, params, options ) )
 				} finally {
 					settle()
 				}
@@ -226,7 +227,7 @@ class {
 			scoped   : agentThread,
 			work     : ( onChunk ) => {
 				// a routine that was waiting is followed, so its answer or failure reaches it
-				bxModules.bxagents.models.routines.RoutineRunner::resumed( threadId, decidedBy, ( handler ) => thisAgent.resumeStream( handler, decision, agentThread, {}, decidedBy, reason ), onChunk, ofRoutine )
+				bxModules.bxagents.models.routines.RoutineRunner::resumed( threadId, decidedBy, ( handler ) => RunningTurns::during( agentThread, thisAgent, () => thisAgent.resumeStream( handler, decision, agentThread, {}, decidedBy, reason ) ), onChunk, ofRoutine )
 			}
 		} )
 	}

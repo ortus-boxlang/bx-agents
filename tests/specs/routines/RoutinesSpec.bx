@@ -262,6 +262,14 @@ class extends="testbox.system.BaseSpec" {
 					expect( routines.due().map( r => r.id ) ).toBe( [ id ] );
 				} );
 
+				it( "waits while the account it belongs to is disabled", function() {
+					variables.clockNow += 10 * 60000;
+					store.exec( "INSERT INTO users ( id, username, passwordHash, isActive ) VALUES ( :id, 'ada', 'x', 0 )", { id : ada.id() } );
+					expect( routines.due() ).toBeEmpty();
+					store.exec( "UPDATE users SET isActive = 1" );
+					expect( routines.due() ).toHaveLength( 1 );
+				} );
+
 				it( "lets only one caller claim it", function() {
 					variables.clockNow += 10 * 60000;
 					expect( routines.claim( id, "first" ) ).toBeTrue();

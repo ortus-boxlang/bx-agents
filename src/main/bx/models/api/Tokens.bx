@@ -1,7 +1,7 @@
 /**
- * Issued access tokens, over the API: the same list, create and revoke the `bxAgents token` verb has, for an admin
- * caller. It is only reachable when the agent's config turns it on (`agentApi.manageTokens`), because whoever holds an
- * admin token can make more of them.
+ * Issued access tokens, over the API. A person who is signed in to the web page makes and revokes their own, which act as
+ * them. An admin sees every token and can revoke any, and makes service tokens, which belong to nobody, when the config turns
+ * that on (`agentApi.manageTokens`): whoever holds an admin token can make more of them.
  *
  * Every answer is an Outcome. The secret of a new token is in the answer to `create` and nowhere else: the store keeps
  * only a fingerprint, so it cannot be read back.
@@ -12,35 +12,34 @@ class {
 
 	/**
 	 * @service A TokenService
+	 * @accounts An AccountService, to find whose token an admin means
+	 * @makesService True when an admin may make service tokens here
 	 */
-	function init( required any service ) {
+	function init( required any service, any accounts, boolean makesService = true ) {
 		variables.service = arguments.service
+		variables.accounts = arguments.accounts ?: nullValue()
+		variables.makesService = arguments.makesService
 		return this
 	}
+
+	// ----------------------------------------------------------------------------------
+	// For an admin: every token
+	// ----------------------------------------------------------------------------------
 
 	/**
 	 * @caller The Caller; it must be an admin
 	 *
-	 * @return An Outcome: { tokens : [ { name, scope, status, createdAt, lastUsedAt, expiresAt } ] }, newest first, never a secret
+	 * @return An Outcome: { tokens : [ { name, owner, scope, status, createdAt, lastUsedAt, expiresAt } ], canCreate }, newest
+	 *         first, never a secret. `owner` is a username, blank for a service token
 	 */
 	any function list( required any caller ) {
 		var refused = adminOnly( arguments.caller )
-		if ( !isNull( refused ) ) {
-			return refused
-		}
-		return Outcome::done( { "tokens" : variables.service.list().map( row => {
-			return {
-				"name"       : row.name,
-				"scope"      : row.scope,
-				"status"     : row.status,
-				"createdAt"  : stamped( row.createdAt ),
-				"lastUsedAt" : stamped( row.lastUsedAt ?: "" ),
-				"expiresAt"  : stamped( row.expiresAt ?: "" )
-			}
-		} ) } )
+		return isNull( refused ) ? Outcome::done( { "tokens" : shown( variables.service.list() ), "canCreate" : variables.makesService } ) : refused
 	}
 
 	/**
+	 * Makes a service token.
+	 *
 	 * @caller The Caller; it must be an admin
 	 * @name What to call it: letters, digits, dot, dash, underscore
 	 * @scope chat or admin
@@ -50,12 +49,100 @@ class {
 	 */
 	any function create( required any caller, required string name, string scope = "chat", string expires = "" ) {
 		var refused = adminOnly( arguments.caller )
+		if ( isNull( refused ) && !variables.makesService ) {
+			refused = Outcome::failed( "forbidden", "This server does not make service tokens over the API. Turn on agentApi.tokens and agentApi.manageTokens" )
+		}
+		return isNull( refused ) ? made( arguments.caller, arguments.name, arguments.scope, arguments.expires, "" ) : refused
+	}
+
+	/**
+	 * @caller The Caller; it must be an admin
+	 * @name The token's name
+	 * @owner The username of whose it is; blank for a service token
+	 *
+	 * @return An Outcome: { revoked : true }, or not_found when there is no such token or it is revoked already
+	 */
+	any function revoke( required any caller, required string name, string owner = "" ) {
+		var refused = adminOnly( arguments.caller )
 		if ( !isNull( refused ) ) {
 			return refused
 		}
+		var ownerId = ""
+		if ( len( trim( arguments.owner ) ) ) {
+			try {
+				ownerId = isNull( variables.accounts ) ? "-" : variables.accounts.get( arguments.owner ).id
+			} catch ( "BxAgents.NoSuchAccount" e ) {
+				return Outcome::failed( "not_found", e.message )
+			}
+		}
+		return stopped( arguments.caller, arguments.name, ownerId )
+	}
+
+	// ----------------------------------------------------------------------------------
+	// For the person themselves: their own
+	// ----------------------------------------------------------------------------------
+
+	/**
+	 * @caller The Caller; it must be signed in to the web page
+	 *
+	 * @return An Outcome: { tokens } as list() gives them, only the caller's
+	 */
+	any function listOwn( required any caller ) {
+		var refused = personOnly( arguments.caller )
+		return isNull( refused ) ? Outcome::done( { "tokens" : shown( variables.service.list( arguments.caller.id() ) ) } ) : refused
+	}
+
+	/**
+	 * Makes a token that acts as the caller.
+	 *
+	 * @caller The Caller; it must be signed in to the web page
+	 * @name What to call it
+	 * @scope chat, or admin for an admin
+	 * @expires How long it lasts; 90 days when blank
+	 *
+	 * @return An Outcome, as create()
+	 */
+	any function createOwn( required any caller, required string name, string scope = "chat", string expires = "" ) {
+		var refused = personOnly( arguments.caller )
+		return isNull( refused ) ? made( arguments.caller, arguments.name, arguments.scope, arguments.expires, arguments.caller.id() ) : refused
+	}
+
+	/**
+	 * @caller The Caller; it must be signed in to the web page
+	 * @name The name of a token of theirs
+	 *
+	 * @return An Outcome, as revoke()
+	 */
+	any function revokeOwn( required any caller, required string name ) {
+		var refused = personOnly( arguments.caller )
+		return isNull( refused ) ? stopped( arguments.caller, arguments.name, arguments.caller.id() ) : refused
+	}
+
+	/**
+	 * @caller The Caller; it must be signed in to the web page
+	 *
+	 * @return An Outcome: { revoked : how many }
+	 */
+	any function revokeAllOwn( required any caller ) {
+		var refused = personOnly( arguments.caller )
+		return isNull( refused ) ? Outcome::done( { "revoked" : variables.service.revokeAll( arguments.caller.id(), arguments.caller.id() ) } ) : refused
+	}
+
+	// ----------------------------------------------------------------------------------
+
+	/**
+	 * @caller Who is making it
+	 * @name What to call it
+	 * @scope chat or admin
+	 * @expires How long it lasts
+	 * @owner The id of the account it is for; blank for a service token
+	 *
+	 * @return An Outcome: { token, name, scope, expiresAt }
+	 */
+	private any function made( required any caller, required string name, required string scope, required string expires, required string owner ) {
 		try {
-			var made = variables.service.create( arguments.name, len( arguments.scope ) ? arguments.scope : "chat", variables.service.expiry( arguments.expires ), arguments.caller.id() )
-			return Outcome::done( { "token" : made.token, "name" : made.name, "scope" : made.scope, "expiresAt" : stamped( made.expiresAt ?: "" ) } )
+			var token = variables.service.create( arguments.name, len( arguments.scope ) ? arguments.scope : "chat", variables.service.expiry( arguments.expires ), arguments.caller.id(), arguments.owner )
+			return Outcome::done( { "token" : token.token, "name" : token.name, "scope" : token.scope, "expiresAt" : stamped( token.expiresAt ?: "" ) } )
 		} catch ( any e ) {
 			if ( e.type == "BxAgents.TokenNameTaken" ) {
 				return Outcome::failed( "conflict", e.message )
@@ -68,25 +155,52 @@ class {
 	}
 
 	/**
-	 * @caller The Caller; it must be an admin
+	 * @caller Who is stopping it
 	 * @name The token's name
+	 * @owner The id of the account it belongs to; blank for a service token
 	 *
-	 * @return An Outcome: { revoked : true }, or not_found when there is no such token or it is revoked already
+	 * @return An Outcome: { revoked : true }, bad_request or not_found
 	 */
-	any function revoke( required any caller, required string name ) {
-		var refused = adminOnly( arguments.caller )
-		if ( !isNull( refused ) ) {
-			return refused
-		}
+	private any function stopped( required any caller, required string name, required string owner ) {
 		if ( !len( trim( arguments.name ) ) ) {
 			return Outcome::failed( "bad_request", "name is required" )
 		}
-		return variables.service.revoke( arguments.name, arguments.caller.id() )
+		return variables.service.revoke( arguments.name, arguments.caller.id(), arguments.owner )
 			? Outcome::done( { "revoked" : true } )
 			: Outcome::failed( "not_found", "There is no active token named [#trim( arguments.name )#]" )
 	}
 
 	/**
+	 * @rows What a TokenService lists
+	 *
+	 * @return The same for a client: dates as text
+	 */
+	private array function shown( required array rows ) {
+		return arguments.rows.map( row => {
+			return {
+				"name"       : row.name,
+				"owner"      : row.owner,
+				"scope"      : row.scope,
+				"status"     : row.status,
+				"createdAt"  : stamped( row.createdAt ),
+				"lastUsedAt" : stamped( row.lastUsedAt ?: "" ),
+				"expiresAt"  : stamped( row.expiresAt ?: "" )
+			}
+		} )
+	}
+
+	/**
+	 * @caller The Caller
+	 *
+	 * @return A forbidden Outcome for a token, whoever owns it: one that leaked must not be able to make others. Else null
+	 */
+	private any function personOnly( required any caller ) {
+		return arguments.caller.isSignedIn() ? nullValue() : Outcome::failed( "forbidden", "Sign in to the web page to manage your own tokens. A token cannot" )
+	}
+
+	/**
+	 * @caller The Caller
+	 *
 	 * @return A forbidden Outcome for anyone who is not an admin, else null
 	 */
 	private any function adminOnly( required any caller ) {
@@ -94,6 +208,8 @@ class {
 	}
 
 	/**
+	 * @value A date, or nothing
+	 *
 	 * @return A date as ISO 8601 text, or "" when there is none
 	 */
 	private string function stamped( any value ) {

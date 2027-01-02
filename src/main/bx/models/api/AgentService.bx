@@ -22,6 +22,7 @@ import bxModules.bxagents.models.api.Caller as CallerType;
 import bxModules.bxagents.models.api.Outcome;
 import bxModules.bxagents.models.logs.Logger;
 import bxModules.bxagents.models.api.OpenApiDocument;
+import bxModules.bxagents.models.api.RunningTurns;
 import bxModules.bxagents.models.routines.RoutineSettings;
 
 class {
@@ -32,7 +33,10 @@ class {
 	 * @offered An OfferedProfiles: which profiles a client may ask for
 	 */
 	function init( required any agent, any store, any offered, struct options = {} ) {
+		// agentApi.manageTokens: an admin may make service tokens
 		variables.manageTokens = arguments.options.manageTokens ?: false
+		// the web page has accounts: they can be managed, and each has its own tokens
+		variables.accountsOn = arguments.options.accounts ?: true
 		// agentApi.embeds: false is the master switch: no embeds even when the app has the database
 		variables.embedsOn = arguments.options.embeds ?: true
 		// an AppData: the data home and volumes of the app; without one the volume list is empty and there is no data report
@@ -59,18 +63,18 @@ class {
 	}
 
 	/**
-	 * Whether this server lets an admin manage access tokens over the API (agentApi.manageTokens) and has the database
-	 * they live in.
+	 * @return True when this server manages access tokens over the API and has the database they live in: its people have
+	 *         their own (the page has accounts), or an admin makes service tokens (agentApi.manageTokens)
 	 */
 	boolean function keepsTokens() {
-		return variables.manageTokens && !isNull( variables.store )
+		return ( variables.manageTokens || variables.accountsOn ) && !isNull( variables.store )
 	}
 
 	/**
-	 * @return Token management for an admin caller, or null when the server does not offer it
+	 * @return Token management, or null when the server does not offer it
 	 */
 	any function tokens() {
-		return keepsTokens() ? new Tokens( new "models.store.TokenService@bxagents"( variables.store ) ) : nullValue()
+		return keepsTokens() ? new Tokens( new "models.store.TokenService@bxagents"( variables.store ), accountService(), variables.manageTokens ) : nullValue()
 	}
 
 	/**
@@ -107,12 +111,36 @@ class {
 	}
 
 	/**
-	 * @return Account management for an admin caller, or null when the app keeps no shared database
+	 * @return Account management, or null when the page has no accounts or the app keeps no shared database
 	 */
 	any function accounts() {
-		return isNull( variables.store ) ? nullValue() : new Accounts( new "models.store.AccountService@bxagents"( variables.store ) )
+		if ( isNull( variables.store ) || !variables.accountsOn ) {
+			return nullValue()
+		}
+		var agents = tree().agents()
+		var forget = ( accountId, conversationId ) => {
+			for ( var node in agents ) {
+				for ( var memory in node.getMemories() ) {
+					memory.clear( userId = accountId, conversationId = conversationId )
+				}
+			}
+		}
+		var home = isNull( variables.appData ) ? nullValue() : variables.appData.home()
+		return new Accounts( accountService(), new "models.accounts.AccountPurge@bxagents"( variables.store, forget, home ) )
 	}
 
+	/**
+	 * @return The AccountService, which can stop what an account is running here
+	 */
+	private any function accountService() {
+		return new "models.store.AccountService@bxagents"( store = variables.store, stopRuns = ( id ) => {
+			RunningTurns::stop( id )
+		} )
+	}
+
+	/**
+	 * @return The built agent
+	 */
 	any function agent() {
 		return variables.agent
 	}
@@ -125,7 +153,7 @@ class {
 	 *         the token routes are in it only when this server offers them
 	 */
 	struct function apiDocument( required string apiBase, string access = "open" ) {
-		return new OpenApiDocument( variables.agent.getConfig().name ?: "agent", { manageTokens : variables.manageTokens, embeds : variables.embedsOn } ).build( arguments.apiBase, arguments.access )
+		return new OpenApiDocument( variables.agent.getConfig().name ?: "agent", { manageTokens : variables.manageTokens || variables.accountsOn, embeds : variables.embedsOn } ).build( arguments.apiBase, arguments.access )
 	}
 
 	/** @return The SessionStore, or null */
@@ -347,6 +375,8 @@ class {
 				"preferences"   : keepsSessions(),
 				"profiles"      : variables.offered.any(),
 				"tokens"        : keepsTokens() && arguments.caller.isAdmin(),
+				"accounts"      : variables.accountsOn && keepsSessions() && arguments.caller.isAdmin(),
+				"profile"       : variables.accountsOn && keepsSessions() && arguments.caller.isSignedIn(),
 				"embeds"        : keepsEmbeds() && arguments.caller.isAdmin(),
 				"logs"          : !isNull( variables.appData ) && arguments.caller.isAdmin(),
 				"activity"      : arguments.caller.isAdmin() && new "models.tracing.TraceRecorder@bxagents"().enabled(),

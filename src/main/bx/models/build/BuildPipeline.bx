@@ -238,7 +238,7 @@ class {
 
 		arguments.onProgress( "+ Generating the web chat UI (if any gateways/* entry exposes it)..." )
 		var webUiResult = variables.webUiGenerator.generate( discovery, appDir, config, publicDir )
-		arguments.onProgress( "    webui=#( webUiResult.hasWebUi ? 'yes' : 'no' )#, signIn=#( webUiResult.webUiHasUsers ?: false ? 'yes' : 'no' )#, database=#( webUiResult.webUiDatabase.datasource ?: '-' )#" )
+		arguments.onProgress( "    webui=#( webUiResult.hasWebUi ? 'yes' : 'no' )#, signIn=#( webUiResult.webUiHasAccounts ?: false ? 'yes' : 'no' )#, database=#( webUiResult.webUiDatabase.datasource ?: '-' )#" )
 
 		var toolScanStatements = []
 		if ( discovery.tools.len() ) {
@@ -263,15 +263,14 @@ class {
 		// code.
 		var agentInterceptorNames = interceptorSplit.agent.map( function( e ) { return e.name } )
 		var projectInterceptorNames = agentInterceptorNames.duplicate()
-		// Requires a signed-in user. Registered last so the store exists and the
-		// accounts are seeded before anything can be gated against them.
+		// Requires a signed-in user. Registered last, when the store exists
 		if ( len( webUiResult.webUiLoginGateName ?: "" ) ) {
 			agentInterceptorNames.append( webUiResult.webUiLoginGateName )
 		}
 
 		// Everything below is a bare onApplicationStart() statement, not an
 		// interceptor - either because it is a one-shot boot action with no
-		// per-request behavior (account seeding, warming the web UI's store,
+		// per-request behavior (the first admin, migrating the web UI's store,
 		// starting push gateways), or because an interceptor here was already
 		// proven dead on this stack (the seeder; see the comment above).
 		// Without a web UI there is no store yet, so the app gets the default one, migrated at start.
@@ -295,14 +294,9 @@ class {
 		if ( len( gatewayResult.sessionStartupStatement ?: "" ) ) {
 			startupStatements.append( gatewayResult.sessionStartupStatement )
 		}
-		// Order matters: the seeder writes into tables this warms/migrates.
-		if ( len( webUiResult.webUiWarmStatement ?: "" ) ) {
-			startupStatements.append( webUiResult.webUiWarmStatement )
-		}
-		if ( len( webUiResult.webUiSeedStatement ?: "" ) ) {
-			startupStatements.append( webUiResult.webUiSeedStatement )
-		}
-		if ( needsStore && !len( webUiResult.webUiWarmStatement ?: "" ) ) {
+		// In order: the database is migrated before the first admin is looked for
+		startupStatements.append( webUiResult.webUiStartupStatements ?: [], true )
+		if ( needsStore && !webUiResult.hasWebUi ) {
 			startupStatements.append( 'new "models.store.ChatStore@bxagents"( "" ).migrate()' )
 		}
 
@@ -327,7 +321,7 @@ class {
 			// { datasource, path } for the web UI's SQLite store - drives both
 			// this.datasources in Application.bx and moduleSettings.qb
 			webUiDatabase         = chatDatabase,
-			webUiHasUsers         = webUiResult.webUiHasUsers ?: false,
+			webUiHasAccounts         = webUiResult.webUiHasAccounts ?: false,
 			// Registered through this.schedulers in the generated base Application
 			schedulerClasses      = variables.schedulerGenerator.classPaths( discovery ),
 			// The developer's own Application.bx, copied as it is; absent, the app gets one that only extends the base

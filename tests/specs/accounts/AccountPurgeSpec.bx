@@ -1,0 +1,171 @@
+import bxagents.models.accounts.AccountPurge;
+import bxagents.models.store.AccountService;
+import bxagents.models.store.ChatStore;
+
+/**
+ * Deleting an account takes everything of theirs and nothing of anybody else's, in every table there is.
+ */
+class extends="testbox.system.BaseSpec" {
+
+	/**
+	 * The specs.
+	 */
+	function run() {
+		describe( "accounts.AccountPurge", function() {
+
+			beforeEach( function() {
+				variables.dir = createTempDirectory( prefix = "bxagents-purge-" );
+				variables.store = ChatStore::forFile( dir & "/chat.db" );
+				variables.accounts = new AccountService( store );
+				var hash = "$2a$12$" & repeatString( "a", 53 );
+				variables.ada = accounts.add( "ada", { passwordHash : hash }, "", true ).id;
+				variables.bob = accounts.add( "bob", { passwordHash : hash } ).id;
+				variables.eve = accounts.add( "eve", { passwordHash : hash } ).id;
+				// bx-ai makes this one on first use
+				store.exec( "CREATE TABLE bx_ai_memories ( memory_key VARCHAR(255) PRIMARY KEY, user_id VARCHAR(255), conversation_id VARCHAR(255), memory_data CLOB )" );
+			} );
+
+			afterEach( function() {
+				if ( directoryExists( dir ) ) {
+					directoryDelete( dir, true );
+				}
+			} );
+
+			it( "knows every column that holds a person", function() {
+				var covered = AccountPurge::covered();
+				// these look like a person and are not one, or are handled by name: say why when adding to this list
+				var others = {
+					"users.username"            : "the account's own row goes",
+					"users.displayName"         : "the account's own row goes",
+					"tokens.name"               : "a token's name",
+					"gateway_chats.gateway"     : "a gateway's name"
+				};
+				var missed = [];
+				for ( var table in store.rows( "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'" ) ) {
+					for ( var column in store.rows( "SELECT name FROM pragma_table_info( '#table.name#' )" ) ) {
+						var looks = reFindNoCase( "user|owner|person|actor|author|creator|by$|subject|member|account", column.name ) > 0;
+						var known = ( covered[ table.name ] ?: [] ).containsNoCase( column.name ) || others.keyExists( table.name & "." & column.name );
+						if ( looks && !known ) {
+							missed.append( table.name & "." & column.name );
+						}
+					}
+				}
+				expect( missed ).toBeEmpty( "AccountPurge must remove or blank these: #missed.toList()#" );
+			} );
+
+			it( "leaves no trace of the person in any table, except that they were deleted", function() {
+				fill( bob );
+				fill( eve );
+				var evesBefore = traces( eve );
+
+				var gone = accounts.delete( "bob", ada );
+
+				expect( traces( bob ) ).toBe( [ "deleted_accounts" ] );
+				expect( traces( eve ) ).toBe( evesBefore );
+				expect( gone.username ).toBe( "bob" );
+				expect( gone.removed.conversations ).toBe( 1 );
+				var lines = store.rows( "SELECT actor, action FROM audit WHERE target = 'bob'" );
+				expect( lines ).toHaveLength( 1 );
+				expect( lines[ 1 ].action ).toBe( "user.delete" );
+				expect( lines[ 1 ].actor ).toBe( ada );
+			} );
+
+			it( "takes the steps and sub-runs of their runs, and the samples kept from them", function() {
+				fill( bob );
+				store.exec( "INSERT INTO runs ( runId, parentRunId, at, status ) VALUES ( 'sub', 'run-#bob#', '2026-01-01', 'ok' )" );
+				store.exec( "INSERT INTO spans ( runId, seq, type, at ) VALUES ( 'sub', 1, 'tool', '2026-01-01' )" );
+				store.exec( "INSERT INTO guard_checks ( id, at, runId, stage, action, content ) VALUES ( 'g-sub', '2026-01-01', 'sub', 'input', 'block', 'what bob said' )" );
+				store.exec( "INSERT INTO guard_samples ( id, at, stage, content, expected ) VALUES ( 'g-sub', '2026-01-01', 'input', 'what bob said', 'reject' )" );
+
+				accounts.delete( "bob", ada );
+
+				for ( var table in [ "runs", "spans", "guard_checks", "guard_samples" ] ) {
+					expect( store.rows( "SELECT COUNT(*) AS n FROM #table#" )[ 1 ].n ).toBe( 0, table );
+				}
+			} );
+
+			it( "keeps what is shared, and that they deleted somebody, without saying it was them", function() {
+				accounts.update( "bob", { admin : true } );
+				store.exec( "INSERT INTO vault_secrets ( id, scope, name, sealed, keyId, createdBy ) VALUES ( 's1', 'shared', 'KEY', 'x', 'k', :bob )", { bob : bob } );
+				store.exec( "INSERT INTO app_settings ( name, value, updatedBy, updatedAt ) VALUES ( 'guard', '{}', :bob, '2026-01-01' )", { bob : bob } );
+				accounts.delete( "eve", bob );
+
+				accounts.delete( "bob", ada );
+
+				expect( store.rows( "SELECT createdBy FROM vault_secrets" )[ 1 ].createdBy ).toBe( "" );
+				expect( store.rows( "SELECT updatedBy FROM app_settings" )[ 1 ].updatedBy ).toBe( "" );
+				expect( store.rows( "SELECT actor FROM audit WHERE action = 'user.delete' AND target = 'eve'" )[ 1 ].actor ).toBe( "" );
+			} );
+
+			it( "asks the agent to forget each conversation, and says when one could not be", function() {
+				fill( bob );
+				var asked = [];
+				var purge = new AccountPurge( store, ( user, conversation ) => {
+					asked.append( user & " " & conversation );
+					throw( "no memory today" );
+				} );
+
+				var gone = accounts.delete( "bob", ada, purge );
+
+				expect( asked ).toBe( [ "#bob# c-#bob#" ] );
+				expect( gone.warnings.toList() ).toInclude( "1 of 1" );
+			} );
+
+			it( "removes what a run wrote after the account was gone", function() {
+				accounts.delete( "bob", ada );
+				store.exec( "INSERT INTO usage ( at, userId, model ) VALUES ( '2026-01-01', :bob, 'late' )", { bob : bob } );
+
+				expect( new AccountPurge( store ).sweep() ).toBe( 1 );
+				expect( store.rows( "SELECT 1 AS x FROM usage" ) ).toBeEmpty();
+			} );
+
+		} );
+	}
+
+	/**
+	 * Puts a row of a person in every table that can hold one.
+	 *
+	 * @id The person
+	 */
+	private void function fill( required string id ) {
+		var scoped = "u:" & arguments.id & ":t1";
+		for ( var sql in [
+			"INSERT INTO conversations ( id, userId, title ) VALUES ( 'c-' || :id, :id, 'x' )",
+			"INSERT INTO bx_ai_memories ( memory_key, user_id, memory_data ) VALUES ( 'm-' || :id, :id, 'said' )",
+			"INSERT INTO preferences ( userId, prefKey, prefValue ) VALUES ( :id, 'k', 'v' )",
+			"INSERT INTO notes ( id, scope, owner, text ) VALUES ( 'n-' || :id, 'user', :id, 'x' )",
+			"INSERT INTO usage ( at, userId ) VALUES ( '2026-01-01', :id )",
+			"INSERT INTO vault_secrets ( id, scope, owner, name, sealed, keyId, createdBy ) VALUES ( 'v-' || :id, 'user', :id, 'K', 'x', 'k', :id )",
+			"INSERT INTO vault_audit ( at, action, scope, owner, name, actor ) VALUES ( '2026-01-01', 'set', 'user', :id, 'K', :id )",
+			"INSERT INTO oauth_records ( recordKey, owner, sealed, keyId ) VALUES ( 'o-' || :id, :id, 'x', 'k' )",
+			"INSERT INTO connector_settings ( owner, connector, settingKey, value ) VALUES ( :id, 'c', 'k', 'v' )",
+			"INSERT INTO routines ( id, ownerId, name, schedule, prompt ) VALUES ( 'r-' || :id, :id, 'daily', 'x', 'x' )",
+			"INSERT INTO gateway_chats ( gateway, chatId, userId ) VALUES ( 'g', 'chat-' || :id, :id )",
+			"INSERT INTO pending_approvals ( threadId, gateway, chatId, person, createdAt ) VALUES ( '#scoped#', 'g', 'c', :id, 1 )",
+			"INSERT INTO guard_checks ( id, at, userId, stage, action, content, reviewedBy ) VALUES ( 'g-' || :id, '2026-01-01', :id, 'input', 'block', 'x', :id )",
+			"INSERT INTO guard_samples ( id, at, stage, content, expected, markedBy ) VALUES ( 'g-' || :id, '2026-01-01', 'input', 'x', 'reject', :id )",
+			"INSERT INTO runs ( runId, at, userId, status ) VALUES ( 'run-' || :id, '2026-01-01', :id, 'ok' )",
+			"INSERT INTO audit ( at, actor, action, target ) VALUES ( '2026-01-01', :id, 'approval.approve', 'tool' )",
+			"INSERT INTO tokens ( id, owner, name, tokenHash ) VALUES ( 't-' || :id, :id, 'laptop', 'h' )",
+			"INSERT INTO app_settings ( name, value, updatedBy, updatedAt ) VALUES ( 's-' || SUBSTR( :id, 1, 4 ), '{}', :id, '2026-01-01' )"
+		] ) {
+			store.exec( sql, { id : arguments.id } );
+		}
+	}
+
+	/**
+	 * @id A person
+	 *
+	 * @return Every table with their id anywhere in it, sorted
+	 */
+	private array function traces( required string id ) {
+		var found = [];
+		for ( var table in store.rows( "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name" ) ) {
+			if ( jsonSerialize( store.rows( "SELECT * FROM #table.name#" ) ).findNoCase( arguments.id ) ) {
+				found.append( table.name );
+			}
+		}
+		return found;
+	}
+
+}

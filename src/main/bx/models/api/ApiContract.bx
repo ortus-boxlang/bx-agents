@@ -13,7 +13,7 @@
 class {
 
 	/**
-	 * @options { manageTokens : true } adds the token routes; { embeds : false } leaves the embed routes out
+	 * @options { manageTokens : true } adds the token routes, for a server with service tokens or accounts; { embeds : false } leaves the embed routes out
 	 *
 	 * @return An array of { path, action, tag, open, admin, methods : { get|post : { summary, body, query, returns } } }.
 	 *         `returns` is json, sse (the frames of frames()) or file; `open` is true for a route that needs no token
@@ -187,11 +187,35 @@ class {
 				summary : "The extensions this app loaded, with what each adds and what went wrong. Admin only", returns : "json" } }, false, true ),
 			ApiContract::route( "/data", "data", "About the agent", { get : {
 				summary : "Where the agent keeps everything, how big each part is, and where each volume is. Admin only", returns : "json" } }, false, true ),
-			ApiContract::route( "/users/admin", "setUserAdmin", "Accounts", { post : {
-				summary : "Makes an account an admin, or takes that away. The last admin cannot be demoted. Admin only",
-				body : { username : "string", admin : "boolean" }, returns : "json" } }, false, true ),
+			ApiContract::route( "/users/add", "addUser", "Accounts", { post : {
+				summary : "Makes an account. The person picks their own password when they first sign in. Send a password or its bcrypt hash. Admin only", body : { username : "string", password : "string?", passwordHash : "string?", displayName : "string?", admin : "boolean?" }, returns : "json" } }, false, true ),
+			ApiContract::route( "/users/update", "updateUser", "Accounts", { post : {
+				summary : "Changes the name shown for an account, or whether it is an admin. The last admin stays one. Admin only", body : { username : "string", displayName : "string?", admin : "boolean?" }, returns : "json" } }, false, true ),
+			ApiContract::route( "/users/status", "setUserStatus", "Accounts", { post : {
+				summary : "Disables an account, which ends its sessions and runs, or enables it again. Admin only", body : { username : "string", active : "boolean" }, returns : "json" } }, false, true ),
+			ApiContract::route( "/users/password", "setUserPassword", "Accounts", { post : {
+				summary : "Sets a new password, which the person has to replace when they next sign in. Admin only", body : { username : "string", password : "string?", passwordHash : "string?" }, returns : "json" } }, false, true ),
+			ApiContract::route( "/users/unlock", "unlockUser", "Accounts", { post : {
+				summary : "Lets an account try again at once after too many wrong passwords. Admin only", body : { username : "string" }, returns : "json" } }, false, true ),
+			ApiContract::route( "/users/delete", "deleteUser", "Accounts", { post : {
+				summary : "Deletes an account and everything that is its own. It cannot be undone. Admin only", body : { username : "string" }, returns : "json" } }, false, true ),
 			ApiContract::route( "/users", "users", "Accounts", { get : {
-				summary : "The sign-in accounts and whether each is an admin. Admin only", returns : "json" } }, false, true ),
+				summary : "The accounts of the web page. Admin only", returns : "json" } }, false, true ),
+			ApiContract::route( "/account/update", "updateAccount", "Accounts", { post : {
+				summary : "Changes the name shown for the person who is signed in. Not for a token", body : { displayName : "string" }, returns : "json" } } ),
+			ApiContract::route( "/account/password", "changePassword", "Accounts", { post : {
+				summary : "Changes the password of the person who is signed in and ends their other sessions. Not for a token", body : { current : "string", next : "string" }, returns : "json" } } ),
+			ApiContract::route( "/account/tokens/revoke-all", "revokeAccountTokens", "Accounts", { post : {
+				summary : "Stops every token of the person who is signed in. Not for a token", returns : "json" } } ),
+			ApiContract::route( "/account/tokens/revoke", "revokeAccountToken", "Accounts", { post : {
+				summary : "Stops a token of the person who is signed in. Not for a token", body : { name : "string" }, returns : "json" } } ),
+			ApiContract::route( "/account/tokens", "accountTokens", "Accounts", {
+				get : { summary : "The tokens of the person who is signed in, never a secret. Not for a token", returns : "json" },
+				post : {
+					summary : "Makes a token that acts as the person who is signed in, for 90 days unless it says otherwise. The secret is in this answer and nowhere else. Not for a token",
+					body : { name : "string", scope : "string?", expires : "string?" }, returns : "json" } } ),
+			ApiContract::route( "/account", "account", "Accounts", { get : {
+				summary : "The account of the person who is signed in. Not for a token", returns : "json" } } ),
 			ApiContract::route( "/preferences/set", "setPreference", "Preferences", { post : {
 				summary : "Keeps one setting of the caller", body : { key : "string", value : "string" }, returns : "json" } } ),
 			ApiContract::route( "/preferences/delete", "deletePreference", "Preferences", { post : {
@@ -267,11 +291,11 @@ class {
 		]
 		if ( arguments.options.manageTokens ?: false ) {
 			list.append( ApiContract::route( "/tokens/revoke", "revokeToken", "Tokens", { post : {
-				summary : "Stops a token working. Admin only", body : { name : "string" }, returns : "json" } }, false, true ) )
+				summary : "Stops a token working: a service token, or one of a person when owner is their username. Admin only", body : { name : "string", owner : "string?" }, returns : "json" } }, false, true ) )
 			list.append( ApiContract::route( "/tokens", "tokens", "Tokens", {
-				get : { summary : "The access tokens, never a secret. Admin only", returns : "json" },
+				get : { summary : "Every access token and whose it is, never a secret. Admin only", returns : "json" },
 				post : {
-					summary : "Makes an access token. The secret is in this answer and nowhere else. Admin only",
+					summary : "Makes a service token, which belongs to nobody, where agentApi.manageTokens is on. The secret is in this answer and nowhere else. Admin only",
 					body : { name : "string", scope : "string?", expires : "string?" }, returns : "json" } }, false, true ) )
 		}
 		if ( arguments.options.embeds ?: true ) {

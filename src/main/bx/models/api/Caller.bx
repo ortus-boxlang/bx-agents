@@ -3,11 +3,13 @@
  * gateway. A conversation, a run and a note belong to the caller's id, so one person is the same person
  * wherever they come in from.
  *
- *   id      what ownership is keyed on (`local`, a token's name, an account id, `slack:U123`)
+ *   id      what ownership is keyed on (`local`, `token:<name>`, an account id, `slack:U123`)
  *   name    what to show for the caller
  *   scope   `chat` (own conversations and runs), `admin` (also what the app's operator may do) or `embed` (an anonymous
  *           visitor of an embed: may chat, stop its own run and read its own chats, and nothing else; only the embed's
  *           public routes ever make one, from a verified session, and no other route accepts it)
+ *   proof   how they proved it: `session` (signed in to the web page), `token` or blank. Managing one's own account takes a
+ *           session: a token that leaked must not be able to change the password or make more tokens
  *   source  which surface the call came in on: `web`, `terminal`, `api`, or a gateway's platform name
  */
 class {
@@ -27,19 +29,22 @@ class {
 	}
 
 	/**
-	 * @name The token's name, which is who is calling
+	 * @name The name of a service token, which is who is calling
 	 * @scope `chat` or `admin`
 	 */
 	static any function fromToken( required string name, string scope = "chat" ) {
-		return new Caller( id = arguments.name, name = arguments.name, scope = arguments.scope, source = "api" )
+		// the prefix keeps a token named like an account, `local` or `admin` from being them
+		return new Caller( id = "token:" & arguments.name, name = arguments.name, scope = arguments.scope, source = "api", proof = "token" )
 	}
 
 	/**
-	 * @id The signed-in account's id
+	 * @id The account's id
+	 * @name What to show
 	 * @scope `chat` unless the account is an operator
+	 * @proof `session` when they signed in, `token` when a token of theirs was sent
 	 */
-	static any function fromAccount( required string id, string name = "", string scope = "chat" ) {
-		return new Caller( id = arguments.id, name = len( arguments.name ) ? arguments.name : arguments.id, scope = arguments.scope, source = "web" )
+	static any function fromAccount( required string id, string name = "", string scope = "chat", string proof = "session" ) {
+		return new Caller( id = arguments.id, name = len( arguments.name ) ? arguments.name : arguments.id, scope = arguments.scope, source = "web", proof = arguments.proof )
 	}
 
 	/**
@@ -55,8 +60,10 @@ class {
 	 * @name What to show; the id when blank
 	 * @scope `chat` or `admin`
 	 * @source The surface: lower case letters, digits, `-` and `_`
+	 * @embedId The embed a visitor is on; blank for any other scope
+	 * @proof `session`, `token` or blank
 	 */
-	function init( required string id, string name = "", string scope = "chat", string source = "api", string embedId = "" ) {
+	function init( required string id, string name = "", string scope = "chat", string source = "api", string embedId = "", string proof = "" ) {
 		if ( !len( trim( arguments.id ) ) ) {
 			throw( type = "BxAgents.InvalidCaller", message = "A caller needs an id" )
 		}
@@ -77,21 +84,26 @@ class {
 		variables.callerScope = lCase( arguments.scope )
 		variables.callerSource = arguments.source
 		variables.callerEmbed = arguments.embedId
+		variables.callerProof = arguments.proof
 		return this
 	}
 
+	/** @return What ownership is keyed on */
 	string function id() {
 		return variables.callerId
 	}
 
+	/** @return What to show for the caller */
 	string function name() {
 		return variables.callerName
 	}
 
+	/** @return chat, admin or embed */
 	string function scope() {
 		return variables.callerScope
 	}
 
+	/** @return The surface the call came in on */
 	string function source() {
 		return variables.callerSource
 	}
@@ -101,6 +113,7 @@ class {
 		return variables.callerEmbed
 	}
 
+	/** @return True for a visitor of an embed */
 	boolean function isEmbed() {
 		return variables.callerScope == "embed"
 	}
@@ -118,17 +131,26 @@ class {
 		return new Caller( id = "v:" & arguments.visitorId, name = "visitor", scope = "embed", source = "embed", embedId = arguments.embedId )
 	}
 
+	/** @return True for a person who is signed in to the web page, not for a token of theirs */
+	boolean function isSignedIn() {
+		return variables.callerProof == "session"
+	}
+
+	/** @return True for the operator's scope */
 	boolean function isAdmin() {
 		return variables.callerScope == "admin"
 	}
 
 	/**
+	 * @source The surface
+	 *
 	 * @return The same caller, coming in on another surface
 	 */
 	any function via( required string source ) {
-		return new Caller( id = variables.callerId, name = variables.callerName, scope = variables.callerScope, source = arguments.source, embedId = variables.callerEmbed )
+		return new Caller( id = variables.callerId, name = variables.callerName, scope = variables.callerScope, source = arguments.source, embedId = variables.callerEmbed, proof = variables.callerProof )
 	}
 
+	/** @return { id, name, scope, source } */
 	struct function toStruct() {
 		return { "id" : variables.callerId, "name" : variables.callerName, "scope" : variables.callerScope, "source" : variables.callerSource }
 	}

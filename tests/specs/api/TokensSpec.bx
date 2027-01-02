@@ -58,6 +58,55 @@ class extends="testbox.system.BaseSpec" {
 				expect( tokens.revoke( admin, "" ).code() ).toBe( "bad_request" );
 			} );
 
+			describe( "a person's own", function() {
+
+				beforeEach( function() {
+					variables.people = new bxagents.models.store.AccountService( store );
+					variables.ada = people.add( username = "ada", secret = { password : "a long password" }, mustChange = false );
+					variables.bo = people.add( username = "bo", secret = { password : "a long password" }, mustChange = false );
+					variables.tokens = new bxagents.models.api.Tokens( new bxagents.models.store.TokenService( store ), people, false );
+					variables.signedIn = bxagents.models.api.Caller::fromAccount( ada.id, "ada" );
+				} );
+
+				it( "are made, listed and revoked by them alone, and last 90 days", function() {
+					var made = tokens.createOwn( signedIn, "laptop" );
+					expect( made.data().token ).toMatch( "^bxa_" );
+					expect( dateDiff( "d", now(), parseDateTime( made.data().expiresAt ) ) ).toBeBetween( 89, 90 );
+					// another person can use the same name and does not see it
+					var other = bxagents.models.api.Caller::fromAccount( bo.id, "bo" );
+					expect( tokens.listOwn( other ).data().tokens ).toBeEmpty();
+					expect( tokens.revokeOwn( other, "laptop" ).code() ).toBe( "not_found" );
+					expect( tokens.createOwn( other, "laptop" ).succeeded() ).toBeTrue();
+
+					expect( tokens.revokeOwn( signedIn, "laptop" ).data().revoked ).toBeTrue();
+					tokens.createOwn( signedIn, "a" );
+					tokens.createOwn( signedIn, "b" );
+					expect( tokens.revokeAllOwn( signedIn ).data().revoked ).toBe( 2 );
+					expect( tokens.listOwn( other ).data().tokens[ 1 ].status ).toBe( "active" );
+				} );
+
+				it( "cannot be made with a token, nor outrank the person", function() {
+					var byToken = bxagents.models.api.Caller::fromAccount( ada.id, "ada", "chat", "token" );
+					expect( tokens.createOwn( byToken, "more" ).code() ).toBe( "forbidden" );
+					expect( tokens.listOwn( byToken ).code() ).toBe( "forbidden" );
+					expect( tokens.revokeAllOwn( byToken ).code() ).toBe( "forbidden" );
+					expect( tokens.createOwn( signedIn, "root", "admin" ).code() ).toBe( "bad_request" );
+				} );
+
+				it( "are seen and revoked by an admin, who makes service tokens only where the config says so", function() {
+					tokens.createOwn( signedIn, "laptop" );
+
+					var listed = tokens.list( admin ).data();
+					expect( listed.tokens[ 1 ].owner ).toBe( "ada" );
+					expect( listed.canCreate ).toBeFalse();
+					expect( tokens.create( admin, "ci" ).code() ).toBe( "forbidden" );
+					expect( tokens.revoke( admin, "laptop" ).code() ).toBe( "not_found", "it is not a service token" );
+					expect( tokens.revoke( admin, "laptop", "nobody" ).code() ).toBe( "not_found" );
+					expect( tokens.revoke( admin, "laptop", "Ada" ).data().revoked ).toBeTrue();
+				} );
+
+			} );
+
 		} );
 	}
 

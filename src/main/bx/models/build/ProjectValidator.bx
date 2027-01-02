@@ -17,6 +17,8 @@ import bxModules.bxagents.models.data.DataHome;
 import bxModules.bxagents.models.data.Volumes;
 import bxModules.bxagents.models.routines.RoutineSettings;
 import bxModules.bxagents.models.connectors.ConnectorSettings;
+import bxModules.bxagents.models.accounts.Passwords;
+import bxModules.bxagents.models.store.AccountService;
 
 class {
 
@@ -448,12 +450,8 @@ class {
 		var seenNames = {}
 		var validGatewayTypes = arguments.types.names()
 
-		// Usernames are global to the project, not per entry: two entries
-		// claiming the same one would race at seed time and the later boot order
-		// would silently decide whose password wins.
-		var seenUsernames = {}
-		// the profiles each web UI entry offers, as a comparable string: they share one handler
-		var offeredByWebUi = {}
+		// the app has one web page: a second entry would be read by nobody
+		var webUiNames = []
 
 		for ( var gateway in ( arguments.discovery.gateways ?: [] ) ) {
 			var config = EntryConfigReader::read( gateway.path )
@@ -514,10 +512,10 @@ class {
 						arguments.errors.append( "Gateway [#gateway.name#] is a 'webui' at the root path [/] - the web app needs a path of its own, so the agent API and the sign-in stay reachable (e.g. ""/chat"")" )
 					}
 					validateOfferedProfiles( "Gateway [#gateway.name#]", config, arguments.profileNames, arguments.errors )
-					offeredByWebUi[ isArray( config.profiles ?: "" ) ? config.profiles.map( p => toString( p ).lcase() ).sort( "text" ).toList() : "" ] = gateway.name
+					webUiNames.append( gateway.name )
 					validateWebUiTheme( gateway.name, config.theme ?: {}, arguments.errors )
 					validateWebUiDatabase( gateway.name, config.database ?: {}, arguments.errors )
-					validateWebUiUsers( gateway.name, config.users ?: [], arguments.errors, seenUsernames )
+					validateWebUiAccounts( gateway.name, config, arguments.errors )
 				}
 			} else {
 				// Channel-adapter entry: a bx-ai IGateway (mock/cli/http) registered by name
@@ -542,8 +540,8 @@ class {
 			}
 		}
 
-		if ( offeredByWebUi.count() > 1 ) {
-			arguments.errors.append( "The web UI entries #offeredByWebUi.valueArray().toList( ', ' )# offer different 'profiles', but they share one handler. Give them the same list" )
+		if ( webUiNames.len() > 1 ) {
+			arguments.errors.append( "The project has #webUiNames.len()# web pages (#webUiNames.toList( ', ' )#), and an app serves one. Keep one 'webui' entry in gateways/" )
 		}
 	}
 
@@ -625,67 +623,69 @@ class {
 	}
 
 	/**
-	 * Validates a `webui` entry's optional `users` block - the accounts allowed
-	 * to sign in.
+	 * Validates how people sign in to a `webui` entry: `accounts` (true or false) and, with it, an optional `seedAdmin`, the
+	 * admin made when the app starts and there is none.
 	 *
-	 * A password is NEVER written here. An entry names the environment variable
-	 * holding it (`passwordEnvVar`), or carries an already-hashed value
-	 * (`passwordHash`), which is safe to commit precisely because it cannot be
-	 * reversed. A literal `password` key is rejected outright rather than
-	 * ignored: silently dropping it would leave someone believing they had set
-	 * a password when they had only committed one.
+	 * A password is never written here: `passwordEnvVar` is the name of the environment variable that holds it, or
+	 * `passwordHash` a bcrypt hash, which cannot be turned back. A literal `password` is refused and not ignored, or somebody
+	 * would believe they had set one when they had only committed it.
 	 *
 	 * @gatewayName The gateways/* entry name, for the error message
-	 * @users The entry's `users` config value (may be any type - callers pass it unchecked)
+	 * @config The entry's config
 	 * @errors Accumulator array - append() any validation errors found
-	 * @seen Struct of usernames already claimed, mutated as they are seen
 	 */
-	private void function validateWebUiUsers( required string gatewayName, required any users, required array errors, required struct seen ) {
-		if ( !isArray( arguments.users ) ) {
-			if ( isStruct( arguments.users ) || isSimpleValue( arguments.users ) ) {
-				arguments.errors.append( "Gateway [#arguments.gatewayName#] has a 'users' value that is not an array - it must be a list of { username, passwordEnvVar | passwordHash } structs" )
-			}
+	private void function validateWebUiAccounts( required string gatewayName, required struct config, required array errors ) {
+		var who = "Gateway [#arguments.gatewayName#]"
+		if ( arguments.config.keyExists( "users" ) ) {
+			arguments.errors.append( "#who# lists 'users', which is gone: accounts are kept in the database and managed on the Users page or with `bxAgents users`. Set 'accounts : true', and 'seedAdmin' for the first admin" )
+		}
+		var accounts = arguments.config.accounts ?: false
+		if ( !isTrueOrFalse( accounts ) ) {
+			arguments.errors.append( "#who# has an 'accounts' that is not true or false" )
 			return
 		}
-
-		for ( var user in arguments.users ) {
-			if ( !isStruct( user ) ) {
-				arguments.errors.append( "Gateway [#arguments.gatewayName#] has a 'users' entry that is not a struct - each user needs at least { username, passwordEnvVar }" )
-				continue
-			}
-
-			var username = user.username ?: ""
-			if ( !len( username ) ) {
-				arguments.errors.append( "Gateway [#arguments.gatewayName#] has a 'users' entry with no 'username'" )
-				continue
-			}
-
-			var key = lCase( username )
-			if ( arguments.seen.keyExists( key ) ) {
-				arguments.errors.append( "Gateway [#arguments.gatewayName#] declares the username [#username#] more than once in this project - usernames must be unique across every webui entry" )
-			}
-			arguments.seen[ key ] = true
-
-			if ( structKeyExists( user, "password" ) ) {
-				arguments.errors.append( "Gateway [#arguments.gatewayName#] user [#username#] sets a literal 'password' - never commit a password. Use 'passwordEnvVar' to name an environment variable holding it, or 'passwordHash' for an already-hashed value" )
-			}
-
-			var hasEnvVar = len( user.passwordEnvVar ?: "" )
-			var hasHash = len( user.passwordHash ?: "" )
-
-			if ( !hasEnvVar && !hasHash ) {
-				arguments.errors.append( "Gateway [#arguments.gatewayName#] user [#username#] needs either a 'passwordEnvVar' (the NAME of an environment variable) or a 'passwordHash'" )
-			}
-			if ( hasEnvVar && hasHash ) {
-				arguments.errors.append( "Gateway [#arguments.gatewayName#] user [#username#] sets both 'passwordEnvVar' and 'passwordHash' - pick one, so which wins is never ambiguous" )
-			}
-			if ( user.keyExists( "admin" ) && !( isSimpleValue( user.admin ) && reFindNoCase( "^(true|false)$", toString( user.admin ) ) ) ) {
-				arguments.errors.append( "Gateway [#arguments.gatewayName#] user [#username#] has an 'admin' that is not true or false" )
-			}
-			if ( hasHash && !( user.passwordHash ).startsWith( "pbkdf2$" ) ) {
-				arguments.errors.append( "Gateway [#arguments.gatewayName#] user [#username#] has a 'passwordHash' that is not in this project's format - it must look like pbkdf2$<iterations>$<salt>$<hash>" )
+		if ( !arguments.config.keyExists( "seedAdmin" ) ) {
+			return
+		}
+		var seed = arguments.config.seedAdmin
+		if ( !isStruct( seed ) ) {
+			arguments.errors.append( "#who# has a 'seedAdmin' that is not { username, passwordEnvVar or passwordHash, displayName? }" )
+			return
+		}
+		if ( accounts != true ) {
+			arguments.errors.append( "#who# has a 'seedAdmin' but no accounts. Set 'accounts : true' as well" )
+		}
+		if ( seed.keyExists( "password" ) ) {
+			arguments.errors.append( "#who# writes a 'password' in 'seedAdmin' - never commit one. Use 'passwordEnvVar' to name the environment variable that holds it, or 'passwordHash' with what `bxAgents bcrypt` prints" )
+		}
+		for ( var key in seed ) {
+			if ( ![ "username", "password", "passwordEnvVar", "passwordHash", "displayName" ].containsNoCase( key ) ) {
+				arguments.errors.append( "#who# has an unknown key [#key#] in 'seedAdmin' - it takes username, passwordEnvVar or passwordHash, and displayName" )
+			} else if ( !isSimpleValue( seed[ key ] ) ) {
+				arguments.errors.append( "#who# has a '#key#' in 'seedAdmin' that is not text" )
+				return
 			}
 		}
+		if ( !AccountService::isUsername( seed.username ?: "" ) ) {
+			arguments.errors.append( "#who# needs a 'username' in 'seedAdmin': 1 to 64 letters, digits, dots, dashes, underscores or @, starting with a letter or digit" )
+		}
+		var byVariable = len( trim( seed.passwordEnvVar ?: "" ) ) > 0
+		var byHash = len( trim( seed.passwordHash ?: "" ) ) > 0
+		if ( byVariable == byHash ) {
+			arguments.errors.append( "#who# needs one of 'passwordEnvVar' (the name of an environment variable) and 'passwordHash' in 'seedAdmin'#byVariable ? ', not both' : ''#" )
+		}
+		if ( byHash && !Passwords::isHash( trim( seed.passwordHash ) ) ) {
+			arguments.errors.append( "#who# has a 'passwordHash' in 'seedAdmin' that is not a bcrypt hash with a cost of 10 to 15. Make one with `bxAgents bcrypt`" )
+		}
+	}
+
+	/**
+	 * @value Anything from a config file
+	 *
+	 * @return True only for true and false: BoxLang also takes 1, 0, yes and no for a boolean
+	 */
+	private boolean function isTrueOrFalse( required any value ) {
+		return isSimpleValue( arguments.value ) && reFindNoCase( "^(true|false)$", toString( arguments.value ) ) > 0
 	}
 
 	/**

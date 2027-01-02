@@ -2,8 +2,12 @@
  * Access tokens for a deployed agent, kept in the shared chat database.
  *
  * A token is 32 random bytes, shown once when it is made. Only its SHA-256 is stored, so a stolen database
- * file cannot be used to call the agent. The name of a token is who is calling: runs and notes are kept under it.
- * A token has a scope, `chat` (talk to the agent) or `admin` (also manage), may expire, and can be revoked.
+ * file cannot be used to call the agent. A token has a scope, `chat` (talk to the agent) or `admin` (also manage), and can be
+ * revoked. There are two kinds:
+ *
+ *   - a service token is nobody's: an admin makes it for a program, its name is who is calling, and it may last for ever;
+ *   - a personal token belongs to an account (owner is the account's id). Whoever calls with it is that person, it never may
+ *     do more than they may, it always expires, and it stops while the account is disabled, deleted or has a password to change.
  */
 class {
 
@@ -12,6 +16,8 @@ class {
 		SCOPES         = [ "chat", "admin" ]
 		// a token used again within this many seconds is not written to the database again
 		TOUCH_AFTER_S  = 60
+		// how long a personal token lasts when nobody says
+		PERSONAL_EXPIRY = "90d"
 	}
 
 	/**
@@ -27,12 +33,13 @@ class {
 	 *
 	 * @name Who it is for, for example "laptop" or "ci": letters, digits, dot, dash, underscore
 	 * @scope chat or admin
-	 * @expiresAt When it stops working, as a date; omit or leave blank for never
+	 * @expiresAt When it stops working, as a date. Blank is never for a service token and 90 days for a personal one
 	 * @actor Who is making it, for the audit log
+	 * @owner The id of the account it belongs to; blank for a service token
 	 *
 	 * @return { token, name, scope, expiresAt } - the token is only here, it cannot be read back later
 	 */
-	struct function create( required string name, string scope = "chat", any expiresAt = "", string actor = "" ) {
+	struct function create( required string name, string scope = "chat", any expiresAt = "", string actor = "", string owner = "" ) {
 		var name = trim( arguments.name )
 		if ( !reFind( "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$", name ) ) {
 			throw( type = "BxAgents.InvalidTokenName", message = "A token name is 1 to 64 letters, digits, dots, dashes or underscores, starting with a letter or digit. Got [#name#]." )
@@ -40,16 +47,25 @@ class {
 		if ( !static.SCOPES.containsNoCase( arguments.scope ) ) {
 			throw( type = "BxAgents.InvalidTokenScope", message = "A token scope is one of: #static.SCOPES.toList( ', ' )#. Got [#arguments.scope#]." )
 		}
-		if ( variables.store.rows( "SELECT 1 AS found FROM tokens WHERE name = :name", { name : name } ).len() ) {
+		if ( variables.store.rows( "SELECT 1 AS found FROM tokens WHERE owner = :owner AND name = :name", { owner : arguments.owner, name : name } ).len() ) {
 			throw( type = "BxAgents.TokenNameTaken", message = "A token named [#name#] already exists. Revoke it and pick another name, or pick another name now." )
 		}
 
+		var expires = isDate( arguments.expiresAt ) ? arguments.expiresAt : ( len( arguments.owner ) ? expiry( static.PERSONAL_EXPIRY ) : "" )
+		if ( len( arguments.owner ) ) {
+			if ( expires <= now() ) {
+				throw( type = "BxAgents.InvalidTokenExpiry", message = "The expiry has to be in the future." )
+			}
+			if ( lCase( arguments.scope ) == "admin" && ( ownerRow( arguments.owner ).isAdmin ?: 0 ) != 1 ) {
+				throw( type = "BxAgents.InvalidTokenScope", message = "Only an admin can have a token with the admin scope." )
+			}
+		}
 		var token = static.PREFIX & generateSecret()
-		var expires = isDate( arguments.expiresAt ) ? arguments.expiresAt : ""
 		variables.store.exec(
-			"INSERT INTO tokens ( id, name, tokenHash, scope, createdAt, expiresAt ) VALUES ( :id, :name, :hash, :scope, :now, :expires )",
+			"INSERT INTO tokens ( id, owner, name, tokenHash, scope, createdAt, expiresAt ) VALUES ( :id, :owner, :name, :hash, :scope, :now, :expires )",
 			{
 				id      : createUUID(),
+				owner   : arguments.owner,
 				name    : name,
 				hash    : fingerprint( token ),
 				scope   : lCase( arguments.scope ),
@@ -66,7 +82,8 @@ class {
 	 *
 	 * @token What a caller sent
 	 *
-	 * @return { name, scope }, or an empty struct for a token that is unknown, revoked or expired
+	 * @return { name, scope, owner, ownerName }, or an empty struct for a token that is unknown, revoked or expired, or whose
+	 *         owner may not use it now. owner is blank for a service token. The scope is never more than the owner's own
 	 */
 	struct function authenticate( required string token ) {
 		var given = trim( arguments.token )
@@ -74,7 +91,7 @@ class {
 			return {}
 		}
 		var found = variables.store.rows(
-			"SELECT id, name, scope, lastUsedAt, expiresAt, revokedAt FROM tokens WHERE tokenHash = :hash",
+			"SELECT id, owner, name, scope, lastUsedAt, expiresAt, revokedAt FROM tokens WHERE tokenHash = :hash",
 			{ hash : fingerprint( given ) }
 		)
 		if ( !found.len() ) {
@@ -87,6 +104,10 @@ class {
 		if ( isDate( row.expiresAt ?: "" ) && row.expiresAt <= now() ) {
 			return {}
 		}
+		var person = len( row.owner ) ? ownerRow( row.owner ) : {}
+		if ( len( row.owner ) && ( person.isEmpty() || person.isActive != 1 || person.mustChange == 1 ) ) {
+			return {}
+		}
 		if ( !isDate( row.lastUsedAt ?: "" ) || dateDiff( "s", row.lastUsedAt, now() ) >= static.TOUCH_AFTER_S ) {
 			try {
 				variables.store.exec( "UPDATE tokens SET lastUsedAt = :now WHERE id = :id", { now : { value : now(), cfsqltype : "timestamp" }, id : row.id } )
@@ -94,16 +115,24 @@ class {
 				// a missed timestamp is not worth refusing a valid caller over
 			}
 		}
-		return { name : row.name, scope : row.scope }
+		// somebody who is no longer an admin keeps their token, as a chat one
+		var scope = len( row.owner ) && person.isAdmin != 1 ? "chat" : row.scope
+		return { name : row.name, scope : scope, owner : row.owner, ownerName : person.username ?: "" }
 	}
 
 	/**
-	 * @return One struct per token, newest first: { name, scope, createdAt, lastUsedAt, expiresAt, status : "active" | "expired" | "revoked" }. Never the token.
+	 * @owner The id of an account for its tokens alone; every token when left out
+	 *
+	 * @return One struct per token, newest first: { name, owner : the username or blank, scope, createdAt, lastUsedAt, expiresAt, status : "active" | "expired" | "revoked" }. Never the token.
 	 */
-	array function list() {
-		return variables.store.rows( "SELECT name, scope, createdAt, lastUsedAt, expiresAt, revokedAt FROM tokens ORDER BY createdAt DESC, name" ).map( row => {
+	array function list( string owner ) {
+		var mine = isNull( arguments.owner ) ? "" : "WHERE t.owner = :owner"
+		return variables.store.rows(
+			"SELECT t.name, u.username, t.scope, t.createdAt, t.lastUsedAt, t.expiresAt, t.revokedAt FROM tokens t LEFT JOIN users u ON u.id = t.owner #mine# ORDER BY t.createdAt DESC, t.name",
+			isNull( arguments.owner ) ? {} : { owner : arguments.owner }
+		).map( row => {
 			var status = isDate( row.revokedAt ?: "" ) ? "revoked" : ( isDate( row.expiresAt ?: "" ) && row.expiresAt <= now() ? "expired" : "active" )
-			return { name : row.name, scope : row.scope, createdAt : row.createdAt, lastUsedAt : row.lastUsedAt, expiresAt : row.expiresAt, status : status }
+			return { name : row.name, owner : row.username ?: "", scope : row.scope, createdAt : row.createdAt, lastUsedAt : row.lastUsedAt, expiresAt : row.expiresAt, status : status }
 		} )
 	}
 
@@ -112,17 +141,42 @@ class {
 	 *
 	 * @name The token's name
 	 * @actor Who is revoking it, for the audit log
+	 * @owner The id of the account it belongs to; blank for a service token
 	 *
 	 * @return True when a token was revoked now, false when there is none by that name or it was revoked already
 	 */
-	boolean function revoke( required string name, string actor = "" ) {
-		var found = variables.store.rows( "SELECT revokedAt FROM tokens WHERE name = :name", { name : trim( arguments.name ) } )
-		if ( !found.len() || isDate( found[ 1 ].revokedAt ?: "" ) ) {
+	boolean function revoke( required string name, string actor = "", string owner = "" ) {
+		var done = variables.store.exec(
+			"UPDATE tokens SET revokedAt = :now WHERE owner = :owner AND name = :name AND revokedAt IS NULL",
+			{ now : { value : now(), cfsqltype : "timestamp" }, owner : arguments.owner, name : trim( arguments.name ) }
+		)
+		if ( !( done.updateCount ?: 0 ) ) {
 			return false
 		}
-		variables.store.exec( "UPDATE tokens SET revokedAt = :now WHERE name = :name", { now : { value : now(), cfsqltype : "timestamp" }, name : trim( arguments.name ) } )
 		audit( arguments.actor, "token.revoke", trim( arguments.name ) )
 		return true
+	}
+
+	/**
+	 * Stops every token of an account.
+	 *
+	 * @owner The account's id
+	 * @actor Who is doing it, for the audit log
+	 *
+	 * @return How many were stopped now
+	 */
+	numeric function revokeAll( required string owner, string actor = "" ) {
+		if ( !len( arguments.owner ) ) {
+			return 0
+		}
+		var count = variables.store.exec(
+			"UPDATE tokens SET revokedAt = :now WHERE owner = :owner AND revokedAt IS NULL",
+			{ now : { value : now(), cfsqltype : "timestamp" }, owner : arguments.owner }
+		).updateCount ?: 0
+		if ( count ) {
+			audit( arguments.actor, "token.revoke", "", "all #count# of their tokens" )
+		}
+		return count
 	}
 
 	/**
@@ -146,6 +200,16 @@ class {
 	}
 
 	// ----------------------------------------------------------------------------------
+
+	/**
+	 * @owner An account's id
+	 *
+	 * @return { username, isActive, isAdmin, mustChange }, or an empty struct when there is no such account
+	 */
+	private struct function ownerRow( required string owner ) {
+		var found = variables.store.rows( "SELECT username, isActive, isAdmin, mustChange FROM users WHERE id = :id", { id : arguments.owner } )
+		return found.len() ? found[ 1 ] : {}
+	}
 
 	/**
 	 * Writes an audit line: names, never the token.

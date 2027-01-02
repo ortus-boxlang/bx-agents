@@ -120,6 +120,75 @@ class extends="testbox.system.BaseSpec" {
 			} );
 
 		} );
+		describe( "personal tokens", function() {
+
+			beforeEach( function() {
+				variables.dir = createTempDirectory( prefix = "bxagents-tokens-" );
+				variables.store = bxagents.models.store.ChatStore::forFile( dir & "/chat.db" );
+				variables.tokens = new bxagents.models.store.TokenService( store );
+				variables.accounts = new bxagents.models.store.AccountService( store );
+				var hash = "$2a$12$" & repeatString( "a", 53 );
+				variables.ada = accounts.add( "ada", { passwordHash : hash }, "", true, false ).id;
+				variables.bob = accounts.add( "bob", { passwordHash : hash }, "", false, false ).id;
+			} );
+
+			afterEach( function() {
+				directoryDelete( dir, true );
+			} );
+
+			it( "are who they belong to, last 90 days unless said, and share names with nobody", function() {
+				var made = tokens.create( name = "laptop", owner = bob );
+				tokens.create( name = "laptop", owner = ada );
+				tokens.create( "laptop" );
+
+				expect( dateDiff( "d", now(), made.expiresAt ) ).toBeBetween( 88, 91 );
+				var who = tokens.authenticate( made.token );
+				expect( who.owner ).toBe( bob );
+				expect( who.ownerName ).toBe( "bob" );
+				expect( () => tokens.create( name = "laptop", owner = bob ) ).toThrow( "BxAgents.TokenNameTaken" );
+				expect( tokens.list( bob ) ).toHaveLength( 1 );
+				expect( tokens.list().map( t => t.owner ).sort( "text" ) ).toBe( [ "", "ada", "bob" ] );
+			} );
+
+			it( "never do more than their owner may", function() {
+				expect( () => tokens.create( name = "boss", scope = "admin", owner = bob ) ).toThrow( "BxAgents.InvalidTokenScope" );
+
+				accounts.update( "bob", { admin : true } );
+				var made = tokens.create( name = "boss", scope = "admin", owner = bob );
+				expect( tokens.authenticate( made.token ).scope ).toBe( "admin" );
+				accounts.update( "bob", { admin : false } );
+				expect( tokens.authenticate( made.token ).scope ).toBe( "chat" );
+			} );
+
+			it( "stop while their owner is disabled or has a password to change", function() {
+				var made = tokens.create( name = "laptop", owner = bob );
+
+				accounts.setActive( "bob", false );
+				expect( tokens.authenticate( made.token ) ).toBeEmpty();
+				accounts.setActive( "bob", true );
+				expect( tokens.authenticate( made.token ).name ).toBe( "laptop" );
+				store.exec( "UPDATE users SET mustChange = 1 WHERE id = :id", { id : bob } );
+				expect( tokens.authenticate( made.token ) ).toBeEmpty();
+			} );
+
+			it( "can be revoked one at a time or all at once, and only the owner's", function() {
+				var mine = tokens.create( name = "one", owner = bob );
+				tokens.create( name = "two", owner = bob );
+				var theirs = tokens.create( name = "one", owner = ada );
+
+				expect( tokens.revoke( "one", "", bob ) ).toBeTrue();
+				expect( tokens.authenticate( mine.token ) ).toBeEmpty();
+				expect( tokens.revokeAll( bob ) ).toBe( 1 );
+				expect( tokens.authenticate( theirs.token ).owner ).toBe( ada );
+				expect( tokens.revokeAll( "" ) ).toBe( 0 );
+			} );
+
+			it( "cannot be made to expire in the past", function() {
+				expect( () => tokens.create( name = "old", expiresAt = dateAdd( "d", -1, now() ), owner = bob ) ).toThrow( "BxAgents.InvalidTokenExpiry" );
+			} );
+
+		} );
+
 		describe( "the audit of tokens", function() {
 
 			it( "says who made and who revoked a token, never the token", function() {

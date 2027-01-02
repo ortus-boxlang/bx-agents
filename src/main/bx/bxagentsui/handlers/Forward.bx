@@ -1,56 +1,98 @@
 /**
- * The few addresses under the app's path that belong to the generated app rather than to this module: the sign-in form
- * and its POST target, sign out, and the files of the project's folder extensions. ColdBox puts a module's routes ahead of the
- * app's own, so the module answers them and hands each one to the app's handler (ChatAuth, AgentApi) unchanged.
+ * The few addresses under the app's path that are not pages of it: the forms to sign in, set up the first admin and pick a
+ * new password, sign out, and the files of the project's folder extensions. What the forms do is in models/accounts/WebSignIn.
  */
 class {
 
 	/**
-	 * GET <path>/login.html (or <path>/login): the sign-in form the build wrote (config/bxagentsui-login.html). 404 when the agent has no
-	 * accounts.
+	 * GET <path>/login.html: the sign-in form.
 	 *
 	 * @event The request context
 	 * @rc The request collection
 	 * @prc The private request collection
 	 */
-	function form( event, rc, prc ) {
-		var file = expandPath( "/app/config/bxagentsui-login.html" )
-		if ( !signedInAgent( event ) ) {
-			return
+	function loginForm( event, rc, prc ) {
+		if ( hasAccounts( event ) ) {
+			pages( event ).show( "login" )
 		}
-		if ( !fileExists( file ) ) {
-			event.renderData( type = "text", data = "Not found", statusCode = 404 )
-			return
-		}
-		event.renderData( type = "html", data = fileRead( file ) )
 	}
 
 	/**
-	 * POST <path>/login: the sign-in form's target. 404 when the agent has no accounts.
+	 * POST <path>/login: signs in.
 	 *
 	 * @event The request context
 	 * @rc The request collection
 	 * @prc The private request collection
 	 */
 	function login( event, rc, prc ) {
-		if ( !signedInAgent( event ) ) {
-			return
+		if ( hasAccounts( event ) ) {
+			pages( event ).signIn( toString( rc.username ?: "" ), toString( rc.password ?: "" ) )
 		}
-		return runEvent( event = "ChatAuth.doLogin" )
 	}
 
 	/**
-	 * GET or POST <path>/logout. 404 when the agent has no accounts.
+	 * POST <path>/logout: signs out. A link cannot do it, so no other site can either.
 	 *
 	 * @event The request context
 	 * @rc The request collection
 	 * @prc The private request collection
 	 */
 	function logout( event, rc, prc ) {
-		if ( !signedInAgent( event ) ) {
-			return
+		if ( hasAccounts( event ) ) {
+			pages( event ).signOut()
 		}
-		return runEvent( event = "ChatAuth.doLogout" )
+	}
+
+	/**
+	 * GET <path>/setup.html: the form that makes the first admin, while there is none.
+	 *
+	 * @event The request context
+	 * @rc The request collection
+	 * @prc The private request collection
+	 */
+	function setupForm( event, rc, prc ) {
+		if ( hasAccounts( event ) ) {
+			pages( event ).show( "setup" )
+		}
+	}
+
+	/**
+	 * POST <path>/setup: makes the first admin.
+	 *
+	 * @event The request context
+	 * @rc The request collection
+	 * @prc The private request collection
+	 */
+	function setup( event, rc, prc ) {
+		if ( hasAccounts( event ) ) {
+			pages( event ).setup( { code : toString( rc.code ?: "" ), username : toString( rc.username ?: "" ), displayName : toString( rc.displayName ?: "" ), password : toString( rc.password ?: "" ), again : toString( rc.again ?: "" ) } )
+		}
+	}
+
+	/**
+	 * GET <path>/password.html: the form to pick a new password.
+	 *
+	 * @event The request context
+	 * @rc The request collection
+	 * @prc The private request collection
+	 */
+	function passwordForm( event, rc, prc ) {
+		if ( hasAccounts( event ) ) {
+			pages( event ).show( "password" )
+		}
+	}
+
+	/**
+	 * POST <path>/password: changes the password of whoever is signed in.
+	 *
+	 * @event The request context
+	 * @rc The request collection
+	 * @prc The private request collection
+	 */
+	function password( event, rc, prc ) {
+		if ( hasAccounts( event ) ) {
+			pages( event ).changePassword( toString( rc.current ?: "" ), toString( rc.next ?: "" ), toString( rc.again ?: "" ) )
+		}
 	}
 
 	/**
@@ -69,12 +111,21 @@ class {
 	 *
 	 * @return true when the agent has accounts; else answers 404 and returns false
 	 */
-	private boolean function signedInAgent( required event ) {
+	private boolean function hasAccounts( required event ) {
 		if ( getModuleSettings( "bxagentsui" ).signIn ) {
 			return true
 		}
 		arguments.event.renderData( type = "text", data = "Not found", statusCode = 404 )
 		return false
+	}
+
+	/**
+	 * @event The request context
+	 *
+	 * @return What the sign-in forms do (models/accounts/WebSignIn)
+	 */
+	private any function pages( required event ) {
+		return new "models.accounts.WebSignIn@bxagents"( arguments.event, getModuleSettings( "bxagentsui" ).basePath )
 	}
 
 }

@@ -1,0 +1,227 @@
+/**
+ * Removes everything that is an account's when it is deleted: what it said, kept, scheduled, connected and did.
+ *
+ * Which columns hold a person is written down once, in REMOVE and BLANK, and a spec reads the real schema and fails when a
+ * table has a column that looks like a person's and is in neither: a new table cannot be forgotten.
+ *
+ * What is shared stays: the agent's own notes and secrets, and the settings. They only stop saying who made them.
+ *
+ * A run that was going when the account went can still write something at its very end. So the account's id is remembered
+ * and sweep() removes what turned up, the next time the app starts.
+ */
+import bxModules.bxagents.models.util.TreeDelete;
+
+class {
+
+	static {
+		// whole rows go, when one of these columns holds the account's id. `keep` is what stays even so: that an account was
+		// deleted is a fact about that other account
+		REMOVE = [
+			{ table : "conversations", columns : [ "userId" ] },
+			{ table : "bx_ai_memories", columns : [ "user_id" ] },
+			{ table : "preferences", columns : [ "userId" ] },
+			{ table : "notes", columns : [ "owner" ] },
+			{ table : "usage", columns : [ "userId" ] },
+			{ table : "vault_secrets", columns : [ "owner" ] },
+			{ table : "vault_audit", columns : [ "owner", "actor" ] },
+			{ table : "oauth_records", columns : [ "owner" ] },
+			{ table : "connector_settings", columns : [ "owner" ] },
+			{ table : "routines", columns : [ "ownerId" ] },
+			{ table : "gateway_chats", columns : [ "userId" ] },
+			{ table : "pending_approvals", columns : [ "person" ] },
+			{ table : "guard_checks", columns : [ "userId" ] },
+			{ table : "runs", columns : [ "userId" ] },
+			{ table : "audit", columns : [ "actor", "target" ], keep : "action <> 'user.delete'" },
+			{ table : "tokens", columns : [ "owner" ] },
+			{ table : "users", columns : [ "id" ] }
+		]
+		// the row is shared and stays, but no longer says who
+		BLANK = [
+			{ table : "vault_secrets", columns : [ "createdBy" ] },
+			{ table : "app_settings", columns : [ "updatedBy" ] },
+			// only the lines about accounts this one deleted are left by now
+			{ table : "audit", columns : [ "actor" ] },
+			{ table : "guard_checks", columns : [ "reviewedBy" ] },
+			{ table : "guard_samples", columns : [ "markedBy" ] }
+		]
+		// how long an id is remembered for sweep()
+		KEEP_IDS_MS = 30 * 24 * 60 * 60 * 1000
+	}
+
+	/**
+	 * @store A ChatStore, already migrated
+	 * @forget Called as forget( accountId, conversationId ): only the running agent knows its memories. Without it, messages kept
+	 *         in the chat database still go, and run() says when there may be others
+	 * @home A DataHome, for the reports of the account's routines. Without one they stay, and run() says so
+	 */
+	function init( required any store, any forget, any home ) {
+		variables.store = arguments.store
+		variables.forget = arguments.forget ?: nullValue()
+		variables.home = arguments.home ?: nullValue()
+		return this
+	}
+
+	/**
+	 * @id The account's id
+	 * @username Its username, which the audit log uses
+	 *
+	 * @return { removed : { table : how many rows }, warnings : [ sentences ] }
+	 */
+	struct function run( required string id, required string username ) {
+		var warnings = []
+		forgetMemories( arguments.id, warnings )
+		removeReports( arguments.id, warnings )
+		remember( arguments.id )
+		var removed = removeRows( arguments.id )
+		// the entries about managing the account name it by username
+		removed[ "audit" ] = ( removed.audit ?: 0 ) + affected( "DELETE FROM audit WHERE action LIKE 'user.%' AND action <> 'user.delete' AND target = :name", { name : arguments.username } )
+		return { "removed" : removed, "warnings" : warnings }
+	}
+
+	/**
+	 * Removes what a run wrote after its account was deleted. Called when the app starts.
+	 *
+	 * @return How many rows were removed
+	 */
+	numeric function sweep() {
+		var total = 0
+		for ( var row in variables.store.rows( "SELECT id FROM deleted_accounts" ) ) {
+			for ( var count in removeRows( row.id ).valueArray() ) {
+				total += count
+			}
+		}
+		variables.store.exec( "DELETE FROM deleted_accounts WHERE at < :before", { before : { value : nowMs() - static.KEEP_IDS_MS, cfsqltype : "bigint" } } )
+		return total
+	}
+
+	/**
+	 * @return { table : [ columns ] } every column this class takes care of, for the spec that compares it with the schema
+	 */
+	static struct function covered() {
+		var out = {}
+		for ( var entry in static.REMOVE.duplicate().append( static.BLANK, true ) ) {
+			out[ entry.table ] = ( out[ entry.table ] ?: [] ).append( entry.columns, true )
+		}
+		return out
+	}
+
+	// ----------------------------------------------------------------------------------
+
+	/**
+	 * @id The account's id
+	 *
+	 * @return { table : how many rows went }
+	 */
+	private struct function removeRows( required string id ) {
+		var byId = { id : arguments.id }
+		var removed = {}
+		// what hangs off the account's rows goes first, while those rows still say which it is: a run's sub-runs, their steps
+		// and the guard's checks carry no owner of their own
+		var mine = "WITH RECURSIVE mine( runId ) AS ( SELECT runId FROM runs WHERE userId = :id UNION SELECT r.runId FROM runs r JOIN mine m ON r.parentRunId = m.runId )"
+		affected( "DELETE FROM guard_samples WHERE id IN ( #mine# SELECT id FROM guard_checks WHERE userId = :id OR runId IN ( SELECT runId FROM mine ) )", byId )
+		affected( "#mine# DELETE FROM guard_checks WHERE runId IN ( SELECT runId FROM mine )", byId )
+		removed[ "spans" ] = affected( "#mine# DELETE FROM spans WHERE runId IN ( SELECT runId FROM mine )", byId )
+		affected( "#mine# DELETE FROM runs WHERE parentRunId <> '' AND runId IN ( SELECT runId FROM mine )", byId )
+		// a paused run of theirs is kept under their own scope, whoever may answer it
+		affected( "DELETE FROM pending_approvals WHERE SUBSTR( threadId, 1, LENGTH( :scope ) ) = :scope", { scope : bxModules.bxagents.models.api.TurnRunner::scope( arguments.id, "" ) } )
+
+		for ( var entry in static.REMOVE ) {
+			if ( !hasTable( entry.table ) ) {
+				continue
+			}
+			removed[ entry.table ] = affected( "DELETE FROM #entry.table# WHERE ( #entry.columns.map( column => column & ' = :id' ).toList( ' OR ' )# ) AND #entry.keep ?: '1 = 1'#", byId )
+		}
+		for ( var entry in static.BLANK ) {
+			for ( var column in entry.columns ) {
+				affected( "UPDATE #entry.table# SET #column# = '' WHERE #column# = :id", byId )
+			}
+		}
+		return removed
+	}
+
+	/**
+	 * Clears the account's conversations from the agent's memories, wherever those are.
+	 *
+	 * @id The account's id
+	 * @warnings Added to when one could not be cleared
+	 */
+	private void function forgetMemories( required string id, required array warnings ) {
+		var conversations = variables.store.rows( "SELECT id FROM conversations WHERE userId = :id", { id : arguments.id } )
+		if ( isNull( variables.forget ) ) {
+			if ( conversations.len() && !hasTable( "bx_ai_memories" ) ) {
+				arguments.warnings.append( "The messages are not in the chat database, so they were not removed. Delete the account from the web page to clear the agent's own memory." )
+			}
+			return
+		}
+		var failed = 0
+		for ( var conversation in conversations ) {
+			try {
+				variables.forget( arguments.id, conversation.id )
+			} catch ( any e ) {
+				failed++
+			}
+		}
+		if ( failed ) {
+			arguments.warnings.append( "The agent's memory could not be cleared for #failed# of #conversations.len()# conversations." )
+		}
+	}
+
+	/**
+	 * Deletes the folders with the reports of the account's routines.
+	 *
+	 * @id The account's id
+	 * @warnings Added to when a folder could not be deleted
+	 */
+	private void function removeReports( required string id, required array warnings ) {
+		var routines = variables.store.rows( "SELECT id, name FROM routines WHERE ownerId = :id", { id : arguments.id } )
+		if ( !routines.len() ) {
+			return
+		}
+		if ( isNull( variables.home ) ) {
+			arguments.warnings.append( "The reports of #routines.len()# routines were not removed: there is no data home to look in." )
+			return
+		}
+		var results = new "models.routines.RoutineResults@bxagents"( variables.home, {} )
+		for ( var routine in routines ) {
+			try {
+				TreeDelete::tree( results.folderOf( routine ) )
+			} catch ( any e ) {
+				arguments.warnings.append( "The reports of the routine [#routine.name#] could not be removed." )
+			}
+		}
+	}
+
+	/**
+	 * @id The id to remember for sweep()
+	 */
+	private void function remember( required string id ) {
+		variables.store.exec( "INSERT OR REPLACE INTO deleted_accounts ( id, at ) VALUES ( :id, :at )", { id : arguments.id, at : { value : nowMs(), cfsqltype : "bigint" } } )
+	}
+
+	/**
+	 * @table A table's name
+	 *
+	 * @return True when the database has it. bx-ai makes its memory table on first use
+	 */
+	private boolean function hasTable( required string table ) {
+		return variables.store.rows( "SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = :name", { name : arguments.table } ).len() > 0
+	}
+
+	/**
+	 * @sql A statement
+	 * @params Its values
+	 *
+	 * @return How many rows it changed
+	 */
+	private numeric function affected( required string sql, required struct params ) {
+		return variables.store.exec( arguments.sql, arguments.params ).updateCount ?: 0
+	}
+
+	/**
+	 * @return Now in epoch milliseconds
+	 */
+	private numeric function nowMs() {
+		return createObject( "java", "java.lang.System" ).currentTimeMillis()
+	}
+
+}

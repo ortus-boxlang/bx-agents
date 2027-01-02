@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign in &middot; __TITLE__</title>
+<title>__TITLE__</title>
 <style>
 	/* The same tokens as the chat page, so the `theme` of the gateway entry brands the sign-in too */
 	:root {
@@ -53,6 +53,8 @@ __THEME_TOKENS__
 	}
 	.mark svg { width: 1.7rem; height: 1.7rem; fill: currentColor }
 	h1 { margin: 0 0 1.5rem; font-size: 1.3rem }
+	p { margin: 0 0 1.25rem; color: var( --muted ); font-size: .9rem }
+	small { display: block; margin: -1rem 0 1.25rem; color: var( --muted ); font-size: .8rem }
 	label { display: block; margin: 0 0 .35rem; font-size: .875rem; font-weight: 500 }
 	input {
 		width: 100%; padding: .65rem .75rem; margin: 0 0 1.25rem;
@@ -89,31 +91,23 @@ __THEME_TOKENS__
 </head>
 <body>
 	<main>
-	<form method="post" action="__LOGIN_ACTION__">
+	<form method="post" action="__ACTION__">
 		<span class="mark" aria-hidden="true"><svg viewBox="0 0 256 256"><path d="M200,48H136V16a8,8,0,0,0-16,0V48H56A32,32,0,0,0,24,80V192a32,32,0,0,0,32,32H200a32,32,0,0,0,32-32V80A32,32,0,0,0,200,48Zm16,144a16,16,0,0,1-16,16H56a16,16,0,0,1-16-16V80A16,16,0,0,1,56,64H200a16,16,0,0,1,16,16Zm-52-56H92a28,28,0,0,0,0,56h72a28,28,0,0,0,0-56Zm-24,16v24H116V152ZM80,164a12,12,0,0,1,12-12h8v24H92A12,12,0,0,1,80,164Zm84,12h-8V152h8a12,12,0,0,1,0,24ZM72,108a12,12,0,1,1,12,12A12,12,0,0,1,72,108Zm88,0a12,12,0,1,1,12,12A12,12,0,0,1,160,108Z"/></svg></span>
 		<h1>__TITLE__</h1>
 
-		<!--
-			Fixed text, shown purely on the presence of a query flag. Nothing the
-			caller sent is ever echoed here, so the sign-in page cannot become the
-			way to inject markup into itself.
-		-->
-		<p class="err" role="alert" id="err" hidden>Incorrect username or password.</p>
-
-		<label for="username">Username</label>
-		<input id="username" name="username" autocomplete="username" autofocus required>
-
-		<label for="password">Password</label>
-		<input id="password" name="password" type="password" autocomplete="current-password" required>
-
-		<button type="submit">Sign in</button>
-	</form>
+__FORM__	</form>
 	</main>
 
 	<script>
-		if ( new URLSearchParams( window.location.search ).has( "failed" ) ) {
-			document.getElementById( "err" ).hidden = false;
-		}
+		// What went wrong comes as a word in the address. It only picks one of the texts already in the form: nothing a caller
+		// sent is ever shown.
+		( function () {
+			var asked = new URLSearchParams( window.location.search );
+			var word = asked.has( "failed" ) ? "failed" : asked.get( "problem" );
+			document.querySelectorAll( "[data-problem]" ).forEach( function ( text ) {
+				text.hidden = text.getAttribute( "data-problem" ) !== word;
+			} );
+		} )();
 	</script>
 </body>
 </html>

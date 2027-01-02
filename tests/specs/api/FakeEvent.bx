@@ -4,7 +4,7 @@
  */
 class {
 
-	function init( string method = "GET", boolean signedIn = false, string userId = "u1" ) {
+	function init( string method = "GET", boolean signedIn = false, string userId = "u1", boolean mustChange = false ) {
 		variables.method = arguments.method;
 		variables.values = {};
 		variables.rendered = {};
@@ -12,7 +12,7 @@ class {
 		variables.headers = {};
 		var security = {
 			isLoggedIn : () => signedIn,
-			getUser    : () => { getId : () => userId }
+			getUser    : () => { getId : () => userId, getUsername : () => userId, isAdmin : () => false, mustChange : () => mustChange }
 		};
 		variables.controller = { getWireBox : () => { getInstance : ( name ) => security } };
 		return this;
