@@ -394,7 +394,7 @@ Your name in the header opens **My profile**, where everyone can change the name
 
 ![My profile: the name shown, the password and your own tokens](../assets/webui/webui-profile.png)
 
-A personal token needs no setting in `Agent.yml`. It is shown once, ends after 90 days unless you say otherwise, and can never do more than its owner: an `admin` token of somebody who is no longer an admin is a `chat` token. It stops when it is revoked, when its owner is disabled, and when its owner is deleted. No token can change a profile, a password or another token of its owner, so a leaked one cannot be used to lock somebody out.
+A personal token needs no setting in `Agent.yml`. It is shown once, ends after 90 days unless you say otherwise, and can never do more than its owner: an `admin` token of somebody who is no longer an admin is a `chat` token. It stops when it is revoked, when its owner is disabled, and when its owner is deleted. No token can change its owner's profile, password or tokens. An `admin` token can still manage other people, as its owner can, so make a `chat` one when that is enough.
 
 Tokens that belong to nobody, for a server or a pipeline, are [service tokens](agent-bx.md#access-tokens-for-a-deployed-agent). An admin sees both kinds on the [Access](#access) page.
 

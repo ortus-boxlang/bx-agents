@@ -345,7 +345,7 @@ El último admin que puede iniciar sesión no puede degradarse, desactivarse ni 
 
 ### Mi perfil
 
-Tu nombre en la cabecera abre **My profile**: el nombre que se muestra, tu contraseña y tus **tokens** personales, que actúan como tú. No necesitan ningún ajuste, caducan a los 90 días salvo que digas otra cosa y nunca pueden más que su dueño. Ningún token puede cambiar un perfil, una contraseña ni otro token.
+Tu nombre en la cabecera abre **My profile**: el nombre que se muestra, tu contraseña y tus **tokens** personales, que actúan como tú. No necesitan ningún ajuste, caducan a los 90 días salvo que digas otra cosa y nunca pueden más que su dueño. Ningún token puede cambiar el perfil, la contraseña ni los tokens de su dueño. Uno `admin` sí puede gestionar a otras personas, así que crea uno `chat` cuando baste.
 
 ![My profile](../assets/webui/webui-profile.png)
 
