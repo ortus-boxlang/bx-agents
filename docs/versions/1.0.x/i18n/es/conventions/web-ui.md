@@ -546,7 +546,7 @@ La elección se guarda en el navegador (`localStorage`, clave `bxagents_webui_ap
 La API del agente la suministra en cada ruta de turno (`invoke`, `stream`, `events`, `batch`):
 
 - **Sin cuentas y con una API abierta:** el único usuario `local`, como se describe en [Cuentas](#cuentas).
-- **Un secreto compartido:** `admin`. **Un token emitido:** el nombre del token.
+- **Un secreto compartido:** `admin`. **Un token de servicio:** `token:` y su nombre. **Un token personal:** la cuenta de su dueño.
 - **Con cuentas:** el id de la cuenta con sesión iniciada, leído de cbsecurity (que envuelve a cbauth). Una petición sin sesión se rechaza con un `401`.
 
 En ambos casos el id se deriva en el servidor y nunca se toma del cuerpo de la petición, así que un llamador no puede hacerse pasar por otro. `conversationId` todavía viene del cliente, y eso es deliberado: distingue varias conversaciones pertenecientes a la *misma* identidad - es lo que rota el botón **New**. No es el límite de aislamiento; el `userId` lo es.

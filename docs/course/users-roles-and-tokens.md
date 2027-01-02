@@ -21,7 +21,7 @@ CI) send an access **token**.
 
 | | Open (so far) | With accounts and tokens |
 |---|---|---|
-| Who the caller is | `local`, always | The signed-in account, or the token's name |
+| Who the caller is | `local`, always | The signed-in account, or `token:` and the token's name |
 | Conversations and notes | One shared set | Each person's own |
 | The agent API | Anyone who can reach the port | A sign-in cookie or an `x-bxagents-token` header, else `401` |
 | Admin pages and routes | Everyone | Admins only (`403` to the rest) |
@@ -143,8 +143,8 @@ echo
 ```
 
 ```text title="You see"
-{<anything>"scope":"admin"<anything>"id":"desk"<anything>}
-{<anything>"scope":"chat"<anything>"id":"phone"<anything>}
+{<anything>"scope":"admin"<anything>"id":"token:desk"<anything>}
+{<anything>"scope":"chat"<anything>"id":"token:phone"<anything>}
 403 200
 ```
 

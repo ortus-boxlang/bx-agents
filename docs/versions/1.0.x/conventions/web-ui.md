@@ -611,7 +611,7 @@ The choice is stored in the browser (`localStorage`, key `bxagents_webui_appeara
 The agent API supplies it on every turn route (`invoke`, `stream`, `events`, `batch`):
 
 - **No accounts and an open API:** the one `local` user, as described in [Accounts](#accounts).
-- **A shared secret:** `admin`. **A service token:** the token's name. **A personal token:** its owner's account.
+- **A shared secret:** `admin`. **A service token:** `token:` and its name, so a token can never be taken for an account. **A personal token:** its owner's account.
 - **Accounts:** the signed-in account's id, read from cbsecurity (which wraps cbauth). A signed-out request is refused with a `401`.
 
 Either way the id is derived on the server and never taken from the request body, so a caller cannot name themselves someone else. `conversationId` still comes from the client, and that's deliberate: it distinguishes several conversations belonging to the *same* identity - it's what the **New** button rotates. It is not the isolation boundary; the `userId` is.

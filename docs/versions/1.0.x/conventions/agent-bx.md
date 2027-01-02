@@ -443,7 +443,7 @@ bxAgents token revoke --name=laptop
 
 - A token is shown **once**, when it is made. Only its SHA-256 is stored, so a stolen database file cannot be used to call the agent.
 - The caller sends it in the `x-bxagents-token` header, or `bxAgents chat --connect=<url> --token=<token>` (or `BXAGENTS_TOKEN`) does.
-- For a service token the name is who is calling: a run belongs to the token that started it, and one token cannot answer another's pending approval. A personal token is its owner, so it sees the same conversations as they do on the page. The scope is `chat` or `admin`.
+- A service token calls as `token:<name>`: a run belongs to the token that started it, and one token cannot answer another's pending approval. A personal token is its owner, so it sees the same conversations as they do on the page. The scope is `chat` or `admin`.
 - Revoking takes effect on the next request, without a restart. A token can also expire (`--expires=90d`, `12h`, `2w` or a date).
 - With `tokens: true` and no `tokenEnvVar`, a server with no tokens yet refuses everyone. With both, the shared secret works as an `admin` token, so a fresh deployment can be reached before the first token exists.
 - The tokens live in the [shared chat database](web-ui.md#the-sqlite-store) (`chat.db` in the [data home](data.md)). Run `token` in the project, or on a deployed server with `BXAGENTS_DB` pointing at the file the app uses.
