@@ -275,8 +275,8 @@ GET  /__bxagents/logs      # the agent's logs, admin only: which there are, or ?
 GET  /__bxagents/gateways  # the gateways and their state, admin only: { gateways: [ { name, type, state, credentials, lastActiveAt, lastError } ] }
 GET  /__bxagents/skills    # the skills the agent can load: { skills: [ { name, description, origin } ] }, origin is installed, project or agent
 GET  /__bxagents/data      # where the agent keeps everything and where each volume is (admin only)
-GET  /__bxagents/users     # the sign-in accounts and whether each is an admin (admin only)
-POST /__bxagents/users/admin  # { username, admin }: make an account an admin or take that away (admin only)
+GET  /__bxagents/users     # the accounts of the web page (admin only); /users/add, /update, /status, /password, /unlock and /delete change one
+GET  /__bxagents/account   # the signed-in person's own account; /account/update, /password and /tokens change it. Not for a token
 GET  /__bxagents/preferences          # what the caller has set: { preferences : { key : value } }
 POST /__bxagents/preferences/set      # { key, value }
 POST /__bxagents/preferences/delete   # { key }
@@ -295,7 +295,7 @@ POST /__bxagents/notes/update   # { scope, id, text }
 POST /__bxagents/notes/remove   # { scope, id }
 ```
 
-That list is the run-control and conversation core. Routines, the vault, notes and memory, skills, logs, gateways, backups, extensions, accounts and tokens have routes too: every one of the 88 is in [Every route](../guides/agent-api.md#every-route).
+That list is the run-control and conversation core. Routines, the vault, notes and memory, skills, logs, gateways, backups, extensions, accounts and tokens have routes too: every one of them is in [Every route](../guides/agent-api.md#every-route).
 
 `/events` sends the frames of `/stream` (`thread` first, `chunk` for each piece of the answer, `done` last)
 and adds:
@@ -352,7 +352,7 @@ one that never answers.
 | `path` | string | Default `/__bxagents`. Where the whole API is served, e.g. `/agent-api`: a rooted path of plain segments (letters, digits, `_`, `-`, `~`). Everything on this page that says `/__bxagents` means this path. A `gateways/` entry may not sit on it. The web page, `serve` and `chat --server` follow it by themselves; `chat --connect` to a server that moved it needs `--api-path=/agent-api`. |
 | `allowedIPs` | list | Default none (anyone). The addresses and networks that may call at all, e.g. `[ "10.0.0.0/8", "203.0.113.7", "::1" ]`. It is cbSecurity's own `AllowedIPs` route middleware in front of every route, so anyone else gets `403` (`{ "error": true, "messages": [ "Your IP address is not allowed" ] }`) before any token is looked at. It checks the address of the connection, never a `X-Forwarded-For` header the client chooses; behind a reverse proxy every caller has the proxy's address unless you set cbSecurity's `middleware.trustedProxies`. `/health` stays open. |
 | `rateLimit` | struct | Default none. `{ requests, perSeconds }`: at most `requests` calls from one address in each window of `perSeconds` seconds. It is cbSecurity's own `Throttle` route middleware, one counter for the whole API, kept in CacheBox. Over the limit answers `429` with a `Retry-After` header; every answer carries `X-RateLimit-Limit` and `X-RateLimit-Remaining`. |
-| `manageTokens` | boolean | Default `false`. `true` lets an admin make, list and revoke [access tokens](#access-tokens-for-a-deployed-agent) over the API (`GET`/`POST /__bxagents/tokens`, `POST /__bxagents/tokens/revoke`) and shows the **Tokens** tab of the web app's Access page (`<path>/access/tokens`). Needs `tokens: true` and a token API; a `chat` token gets `403`. The secret of a new token is in the answer to the create call and nowhere else. Off, the routes do not exist and tokens are made only with `bxAgents token create`. |
+| `manageTokens` | boolean | Default `false`. `true` lets an admin make, list and revoke [access tokens](#access-tokens-for-a-deployed-agent) over the API (`GET`/`POST /__bxagents/tokens`, `POST /__bxagents/tokens/revoke`) and on the web app's [Access page](web-ui.md#access). These are service tokens; people with an [account](web-ui.md#accounts) make their own without it. Needs `tokens: true` and a token API; a `chat` token gets `403`. The secret of a new token is in the answer to the create call and nowhere else. Off, service tokens are made only with `bxAgents token create`. |
 | `embeds` | boolean | Default `true`. `false` is the master switch for [embeds](embeds.md#the-master-switch): no embed routes, public or admin, and the Embeds page of the web app is hidden. |
 | `profiles` | list | Default none. The [profiles](models.md#profiles) a client may ask for with `options.profile` on `/events`, and what `GET /__bxagents/profiles` lists (never a key). Any other profile is a `400`, so a caller cannot pick a model you did not offer. `chat --connect` uses this list for `/profile`. Each name must be declared in `Agent.yml`, or `default`. |
 
@@ -413,7 +413,17 @@ Only the built app's `public/` folder is a web root (see [what is in `.build`](.
 
 ### Access tokens for a deployed agent
 
-One shared secret (`tokenEnvVar`) is enough for a single caller. To let several people or machines in, each with a name you can revoke, turn on issued tokens:
+One shared secret (`tokenEnvVar`) is enough for a single caller. To let several people or machines in, each with something you can revoke, use issued tokens. There are two kinds:
+
+| | Service token | Personal token |
+|---|---|---|
+| Belongs to | Nobody. Its name is who is calling | An [account](web-ui.md#accounts) of the web page. It acts as that person |
+| Needs | `agentApi.tokens: true` | `accounts : true` on the web page |
+| Made by | An admin, with `bxAgents token create` or on the **Access** page | The person on [My profile](web-ui.md#my-profile), or `bxAgents token create --user=ada` |
+| Ends | Never, unless you say so | After 90 days, unless you say otherwise |
+| Can do | What its scope allows | What its scope allows, and never more than its owner |
+
+Service tokens are turned on here:
 
 ```yaml
 # Agent.yml
@@ -426,13 +436,14 @@ Make them where the agent's database is: on the server, or in the project before
 ```bash
 bxAgents token create --name=laptop --expires=90d
 bxAgents token create --name=ci --scope=admin
+bxAgents token create --name=laptop --user=ada
 bxAgents token list
 bxAgents token revoke --name=laptop
 ```
 
 - A token is shown **once**, when it is made. Only its SHA-256 is stored, so a stolen database file cannot be used to call the agent.
 - The caller sends it in the `x-bxagents-token` header, or `bxAgents chat --connect=<url> --token=<token>` (or `BXAGENTS_TOKEN`) does.
-- The name is who is calling. A run belongs to the token that started it, and one token cannot answer another's pending approval. The scope is `chat` or `admin`.
+- For a service token the name is who is calling: a run belongs to the token that started it, and one token cannot answer another's pending approval. A personal token is its owner, so it sees the same conversations as they do on the page. The scope is `chat` or `admin`.
 - Revoking takes effect on the next request, without a restart. A token can also expire (`--expires=90d`, `12h`, `2w` or a date).
 - With `tokens: true` and no `tokenEnvVar`, a server with no tokens yet refuses everyone. With both, the shared secret works as an `admin` token, so a fresh deployment can be reached before the first token exists.
 - The tokens live in the [shared chat database](web-ui.md#the-sqlite-store) (`chat.db` in the [data home](data.md)). Run `token` in the project, or on a deployed server with `BXAGENTS_DB` pointing at the file the app uses.

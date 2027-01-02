@@ -101,7 +101,7 @@ only what this person may use. An address under `/chat` that is no page answers 
 | Group | Pages |
 |---|---|
 | Main | Chat, Conversations, Routines, Registry, Connectors, Memory, Vault, Settings |
-| Admin | Agent, Gateways, Logs, Access, Data and backups |
+| Admin | Agent, Gateways, Logs, Users (with accounts), Access, Data and backups |
 
 Take the tour with what you already built:
 
@@ -130,7 +130,7 @@ the **same** conversations, preferences and agent memory. That is the zero-cerem
 deployment posture.
 
 !!! warning
-    An open app has no privacy between visitors. Declare `users` (or tokens) if the page is reachable by more than
+    An open app has no privacy between visitors. Use `accounts : true` if the page is reachable by more than
     the people who should see the transcripts. [Who Is Allowed](users-roles-and-tokens.md) does it step by step.
 
 ## Branding it

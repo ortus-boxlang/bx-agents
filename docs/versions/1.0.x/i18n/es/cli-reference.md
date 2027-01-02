@@ -117,7 +117,7 @@ Empaqueta un proyecto construido en un .bxa.
 ::: card title="deploy" icon="phosphor-duotone:cloud-arrow-up" href="#deploy"
 Envía a un destino de despliegue real.
 :::
-::: card title="hash-password" icon="phosphor-duotone:key" href="#hash-password"
+::: card title="bcrypt" icon="phosphor-duotone:key" href="#bcrypt"
 Genera el hash de una contraseña en texto plano para una entrada de usuarios de webui.
 :::
 ::: card title="token" icon="phosphor-duotone:identification-card" href="#token"
@@ -358,7 +358,7 @@ Las plataformas son las que ofrece el asistente de new: `telegram`, `slack`, `di
 | `--path=<path>` | `web` y `api`: dónde se sirve (`/chat` y `/api/chat` por defecto). Se rechaza una ruta que otro gateway use. |
 | `--profiles=a,b` | `web`: los perfiles del proyecto que se pueden elegir en el chat (ver [Elegir el modelo](conventions/web-ui.md#elegir-el-modelo)). Solo se pregunta cuando el proyecto tiene perfiles; ninguno mantiene la página en el modelo propio del agente. |
 | `--auth=open\|key\|users` | `web`: cualquiera que pueda alcanzarlo, una clave compartida aleatoria guardada en `.env` como `CHAT_UI_API_KEY`, o usuarios con nombre. |
-| `--users=<name:hash,...>` | `web` con `users`: cada hash sale de `bxAgents hash-password`. Una contraseña nunca se acepta como flag; en una terminal la escribes, oculta, y solo se guarda su hash. |
+| `--admin=<name:hash>` | `web` con `--auth=accounts`: el primer admin, con un hash de `bxAgents bcrypt`. Una contraseña nunca se acepta como flag; en una terminal la escribes, oculta, y solo se guarda su hash. |
 
 Tras añadir una plataforma de chat, la salida lista los pasos que ocurren fuera del proyecto (crear el bot, una dirección pública, un daemon) y qué variables de `.env` rellenar; `bxAgents doctor` informa de las que sigan sin definir. La ruta de la API HTTP no tiene autenticación salvo que se defina `agentApi.tokenEnvVar` en `Agent.yml`.
 
@@ -781,46 +781,52 @@ bxAgents deploy --destination=/path/to/somewhere [--target=local]
 - `local`/`ssh`/`ftp`/`sftp` requieren un `package` previo; `docker`/`digitalocean` requieren un `build` previo (construyen directamente desde `.build`; la receta de Docker está [sin verificar](conventions/deploy.md#docker)).
 - `ftp`/`sftp` usan el módulo [`bx-ftp`](https://github.com/ortus-boxlang/bx-ftp), que BxAgents incluye.
 
-### `hash-password`
+### `bcrypt`
 
-Convierte una contraseña en texto plano en el valor `passwordHash` que acepta el bloque [`users`](conventions/web-ui.md) de una entrada `webui`.
+Convierte una contraseña en el hash bcrypt que aceptan `seedAdmin.passwordHash` en el gateway de una página web y `--passwordHash` de [`users`](#users).
 
 ```bash
-bxAgents hash-password --password="<tu-contraseña>"
+bxAgents bcrypt
 ```
 
-- `--password` es **requerido**.
-- Imprime el hash a stdout - `pbkdf2$<iterations>$<salt>$<derivedKey>`, PBKDF2-HMAC-SHA256, con salt por llamada. Seguro de commitear: es unidireccional, y hacer el hash de la misma contraseña dos veces produce dos hashes distintos (ambos válidos).
-- Se mantiene deliberadamente idéntico al hasher que la propia interfaz web generada usa para verificar un inicio de sesión - un hash producido aquí siempre se verifica allí.
+- Pide la contraseña dos veces, oculta. No hay flag para ella: los argumentos acaban en el historial de la shell.
+- El hash es unidireccional y lleva salt, así que es seguro versionarlo.
 
 ### `token`
 
 Los tokens de acceso de un agente desplegado, guardados en la [base de datos de chat compartida](conventions/web-ui.md#el-almacén-sqlite) del proyecto (el `chat.db` de la carpeta de datos del agente, o el archivo que indique `BXAGENTS_DB`). El agente los acepta cuando su [`agentApi`](conventions/agent-bx.md#tokens-de-acceso-para-un-agente-desplegado) tiene `tokens: true`.
 
 ```bash
-bxAgents token create --name=laptop [--scope=chat|admin] [--expires=90d]
+bxAgents token create --name=laptop [--user=ada] [--scope=chat|admin] [--expires=90d]
 bxAgents token list [--json]
-bxAgents token revoke --name=laptop
+bxAgents token revoke --name=laptop [--user=ada]
 ```
 
 - `create` imprime el token **una sola vez**, con cómo usarlo; solo se guarda un hash. `--name` es obligatorio (letras, dígitos, `.`, `-`, `_`). `--scope` es `chat` (hablar con el agente, por defecto) o `admin`. `--expires` es una duración (`90d`, `12h`, `30m`, `2w`) o una fecha; sin él, el token no caduca.
+- Con `--user` el token es de esa cuenta, actúa como ella y caduca a los 90 días salvo que digas otra cosa. Sin él es un token de servicio.
 - `list` muestra el nombre, alcance, estado (`active`, `expired` o `revoked`), cuándo se creó, se usó por última vez y caduca de cada token. Nunca el token.
 - `revoke` detiene un token al instante. El nombre sigue ocupado, así que no se reutiliza por accidente.
 - Ejecútalo donde está la base de datos: en el servidor, o en el proyecto antes de empaquetarlo. En un servidor desplegado, apunta `BXAGENTS_DB` al archivo que usa la app.
 
 ### `users`
 
-Las cuentas de inicio de sesión de la página web, tal como las guarda la [base de datos de chat compartida](conventions/web-ui.md#el-almacén-sqlite) del proyecto, y cuál de ellas es admin.
+Las cuentas con las que se inicia sesión en la página web, en la [base de datos de chat compartida](conventions/web-ui.md#el-almacén-sqlite) del proyecto. Consulta [Cuentas](conventions/web-ui.md#cuentas).
 
 ```bash
 bxAgents users list [--json]
-bxAgents users admin --name=ada
-bxAgents users member --name=ada
+bxAgents users add --name=ada [--admin] [--displayName="Ada L"] [--passwordHash=...]
+bxAgents users update --name=ada [--displayName=...] [--admin | --admin=false]
+bxAgents users password --name=ada [--passwordHash=...]
+bxAgents users disable --name=ada
+bxAgents users enable --name=ada
+bxAgents users unlock --name=ada
+bxAgents users delete --name=ada [--yes]
 ```
 
-- `list` muestra el nombre de usuario de cada cuenta, su rol (`admin` o `member`), si está activa y su nombre visible. Nunca una contraseña.
-- `admin` convierte una cuenta en admin; `member` vuelve a hacer normal a un admin. El último admin no puede degradarse.
-- La lista en sí viene de los `users` del gateway web en cada arranque. Este verbo solo cambia la marca de admin, que la base de datos conserva desde entonces. Consulta [Administradores y miembros](conventions/web-ui.md#usuarios-e-inicio-de-sesión).
+- `add` y `password` piden la contraseña, oculta, o toman un hash de [`bcrypt`](#bcrypt). La persona elige la suya en el siguiente inicio de sesión.
+- `password`, `disable` y `delete` cierran todas sus sesiones.
+- `delete` borra la cuenta y todo lo que es suyo. Pregunta antes, salvo con `--yes`.
+- El último admin no puede degradarse, desactivarse ni borrarse.
 - Ejecútalo donde está la base de datos, como [`token`](#token).
 
 ### `notes`

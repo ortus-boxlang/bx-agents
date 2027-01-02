@@ -67,7 +67,7 @@ Cada página tiene un **menú a la izquierda** y una **cabecera**. El menú tien
 | Grupo | Páginas | Quién la ve |
 |---|---|---|
 | Main | Chat, Conversations, Routines, Registry, Connectors, Memory, Vault, Settings | todos los que pueden iniciar sesión |
-| Admin | Agent, Gateways, Logs, Access, Data and backups | solo los [admins](#usuarios-e-inicio-de-sesión) |
+| Admin | Agent, Gateways, Logs, Users, Access, Data and backups | solo los [admins](#cuentas) |
 
 Un miembro nunca ve el grupo Admin: una página Admin responde `403` a un miembro con sesión iniciada, y la API rechaza igualmente las rutas que hay detrás. El menú muestra solo las páginas que esta persona puede usar, según las capacidades que informa `GET /agent`. Se pliega a iconos (se recuerda en el navegador) y en un teléfono pasa a ser un cajón. La cabecera lleva el icono y el título del agente, un interruptor de claro u oscuro, y **Password** (un agente sin cuentas) o quién inició sesión y **Sign out**. Las extensiones pueden añadir cosas a la página Chat con [slots](extensions.md#la-página-web-slots-y-web).
 
@@ -145,13 +145,15 @@ Para admins. Una pestaña por cada uno de los cinco logs (agent, gateways, routi
 
 ![La página Logs](../assets/webui/webui-logs.png)
 
+### Users
+
+Para admins, con [cuentas](#cuentas). Todas las personas que pueden iniciar sesión, con su rol, estado y último inicio de sesión. Ver [Gestionar personas](#gestionar-personas).
+
 ### Access
 
-Para admins. **Tokens** crea y revoca [tokens de acceso](agent-bx.md#tokens-de-acceso-para-un-agente-desplegado) con nombre (el secreto se muestra una vez) con alcance `chat` o `admin` y una caducidad opcional. **People** lista las cuentas de inicio de sesión y deja convertir una en admin o miembro; el último admin no puede degradarse.
+Para admins. Todos los [tokens de acceso](agent-bx.md#tokens-de-acceso-para-un-agente-desplegado), de quién es cada uno, su alcance (`chat` o `admin`) y su caducidad, con un botón para revocarlo. Con `agentApi.manageTokens` también crea **tokens de servicio**, que no son de nadie.
 
-![La página Access, pestaña Tokens](../assets/webui/webui-access.png)
-
-![La pestaña People](../assets/webui/webui-access-people.png)
+![La página Access](../assets/webui/webui-access.png)
 
 ### Data and backups
 
@@ -192,7 +194,7 @@ Tres minutos y medio por toda la aplicación web: el chat en directo con tarjeta
 
 | | |
 |---|---|
-| ![Inicio de sesión con las cuentas declaradas en `users`](../assets/webui/login.png) **Inicio de sesión.** Las cuentas vienen de [`users`](#usuarios-e-inicio-de-sesión). | ![Un chat con sesión iniciada, con el selector de modelo, el anillo de contexto y los botones Fork, Export y Compact sobre la conversación](../assets/webui/webui-chat.png) **La barra del chat.** Botones de icono con ayuda emergente. El selector aparece cuando la entrada lista [`profiles`](#elegir-el-modelo). |
+| ![El formulario de inicio de sesión](../assets/webui/login.png) **Inicio de sesión.** Con [`accounts : true`](#cuentas). | ![Un chat con sesión iniciada, con el selector de modelo, el anillo de contexto y los botones Fork, Export y Compact sobre la conversación](../assets/webui/webui-chat.png) **La barra del chat.** Botones de icono con ayuda emergente. El selector aparece cuando la entrada lista [`profiles`](#elegir-el-modelo). |
 | ![Una respuesta en streaming con lista numerada y negritas](../assets/webui/markdown-list.png) **Streaming.** Las respuestas muestran Markdown según llegan. | ![El perfil planner elegido en el selector, y la respuesta con el nombre de su modelo](../assets/webui/model-picker.png) **Selector de modelo.** La elección se envía con cada mensaje, en la misma conversación. |
 | ![Una llamada a una herramienta mostrada como bloque abierto sobre la respuesta](../assets/webui/tool-call.png) **Herramientas.** Cada llamada muestra su nombre y argumentos. | ![La barra lateral con dos chats guardados](../assets/webui/webui-conversations.png) **Conversaciones.** Guardadas por cuenta, y siguen ahí tras recargar. |
 | ![El panel Notes con una nota en About you](../assets/webui/webui-memory.png) **Notas.** Lo que el agente debe recordar, con el tamaño que añade. | ![La página en tema oscuro con el acento de la entrada del gateway](../assets/webui/dark-theme.png) **Tema.** Claro u oscuro, recordado, con tu acento de `theme`. |
@@ -237,7 +239,7 @@ Cada llamada lleva tres cabeceras:
 | `x-bxagents-token` | La contraseña escrita en el formulario **Password** (se abre con el botón de la llave de la cabecera, o solo cuando el servidor responde `401`), cuando hay una (ver [Proteger la API](#proteger-la-api)) |
 | `x-bxagents-csrf: 1` | Se envía en cada petición. Una petición hecha con la cookie de sesión que cambia algo debe llevarla, para que otro sitio no pueda hacer que tu navegador lo haga |
 
-La identidad es la de la API: sin `users` la página es el único usuario abierto `local`, compartido con el chat de terminal de esa máquina, y con `users` es la cuenta que inició sesión.
+La identidad es la de la API: sin cuentas la página es el único usuario abierto `local`, compartido con el chat de terminal de esa máquina, y con [cuentas](#cuentas) es la cuenta que inició sesión.
 
 ### Comandos con barra
 
@@ -289,71 +291,73 @@ return { exposes : "webui", path : "/chat", profiles : [ "fast", "planner" ] };
 - Cada nombre debe ser un perfil que `Agent.yml` declara, o `default`. Las entradas de la web UI comparten un único handler, así que entradas que listan perfiles distintos son un error de build.
 - Una entrada `agent` (una ruta `toAi()`) reenvía los `params` y `options` del propio llamante, así que no tiene lista que ofrecer. La [ruta siempre activa](agent-bx.md#agentapi) tiene la suya: `agentApi.profiles`.
 
-## Usuarios e inicio de sesión
+## Cuentas
 
-Por defecto la interfaz web **no tiene cuentas ni compuerta** - está abierta, y cada visitante es anónimo. Esa es la experiencia de cero ceremonia de `bxAgents serve`, y **no** es una postura de despliegue. Declarar `users` en una entrada `webui` activa una compuerta real de inicio de sesión respaldada por [cbauth](https://forgebox.io/view/cbauth) y el mismo almacén SQLite que usa todo lo demás.
-
-### Sin cuentas, la interfaz es un espacio de trabajo compartido
-
-No hay identidad por visitante, a propósito. Cada visitante a una interfaz web sin cuentas lee y escribe las **mismas** conversaciones, preferencias y memoria de agente - quien pueda alcanzar la página ve todo en ella.
-
-Ese es el punto de ejecutar sin cuentas en lugar de un descuido: una interfaz abierta es una única herramienta compartida (un laptop, una máquina interna de confianza), no un servicio multi-tenant. Darle a cada navegador su propia porción solo fragmentaría un espacio de trabajo en copias por navegador que nadie pidió, y cualquier id del lado del cliente que hiciera la fragmentación sería falsificable de todos modos.
-
-!!! warning
-    **Una interfaz abierta no tiene privacidad entre visitantes.** Cualquiera que pueda alcanzar la URL ve cada conversación en ella, y puede continuar o eliminar cualquiera de ellas. Si eso no es lo que quieres - en cualquier lugar donde la página sea alcanzable por más que las personas que deberían ver los transcripts - declara `users`.
+Una página web está en uno de tres estados, y su entrada de gateway dice en cuál:
 
 ```javascript
-// gateways/chatUi.bx
-users : [
-    { username: "ada",   passwordEnvVar: "ACME_ADA_PASSWORD", displayName: "Ada Lovelace" },
-    { username: "grace", passwordHash: "pbkdf2$210000$...",   displayName: "Grace Hopper" }
-]
+// sin contraseña: entra cualquiera que pueda llegar a la página
+{ exposes : "webui", path : "/chat" }
+
+// una contraseña compartida, en una variable de entorno
+{ exposes : "webui", path : "/chat", apiKeyEnvVar : "CHAT_PASSWORD" }
+
+// una cuenta por persona, con su usuario y su contraseña
+{ exposes : "webui", path : "/chat", accounts : true }
 ```
 
-### Las contraseñas nunca se escriben en configuración
+!!! warning
+    **Una página abierta no tiene privacidad entre visitantes.** Cualquiera que pueda llegar a la dirección ve todas las conversaciones, y puede continuarlas o borrarlas. Si puede llegar más gente de la que debería leerlas, usa `accounts : true`.
 
-Una cuenta nombra la **variable de entorno** que contiene su contraseña (`passwordEnvVar`), o lleva un valor **ya hasheado** (`passwordHash`). Una clave `password` literal es un error de build, no una advertencia - ignorarla silenciosamente te dejaría creyendo que habías configurado una contraseña cuando solo habías commiteado una.
+Las cuentas están en la [base de datos](#el-almacén-sqlite) del agente, no en un archivo. Se añaden y cambian en la página **Users** o con [`bxAgents users`](../cli-reference.md#users), y una app en marcha ve el cambio en la siguiente petición.
 
-Un `passwordHash` es seguro de commitear precisamente porque no puede revertirse. Genera uno con el mismo hasher que usa la app:
+### El primer admin
 
-```text
-bxAgents hash-password --password="<tu-contraseña>"
+Hay tres maneras de crear el primer admin:
+
+- **En la página.** Mientras no hay admin, todas las direcciones llevan a `<path>/setup.html`, que pide un código. El servidor lo imprime en su terminal, así que solo puede terminar quien lo ejecuta. El código dura 30 minutos y sirve una vez.
+- **En la terminal.** `bxAgents users add --name=ada --admin` pide la contraseña, oculta.
+- **En la entrada del gateway**, para un despliegue que nadie deba tocar:
+
+```javascript
+{
+	exposes   : "webui",
+	path      : "/chat",
+	accounts  : true,
+	seedAdmin : { username : "ada", passwordEnvVar : "ACME_ADA_PASSWORD", displayName : "Ada Lovelace" }
+}
 ```
 
-!!! danger
-    **Hasheado, no encriptado.** La encriptación es reversible, y un archivo de base de datos robado casi siempre viaja con lo que sea que pudiera desencriptarlo - así que un esquema reversible convierte una fuga de archivo en las contraseñas de todos los usuarios, incluyendo cualquiera que hayan reutilizado en otro lugar. Las contraseñas aquí pasan por PBKDF2-HMAC-SHA256 con una sal aleatoria por usuario y nunca son recuperables de la base de datos. (BoxLang no envía ningún BIF de bcrypt o argon2; PBKDF2 es la primitiva más fuerte disponible sin añadir una dependencia.)
+`seedAdmin` se usa al arrancar y **solo mientras ningún admin puede iniciar sesión**. Lleva el nombre de una variable de entorno (`passwordEnvVar`) o un hash bcrypt (`passwordHash`), que es seguro versionar y que crea [`bxAgents bcrypt`](../cli-reference.md#bcrypt). Una clave `password` literal es un error de build.
 
-    El conteo de iteraciones se almacena *dentro* de cada hash (`pbkdf2$<iterations>$<salt>$<digest>`), así que puede elevarse después sin invalidar nada ya almacenado.
+### Gestionar personas
 
-### Qué cambia el inicio de sesión
+En la página **Users** un admin puede añadir a alguien (como miembro o admin), cambiar su nombre y su rol, ponerle una contraseña nueva, desactivar y reactivar la cuenta, desbloquearla y borrarla. Con una contraseña puesta por otra persona, hay que elegir una propia en el siguiente inicio de sesión.
 
-Todo lo delimitado por usuario se re-indexa a la cuenta real. La API del agente lee la cuenta que inició sesión desde cbsecurity (que envuelve cbauth) en un solo lugar (`models/api/Authenticator`), y la memoria del agente, el índice de conversaciones, las preferencias y la propiedad de ejecuciones pendientes se indexan por el id que entrega.
+Desactivar termina sus sesiones y ejecuciones; sus tokens dejan de funcionar y sus rutinas esperan. Borrar elimina la cuenta y todo lo que es suyo: conversaciones, notas, preferencias, rutinas, secretos, conexiones, tokens y sus líneas del registro de auditoría. Queda una línea: quién borró a quién.
 
-Las cuentas también cierran la API: con `users`, una petición a `/__bxagents` necesita la cookie de sesión o un token, diga lo que diga `agentApi.access`. Una página con cuentas nunca debe estar delante de una API que cualquiera pueda llamar. Un visitante sin sesión es enviado al formulario de inicio de sesión en `<path>/login.html`, y una llamada rechazada más tarde (la sesión terminó) lleva la página allí también. Cerrar sesión es `<path>/logout`. Sin cuentas, ambas direcciones responden `404`.
+![La página Users](../assets/webui/webui-users.png)
 
-Lee cbsecurity en lugar del ajuste `identifierProvider` de ColdBox deliberadamente: un closure declarado en el struct de configuración `coldbox` nunca llega a `configSettings` - verificado en un arranque real, tanto en la forma literal documentada como como asignación posterior - así que cualquier cosa que dependiera de ese ajuste estaba silenciosamente obteniendo un id de sesión en su lugar.
+!!! warning
+    **Una copia de seguridad anterior al borrado todavía contiene a esa persona.** Restaurarla la trae de vuelta.
 
-La diferencia práctica: las conversaciones y preferencias siguen a la persona a través de navegadores y dispositivos, y limpiar cookies ya no crea un "usuario" completamente nuevo.
+El último admin que puede iniciar sesión no puede degradarse, desactivarse ni borrarse. Un **miembro** habla con el agente y ve solo lo suyo; un **admin** tiene además el grupo Admin del menú.
 
-| | Sin `users` | Con `users` |
-|---|---|---|
-| Identidad | Un espacio de trabajo compartido | La cuenta con sesión iniciada |
-| Conversaciones visibles para | Cualquiera que pueda alcanzar la interfaz | Solo su propietario |
-| Sigue a la persona a través de navegadores/dispositivos | n/a - nada es por persona | Sí |
-| Alcanzable sin iniciar sesión | Todo | Solo el formulario de inicio de sesión |
+### Mi perfil
 
-### Ciclo de vida
+Tu nombre en la cabecera abre **My profile**: el nombre que se muestra, tu contraseña y tus **tokens** personales, que actúan como tú. No necesitan ningún ajuste, caducan a los 90 días salvo que digas otra cosa y nunca pueden más que su dueño. Ningún token puede cambiar un perfil, una contraseña ni otro token.
 
-Las cuentas se reconcilian desde la configuración en cada arranque, en este orden: `ChatDb` migra el esquema, el seeder escribe cuentas, luego la compuerta de inicio de sesión empieza a aplicarse.
+![My profile](../assets/webui/webui-profile.png)
 
-- **Añadir** un usuario a la configuración lo crea.
-- **Cambiar** su contraseña la actualiza. El seeder rehashea solo cuando la contraseña configurada ya no coincide con lo almacenado, así que una contraseña sin cambios cuesta una verificación en lugar de un hash nuevo.
-- **Eliminarlo** de la configuración **desactiva** la cuenta en lugar de eliminarla. Sus conversaciones referencian su id, así que eliminar la fila huerfanaría ese historial en lugar de revocar el acceso. Ya no pueden iniciar sesión; sus datos permanecen intactos y regresan si la cuenta se restaura.
-- Un `passwordEnvVar` cuya variable está **sin configurar** omite esa cuenta por completo y registra una advertencia en `webui-auth`. Esto falla cerrado a propósito - crear la cuenta con una contraseña vacía sería mucho peor que que no existiera.
+### Contraseñas
+
+Tienen al menos 12 caracteres y como máximo 72 bytes, y se guardan con bcrypt. Cinco contraseñas incorrectas bloquean la cuenta 15 minutos. Cambiar la contraseña termina las demás sesiones.
+
+Las cuentas también cierran la API: con `accounts : true`, una petición a `/__bxagents` necesita la cookie de sesión o un token, diga lo que diga `agentApi.access`. Pon HTTPS delante de una página con cuentas.
 
 ### Qué no es esto
 
-Esto es un roster fijo de cuentas provisionadas por el operador, no un sistema de gestión de usuarios. No hay auto-registro, ni restablecimiento de contraseña, ni roles o permisos, ni límite de tasa o de gasto por usuario. Si necesitas identidad federada en su lugar, edita `resolveUserId()` en el handler generado para devolver tu propio principal autenticado - el resto de la interfaz web ni sabe ni le importa de dónde vino el id.
+No hay registro propio, ni correo, ni inicio de sesión único, ni más roles que admin y miembro, ni límite de gasto por persona.
 
 ## Human-in-the-loop
 
@@ -405,10 +409,9 @@ La razón es un vacío real, no una preferencia: **el `IAiMemory` de bx-ai no ti
 | Pieza | Qué es |
 | --- | --- |
 | `bx-sqlite` | El driver JDBC, incluido con BxAgents como módulo anidado |
-| [`qb`](https://github.com/coldbox-modules/qb) | QueryBuilder para las cuentas de inicio de sesión de `ChatDb` |
+| [`qb`](https://github.com/coldbox-modules/qb) | QueryBuilder, para las consultas propias de la app |
 | `ChatStore` | En el módulo BxAgents, compartido con el chat de terminal. Posee las tablas y sus versiones, en SQL de SQLite simple |
-| `models/ChatDb.bx` | Generado, solo las cuentas de inicio de sesión. Entrega query builders; su `migrate()` llama a `ChatStore` |
-| Una sentencia de arranque en `Application.bx` | Generado. Construye `ChatDb` en el arranque para que la migración se ejecute entonces, no en cualquier request que toque primero la base de datos |
+| Una sentencia de arranque en `Application.bx` | Generado. Migra el almacén en el arranque, no en cualquier request que toque primero la base de datos |
 
 El datasource se registra en el clase base generada (`bxagents/Application.bx`) y la gramática se fija en `config/Coldbox.bx`:
 
@@ -438,22 +441,20 @@ Un `database.path` absoluto **falla el build**: se resuelve con `expandPath()` d
 
 **Un solo archivo para el chat web y el chat de terminal.** `bxAgents serve` arranca la app con la variable de entorno `BXAGENTS_DB` apuntando al `chat.db` de la carpeta de datos del agente (`~/.bxagents/<nombre del agente>/chat.db` por defecto, o donde digan `BXAGENTS_HOME` o `data.home`), y `bxAgents chat` abre el mismo archivo. La app generada usa `BXAGENTS_DB` cuando está definida. Si no, como en una app desplegada, le pregunta ella misma a la carpeta de datos, así que el archivo está en el mismo sitio. `database.path` es solo el recurso para un agente sin nombre. Para guardar el archivo en otro lugar, por ejemplo en un volumen montado, define `BXAGENTS_DB` o `BXAGENTS_HOME`. Un proyecto nuevo no tiene una carpeta `data/` propia. El archivo está en modo WAL, así que el chat de terminal y un servidor en marcha pueden usarlo a la vez.
 
-**El esquema está versionado y es solo-hacia-adelante.** `ChatStore.migrate()` (que llama `ChatDb.migrate()`) registra lo que ha aplicado en una tabla `bxagents_schema_version` y solo aplica lo que es más nuevo, así que arrancar contra un almacén existente es un no-op. v1 crea `conversations` y `preferences`; v2 añade `users`. Evolúcionalo añadiendo un paso a la lista de migraciones del almacén - nunca editando una migración que ya se envió, porque **SQLite no puede modificar ni eliminar una columna**. Una base de datos creada por una versión anterior de la app generada se reconoce y se deja como está.
+**El esquema está versionado y es solo-hacia-adelante.** `ChatStore.migrate()` registra lo que ha aplicado en una tabla `bxagents_schema_version` y solo aplica lo que es más nuevo, así que arrancar contra un almacén existente es un no-op. v1 crea `conversations` y `preferences`; v2 añade `users`. Evolúcionalo añadiendo un paso a la lista de migraciones del almacén - nunca editando una migración que ya se envió, porque **SQLite no puede modificar ni eliminar una columna**. Una base de datos creada por una versión anterior de la app generada se reconoce y se deja como está.
 
 !!! warning
     **Dos cosas aquí son contraintuitivas, y ambas se establecieron por las malas contra un arranque real de ColdBox en lugar de leerse en una página de documentación.**
 
     **El ajuste de datasource por defecto es `this.datasource`, no `this.defaultDatasource`.** La clave de registro es plural (`this.datasources[ "name" ]`), así que el valor por defecto singular se lee como si debiera coincidir - y BoxLang acepta `this.defaultDatasource` silenciosamente y no hace nada con él. El fallo que produce nombra el mismísimo datasource que estás intentando seleccionar (`No default datasource defined in the application or globally or in the query options. Registered datasources are: [bxagents]`), lo cual se lee como un mecanismo de selección roto en lugar de un ajuste mal escrito.
 
-    **Nombra el datasource en cada builder de qb; no dependas de `moduleSettings.qb.defaultOptions`.** El `ModuleConfig.cfc` propio de qb mapea `QueryBuilder@qb` con `.initArg( name = "defaultOptions", value = settings.defaultOptions )` en `onLoad()`, así que el ajuste *parece* cubrirte. No llegó en un arranque real - el datasource estaba registrado y el builder todavía tenía opciones vacías. `ChatDb.query()` por lo tanto llama a `.mergeDefaultOptions( { datasource : static.DATASOURCE } )` en cada builder que entrega.
+    **Nombra el datasource en cada builder de qb; no dependas de `moduleSettings.qb.defaultOptions`.** El `ModuleConfig.cfc` propio de qb mapea `QueryBuilder@qb` con `.initArg( name = "defaultOptions", value = settings.defaultOptions )` en `onLoad()`, así que el ajuste *parece* cubrirte. No llegó en un arranque real - el datasource estaba registrado y el builder todavía tenía opciones vacías. Por eso, llama a `.mergeDefaultOptions( { datasource : "bxagents" } )` en un builder antes de usarlo.
 
     El bloque `moduleSettings.qb` todavía se genera - es correcto para cualquier otro uso de qb en la app - pero el almacén generado no depende de él.
 
-    Si extiendes `ChatDb`, nombra el datasource en lo que añadas.
-
     Una más, sin cambios: el datasource debe ser un datasource **nombrado**, nunca un struct inline - el propio `appendSqlComments()` de qb tipa ese argumento como `string`, así que un struct lanza antes de que corra cualquier SQL.
 
-El almacén es SQLite. Las lecturas y escrituras de `ChatDb` pasan por qb, pero las tablas las crea `ChatStore` con SQL de SQLite, así que otra base de datos más adelante significa un nuevo `ChatStore`, no solo un cambio de gramática.
+El almacén es SQLite. Las tablas las crea `ChatStore` con SQL de SQLite, así que otra base de datos más adelante significa un nuevo `ChatStore`, no solo un cambio de gramática.
 
 ## Conversaciones y preferencias
 
@@ -466,7 +467,7 @@ Estas son para lo que existe el almacén SQLite, y ambas están delimitadas por 
 !!! warning
     **Por qué `touchConversation()` no es un upsert de qb.** Un upsert apunta solo a la clave primaria, así que un llamador que adivinara el `conversationId` de otro visitante haría que su propio `userId` se escribiera en esa fila y tomara la conversación. El almacén lee primero y se niega cuando la fila pertenece a alguien más. `setPreference()` *sí* hace upsert, y de forma segura - su objetivo es la clave compuesta `(userId, prefKey)`, así que la propia identidad del llamador es parte de lo que coincide.
 
-**Preferencias.** Del lado del servidor en lugar de `localStorage`, así que siguen a la identidad en lugar del navegador. Con `users` declarados, las preferencias de una persona la siguen a través de navegadores y dispositivos.
+**Preferencias.** Del lado del servidor en lugar de `localStorage`, así que siguen a la identidad en lugar del navegador. Con cuentas, las preferencias de una persona la siguen a través de navegadores y dispositivos.
 
 ## Branding y temática
 
@@ -477,7 +478,8 @@ La entrada necesita solo `exposes` y `path`. Todas las demás claves son opciona
 | `exposes` | `"webui"`. |
 | `path` | Dónde se sirve la página, por ejemplo `/chat`. Segmentos simples desde la raíz, único entre las entradas de `gateways/`, y no bajo la ruta de la API del agente. |
 | `apiKeyEnvVar` | El nombre de la variable que guarda el secreto compartido de la API, ver [Proteger la API](#proteger-la-api). |
-| `users` | Cuentas con nombre, ver [Usuarios e inicio de sesión](#usuarios-e-inicio-de-sesión). |
+| `accounts` | `true` para una cuenta por persona, ver [Cuentas](#cuentas). |
+| `seedAdmin` | El primer admin de una página con cuentas, ver [El primer admin](#el-primer-admin). |
 | `profiles` | Los perfiles que las personas pueden elegir, ver [Elegir el modelo](#elegir-el-modelo). |
 | `database` | `{ datasource, path }`, ver [El almacén SQLite](#el-almacén-sqlite). |
 
@@ -520,7 +522,7 @@ Para cualquier cosa que los tokens no cubran - fuentes personalizadas, layout, r
 ## Proteger la API
 
 !!! warning
-    **`apiKeyEnvVar` es un secreto compartido, no un sistema de inicio de sesión.** Es lo mismo que `agentApi.tokenEnvVar` de la API del agente (si ambos están, gana el nombre de `Agent.yml`). Sin configurar, la API está abierta (bien en tu propia máquina, no para un despliegue público; `serve` avisa cuando una API abierta escucha en todas las interfaces). Configúralo, y cada llamada a `/__bxagents` debe llevar una cabecera `x-bxagents-token` que coincida, comparada en tiempo constante. **Las páginas de la app (`<path>/`) no están protegidas por él**, porque la navegación de página simple de un navegador no puede enviar una cabecera personalizada; la página lo pide en un diálogo **Password**. Se abre solo la primera vez que una llamada se rechaza con `401` (una vez por carga de página, con "The server refused the password, or asks for one."), y en cualquier momento con el botón de la llave de la cabecera. **Save** guarda la contraseña en `localStorage` y vuelve a cargar la página; desde entonces se envía en cada llamada. **Forget it** la quita. Para varias personas usa [tokens emitidos](agent-bx.md#tokens-de-acceso-para-un-agente-desplegado) o `users`.
+    **`apiKeyEnvVar` es un secreto compartido, no un sistema de inicio de sesión.** Es lo mismo que `agentApi.tokenEnvVar` de la API del agente (si ambos están, gana el nombre de `Agent.yml`). Sin configurar, la API está abierta (bien en tu propia máquina, no para un despliegue público; `serve` avisa cuando una API abierta escucha en todas las interfaces). Configúralo, y cada llamada a `/__bxagents` debe llevar una cabecera `x-bxagents-token` que coincida, comparada en tiempo constante. **Las páginas de la app (`<path>/`) no están protegidas por él**, porque la navegación de página simple de un navegador no puede enviar una cabecera personalizada; la página lo pide en un diálogo **Password**. Se abre solo la primera vez que una llamada se rechaza con `401` (una vez por carga de página, con "The server refused the password, or asks for one."), y en cualquier momento con el botón de la llave de la cabecera. **Save** guarda la contraseña en `localStorage` y vuelve a cargar la página; desde entonces se envía en cada llamada. **Forget it** la quita. Para varias personas usa [tokens emitidos](agent-bx.md#tokens-de-acceso-para-un-agente-desplegado) o [cuentas](#cuentas).
 
 ## Ajustes y apariencia
 
@@ -543,9 +545,9 @@ La elección se guarda en el navegador (`localStorage`, clave `bxagents_webui_ap
 
 La API del agente la suministra en cada ruta de turno (`invoke`, `stream`, `events`, `batch`):
 
-- **Sin `users` y una API abierta:** el único usuario `local`, como se describe en [Usuarios e inicio de sesión](#usuarios-e-inicio-de-sesión).
+- **Sin cuentas y con una API abierta:** el único usuario `local`, como se describe en [Cuentas](#cuentas).
 - **Un secreto compartido:** `admin`. **Un token emitido:** el nombre del token.
-- **Con `users` declarados:** el id de la cuenta con sesión iniciada, leído de cbsecurity (que envuelve a cbauth). Una petición sin sesión se rechaza con un `401`.
+- **Con cuentas:** el id de la cuenta con sesión iniciada, leído de cbsecurity (que envuelve a cbauth). Una petición sin sesión se rechaza con un `401`.
 
 En ambos casos el id se deriva en el servidor y nunca se toma del cuerpo de la petición, así que un llamador no puede hacerse pasar por otro. `conversationId` todavía viene del cliente, y eso es deliberado: distingue varias conversaciones pertenecientes a la *misma* identidad - es lo que rota el botón **New**. No es el límite de aislamiento; el `userId` lo es.
 
@@ -574,7 +576,7 @@ Las respuestas del asistente se renderizan a través de un subconjunto de markdo
 
 Cuando el agente tiene un bloque [`notes`](agent-yaml.md#notas), la página **Memory** del menú (`<path>/memory`) muestra dos listas, *About you* y *About the agent*, cuánto llena cada una (caracteres del límite y unos tokens aproximados que añade a cada conversación) y las notas con sus id. Añadir, editar en el sitio y quitar funcionan con tus propias notas. La página y el chat de terminal comparten la misma base de datos, así que una nota añadida en uno aparece en el otro.
 
-- *About you* pertenece a la misma identidad que tus conversaciones: tu cuenta con [`users`](#usuarios-e-inicio-de-sesión), o el espacio compartido sin cuentas.
+- *About you* pertenece a la misma identidad que tus conversaciones: tu [cuenta](#cuentas), o el espacio compartido sin cuentas.
 - *About the agent* la comparte todo el que usa el agente, sea cual sea el agente o la persona que habla. Cualquiera puede añadir o editar una; quitar una (o vaciar la lista) requiere un admin, y `/notes/remove` responde `403` a los demás.
 - Sin bloque `notes` el menú no tiene página Memory y las rutas responden `404`: `capabilities.notes` de `GET /agent` lo indica.
 

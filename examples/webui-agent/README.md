@@ -1,6 +1,6 @@
 # webui-agent
 
-An agent reachable through BxAgents' web app: a left menu with thirteen pages (chat, conversations, routines, registry, connectors, memory, vault, settings and, for admins, agent, gateways, logs, access, data), generated for free from a `gateways/*` entry with `exposes: "webui"`.
+An agent reachable through BxAgents' web app: a left menu with a page for everything (chat, conversations, routines, registry, connectors, memory, vault, settings and, for admins, the agent, gateways, logs, access, data and more), generated for free from a `gateways/*` entry with `exposes: "webui"`.
 
 ```bash
 bxAgents build
@@ -22,6 +22,6 @@ bxAgents build
 bxAgents serve --port=8080
 ```
 
-A call without the matching key gets a 401 and the page opens its **Password** form by itself. Type `a-real-secret` and choose **Save**; the browser keeps it in `localStorage` until you choose **Forget it**. The form is also behind the key button in the header. For people with their own accounts, declare `users` on the entry instead.
+A call without the matching key gets a 401 and the page opens its **Password** form by itself. Type `a-real-secret` and choose **Save**; the browser keeps it in `localStorage` until you choose **Forget it**. The form is also behind the key button in the header. For a person each, set `accounts : true` on the entry instead.
 
 The app is a full client: a conversation sidebar backed by a real SQLite store, streaming with reasoning and tool-call disclosures, human-in-the-loop approvals, steer-while-streaming, compaction, and server-side theming. See [The web app](../../docs/conventions/web-ui.md) for the full picture, and its [What is not here yet](../../docs/conventions/web-ui.md#what-is-not-here-yet) section for the real gaps.

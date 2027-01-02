@@ -12,7 +12,7 @@ BxAgents is a BoxLang module. It needs two things on the machine that runs it:
 
 1. A [BoxLang](https://www.boxlang.io) runtime.
 2. BxAgents itself, which bundles everything else it needs (`bx-ai`, `bx-sqlite`,
-   `bx-ftp`, `bx-mail`, `bx-yaml`, `bx-markdown`, and ColdBox with its modules for the
+   `bx-ftp`, `bx-mail`, `bx-yaml`, `bx-markdown`, `bx-password-encrypt`, and ColdBox with its modules for the
    apps it generates). BoxLang **1.18.0 or later** is required.
 
 ::: stepper
@@ -35,7 +35,7 @@ bxAgents --version
 bxAgents --help
 ```
 
-`--help` lists all 29 verbs (`new`, `add`, `build`, `test`, `serve`, `chat`, `invoke`, `package`, `deploy`, `inspect`, `clean`, `hash-password`, `token`, `users`, `notes`, `vault`, `connect`, `connectors`, `sessions`, `routines`, `stats`, `models`, `doctor`, `skills`, `extensions`, `data`, `logs`, `backup`, `restore`) with a one-line summary of each. You'll use most of them in this course.
+`--help` lists all 32 verbs (`new`, `add`, `build`, `test`, `serve`, `chat`, `invoke`, `package`, `deploy`, `inspect`, `clean`, `bcrypt`, `token`, `embed`, `users`, `notes`, `vault`, `connect`, `connectors`, `sessions`, `routines`, `decide`, `stats`, `models`, `settings`, `doctor`, `skills`, `extensions`, `data`, `logs`, `backup`, `restore`) with a one-line summary of each. You'll use most of them in this course.
 :::
 :::
 

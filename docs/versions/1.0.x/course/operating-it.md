@@ -170,7 +170,7 @@ bxAgents doctor
 0 problem(s), <anything>
 ```
 
-(In this shell it warns that `ACME_ADA_PASSWORD` and `ACME_BO_PASSWORD` are not set: you exported them only for the
+(In this shell it warns that `ACME_ADA_PASSWORD` is not set: you exported it only for the
 server's run in [Who Is Allowed](users-roles-and-tokens.md). That is `doctor` doing its job, naming a variable the
 project needs.)
 

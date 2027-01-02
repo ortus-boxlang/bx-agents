@@ -122,7 +122,7 @@ println( made.token );        // se muestra una vez; el servidor guarda solo una
 client.revokeToken( "ci" );
 ```
 
-La misma lista, creación y revocación están en la pestaña **Tokens** de la página Access de la [app web](../conventions/web-ui.md) (`<path>/access/tokens`, se muestra a los admins en un servidor que lo permite). Un token `chat` recibe `403`. Sin `manageTokens`, las rutas no existen.
+La misma lista, creación y revocación están en la página **Access** de la [app web](../conventions/web-ui.md#access). Un token `chat` recibe `403`. Con cuentas, cada persona crea los suyos en `/account/tokens`. Sin `manageTokens` y sin cuentas, las rutas no existen.
 
 ## Todas las rutas
 
@@ -226,8 +226,22 @@ Todas las rutas cuelgan de `/__bxagents` (o de tu `agentApi.path`). Hay 89 rutas
 
 | Ruta | Quién | Hace |
 |---|---|---|
-| `POST /users/admin` | Admin | Makes an account an admin, or takes that away. |
-| `GET /users` | Admin | The sign-in accounts and whether each is an admin. |
+| `GET /users` | Admin | The accounts: username, name, role, status and last sign-in, never a password. |
+| `POST /users/add` | Admin | Makes an account from a password or a bcrypt hash. The person picks their own when they first sign in. |
+| `POST /users/update` | Admin | Changes the name shown, or whether it is an admin. |
+| `POST /users/status` | Admin | Disables an account, which ends its sessions and runs, or enables it again. |
+| `POST /users/password` | Admin | Sets a new password, which the person replaces at the next sign-in. |
+| `POST /users/unlock` | Admin | Lets an account try again after too many wrong passwords. |
+| `POST /users/delete` | Admin | Deletes an account and everything that is its own. |
+| `GET /account` | Person | The account of whoever is signed in. |
+| `POST /account/update` | Person | Changes the name shown. |
+| `POST /account/password` | Person | Changes the password and ends the other sessions. |
+| `GET /account/tokens` | Person | Their tokens, never a secret. |
+| `POST /account/tokens` | Person | Makes a token that acts as them, for 90 days unless it says otherwise. |
+| `POST /account/tokens/revoke` | Person | Stops one of their tokens. |
+| `POST /account/tokens/revoke-all` | Person | Stops all of them. |
+
+**Person** is somebody signed in to the web page. A token gets `403` there, so a leaked one cannot change a password or make another token.
 
 ### Preferences
 

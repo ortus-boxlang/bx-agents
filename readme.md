@@ -23,7 +23,7 @@ Documentation: **[bxagents.ai](https://bxagents.ai)** (source in [docs/](docs/in
 ## Requirements
 
 - [BoxLang](https://www.boxlang.io) 1.18.0 or later, on Java 21 or later.
-- The module itself: `install-bx-module bx-agents`. It bundles `bx-ai`, `bx-sqlite`, `bx-ftp`, `bx-mail`, `bx-yaml`, `bx-markdown`, ColdBox, `qb`, `cbsecurity`, `cbauth` and `cbmailservices`, so there is nothing else to install.
+- The module itself: `install-bx-module bx-agents`. It bundles `bx-ai`, `bx-sqlite`, `bx-ftp`, `bx-mail`, `bx-yaml`, `bx-markdown`, `bx-password-encrypt`, ColdBox, `qb`, `cbsecurity`, `cbauth` and `cbmailservices`, so there is nothing else to install.
 - `boxlang-miniserver` on your `PATH`, for `serve`, `chat --server` and `invoke --server`. The other verbs do not need it.
 - [CommandBox](https://commandbox.ortusbooks.com) (`box`) only to fetch TestBox for `bxAgents test`. `new` still works without it and prints the command to run later.
 - An API key for the model provider you choose (or use the `mock` provider to try it with none).
@@ -50,19 +50,19 @@ No API key yet? Scaffold with `--model=mock/mock-model` and the agent answers wi
 
 | | |
 |---|---|
-| Web app | A left menu and thirteen pages: Chat, Conversations, Routines, Registry, Connectors, Memory, Vault and Settings for everyone; Agent, Gateways, Logs, Access and Data and backups for admins. Light and dark, phone layout. [Guide](docs/conventions/web-ui.md#the-pages) |
+| Web app | A left menu and eighteen pages: Chat, Conversations, Routines, Registry, Connectors, Memory, Vault and Settings for everyone; Agent, Activity, Decisions, Audit, Gateways, Embeds, Logs, Users, Access and Data and backups for admins, and a profile for each person. Light and dark, phone layout. [Guide](docs/conventions/web-ui.md#the-pages) |
 | Terminal chat | Full screen with a header, a footer, a slash-command menu, `/settings`, notes, sessions, `@file` and picture attachments, a context meter. `--server` starts its own server, `--connect=<url>` joins a deployed one. [Guide](docs/guides/terminal-ui.md) |
 | API | One HTTP API at `/__bxagents` with an OpenAPI document and a BoxLang client. [Guide](docs/guides/agent-api.md) |
 | Gateways | Slack, Telegram, Discord, Teams, WhatsApp, Twilio SMS, GitHub, Signal and email, plus `http`, `cli` and `mock`; an agent can also be exposed as a REST path or an MCP server. [Gateways](docs/conventions/gateways/index.md) |
 | Routines and reports | People ask, the agent creates a routine, a heartbeat runs it, reports are saved and can be sent to a gateway chat. Developers write [schedules](docs/conventions/schedules.md) too. [Routines](docs/conventions/routines.md) |
 | Vault and connectors | API keys sealed in the database and never shown to the model, per person if you like; a catalog of connectors and per-person OAuth sign-in for MCP servers. [Vault](docs/conventions/vault.md), [Connectors](docs/conventions/connectors.md), [Connect](docs/conventions/connect.md) |
 | Settings in layers | The person who installs an agent can override its settings from `~/.bxagents/Agent.yml` (every agent) or `~/.bxagents/<agent>/Agent.yml` (one agent). [Layered settings](docs/conventions/layered-settings.md) |
-| Access | Access tokens for the API, and users with admin and member roles for the web app. [`agentApi`](docs/conventions/agent-bx.md#agentapi) |
+| Access | Accounts for the web app, as admin or member, managed in the browser or the terminal; access tokens for the API, of a person or of a service. [Accounts](docs/conventions/web-ui.md#accounts), [`agentApi`](docs/conventions/agent-bx.md#agentapi) |
 | Data and backups | One data home per agent (`~/.bxagents/<name>/` by default) with chat database, files, skills and volumes; `backup` and `restore`. [Data](docs/conventions/data.md) |
 | Extend and test | [Sub-agents](docs/conventions/subagents.md), [skills](docs/conventions/skills.md), [interceptors](docs/conventions/interceptors.md), [extensions](docs/conventions/extensions.md), and specs that run with `mockResponses()` and no API key. [Testing](docs/conventions/testing.md) |
 | Ship | `bxAgents package` makes a `.bxa`; `deploy` targets local, SSH, FTP, SFTP, Docker and DigitalOcean. [Deploy](docs/conventions/deploy.md) |
 
-Live counts of verbs, slash commands, API routes, pages, gateway types, starters, connectors, skills, deploy targets, examples and lessons come from `python3 tools/docs-counts.py`; at the time of writing that is 32 verbs, 37 slash commands, 91 API routes, 15 pages, 12 gateway types, 8 starters, 7 connectors, 6 shipped skills, 6 deploy targets, 20 examples and 20 lessons.
+Live counts of verbs, slash commands, API routes, pages, gateway types, starters, connectors, skills, deploy targets, examples and lessons come from `python3 tools/docs-counts.py`; at the time of writing that is 32 verbs, 37 slash commands, 115 API routes, 19 pages, 12 gateway types, 8 starters, 38 connectors, 6 shipped skills, 6 deploy targets, 21 examples and 29 lessons.
 
 ## See it
 
@@ -90,7 +90,7 @@ The recordings and screenshots come from a demo project and a scripted stand-in 
 | `package`, `deploy` | Make a `.bxa`; deploy it to a target |
 | `sessions`, `notes`, `routines` | Conversations, notes and routines of an agent |
 | `vault`, `connect`, `connectors` | Sealed secrets, connector and MCP sign-in, the connector catalog |
-| `token`, `users`, `hash-password` | Access tokens, web app sign-in accounts and roles, password hashes |
+| `token`, `users`, `bcrypt` | Access tokens, the accounts of the web app, password hashes |
 | `data`, `backup`, `restore`, `logs`, `stats` | The data home, backups, logs, token usage |
 | `skills`, `extensions` | Skills from the registry; chat extensions |
 

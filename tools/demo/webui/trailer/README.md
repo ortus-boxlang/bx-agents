@@ -5,7 +5,7 @@ Everything runs offline: the model is scripted (`../../fakellm.bxs` with `model.
 
 | File | What it does |
 | --- | --- |
-| `project/` | The demo agent: two profiles, two sub-agents (`researcher`, `writer`), two skills, gateways, routines on, usage on, and a web UI with three accounts (`ada` is an admin, `grace` and `linus` are members; the password is `demo-password`) |
+| `project/` | The demo agent: two profiles, two sub-agents (`researcher`, `writer`), two skills, gateways, routines on, usage on, and a web UI with accounts (`ada` is the first admin, password `demo-password`; step 2 adds `grace` and `linus`) |
 | `model.json` | The scripted answers, including a tool call that needs an approval |
 | `seed.js` | Fills the app so every page looks lived in: 30 conversations (some with the sub-agents), notes, vault entries, routines with a report, tokens and a backup |
 | `scenes.json` | One entry per scene: the id, the narration (`text`), the caption on the picture and the actions the capture performs (`page`) |
@@ -30,7 +30,11 @@ In `scenes.json`, `card: true` with `seconds` makes a scene with no voice; `gap`
    boxlang ../../fakellm.bxs --port=8080 --script=$PWD/model.json
    ```
    The skills are copied into the data home so they show in the Registry as the agent's own.
-2. `NODE_PATH=$(npm root -g) node seed.js --url=http://127.0.0.1:8791`
+2. Add two members, then fill the app:
+   ```bash
+   node -e 'import( "../../../../ui/scripts/people.mjs" ).then( ( m ) => m.addPeople( "http://127.0.0.1:8791/chat", [ { username: "grace", displayName: "Grace Hopper" }, { username: "linus", displayName: "Linus Torvalds" } ] ) )'
+   NODE_PATH=$(npm root -g) node seed.js --url=http://127.0.0.1:8791
+   ```
 3. `python3 -m venv venv && venv/bin/pip install kokoro-onnx soundfile`, download `kokoro-v1.0.onnx` and `voices-v1.0.bin` from the [kokoro-onnx releases](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0), then `venv/bin/python -I narrate.py --out=out --folder=<where the two files are>`
 4. `BXAGENTS=bxAgents URL=http://127.0.0.1:8791 TOKEN=adminsecret ./terminal.sh > out/terminal.txt` (run it in the project folder with the same `BXAGENTS_HOME`)
 5. `NODE_PATH=$(npm root -g) node capture.js --url=http://127.0.0.1:8791 --out=out` records the page's own screencast, every frame stamped with the time the browser drew it, and writes `out/picture.mp4` exactly as long as `out/timeline.json` (Playwright's `recordVideo` drifts about 7 percent slow under load, so it is not used)

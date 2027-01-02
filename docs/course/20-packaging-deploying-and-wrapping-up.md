@@ -162,7 +162,7 @@ Nothing in the project changed (`dist/` is output, and `.gitignore` ignores it).
 ## Every verb, in one place
 
 You've now used `new`, `build`, `test`, `chat`, `invoke`, `serve`, `package`, `deploy`,
-`inspect`, `clean` and `hash-password` across this course. The rest, all in the
+`inspect`, `clean` and `bcrypt` across this course. The rest, all in the
 [CLI Reference](../cli-reference.md):
 
 - `add` adds one piece to a project that already exists: a tool, skill, subagent, gateway,

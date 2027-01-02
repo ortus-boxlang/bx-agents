@@ -316,9 +316,9 @@ const overlay = () => {
 			await sleep( 900 );
 			await shot( "token-once" );
 			await at( 0.65 );
-			await go( "#/access/people" );
+			await go( "#/users" );
 			await sleep( 400 );
-			await glide( p.getByRole( "button", { name: /Make an admin/ } ).first() );
+			await glide( p.getByRole( "button", { name: /^Edit/ } ).first() );
 			await shot( "people" );
 		},
 		async data() {

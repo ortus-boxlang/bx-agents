@@ -121,7 +121,7 @@ Package a built project into a .bxa.
 ::: card title="deploy" icon="phosphor-duotone:cloud-arrow-up" href="#deploy"
 Ship to a real deployment target.
 :::
-::: card title="hash-password" icon="phosphor-duotone:key" href="#hash-password"
+::: card title="bcrypt" icon="phosphor-duotone:key" href="#bcrypt"
 Hash a plaintext password for a webui users entry.
 :::
 ::: card title="token" icon="phosphor-duotone:identification-card" href="#token"
@@ -412,9 +412,9 @@ The platforms are the ones the new wizard offers: `telegram`, `slack`, `discord`
 | `--env=<config=NAME,...>` | Chat platforms: which variable holds which credential, for example `botTokenEnvVar=ACME_BOT`. Without it the usual names are used (`SLACK_BOT_TOKEN`, ...). Only names go in the gateway file; an empty stub for each goes in `.env`. |
 | `--policy=queue\|reject\|steer\|interrupt` | Chat platforms: what to do with a message that arrives while the agent is still answering. Written to Agent.yml's `gatewaySession` unless it is the default `queue`. |
 | `--path=<path>` | `web` and `api`: where it is served (`/chat` and `/api/chat` by default). A path another gateway uses is refused. |
-| `--auth=open\|key\|users` | `web`: anyone who can reach it, a random shared key kept in `.env` as `CHAT_UI_API_KEY`, or named users. Default `key`. |
+| `--auth=open\|key\|accounts` | `web`: anyone who can reach it, a random shared key kept in `.env` as `CHAT_UI_API_KEY`, or an account per person. Default `key`. |
 | `--profiles=a,b` | `web`: the project's profiles people can pick in the chat (see [Choosing the model](conventions/web-ui.md#choosing-the-model)). Asked only when the project has profiles; none keeps the page on the agent's own model. |
-| `--users=<name:hash,...>` | `web` with `users`: each hash comes from `bxAgents hash-password`. A password is never taken as a flag; at a terminal you type it, hidden, and only its hash is stored. |
+| `--admin=<name:hash>` | `web` with `--auth=accounts`: the first admin, with a hash from `bxAgents bcrypt`. A password is never taken as a flag; at a terminal you type it, hidden, and only its hash is stored. Without it, the first admin is made with `bxAgents users add --admin` or on the setup page. |
 
 After a chat platform is added, the output lists the steps that happen outside the project (creating the bot, a public address, a daemon) and which `.env` variables to fill in; `bxAgents doctor` reports any that are still not set. The HTTP API route has no authentication unless `agentApi.tokenEnvVar` is set in `Agent.yml`.
 

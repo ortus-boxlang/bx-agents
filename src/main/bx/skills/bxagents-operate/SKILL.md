@@ -51,7 +51,7 @@ bxAgents token revoke --name=laptop
 
 Run `token` where the database is, or set `BXAGENTS_DB` to the file the app uses. Revoking applies at once. Put HTTPS in front of any server a token travels to. Chat against it with `bxAgents chat --connect=<url> --token=<token>`.
 
-Web page accounts: `bxAgents users list`, `users admin --name=ada`, `users member --name=ada`. Passwords are hashed with `bxAgents hash-password --password=...`.
+Web page accounts (`accounts : true` on the `webui` entry): `bxAgents users list`, `users add --name=ada [--admin]`, `users update --name=ada --admin=false`, `users password|disable|enable|unlock|delete --name=ada`. Passwords are asked for, hidden, or given as a hash from `bxAgents bcrypt` with `--passwordHash`. A token that acts as a person: `bxAgents token create --name=laptop --user=ada` (90 days).
 
 ## The data home
 
