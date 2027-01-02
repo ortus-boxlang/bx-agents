@@ -1,0 +1,41 @@
+/**
+ * The routines of a project as the terminal and the `routines` verb see them: the person's own Agent.yml counts, as it does
+ * for the build.
+ */
+class extends="testbox.system.BaseSpec" {
+
+	function run() {
+		describe( "routines.ProjectRoutines", function() {
+
+			beforeEach( function() {
+				variables.dir = replace( createTempDirectory( prefix = "bxagents-projectroutines-" ), "\", "/", "all" );
+				// a name of its own, so its data home (~/.bxagents/<name>, in the run's temporary home) is shared with nothing
+				variables.agentName = "routines-" & lCase( createUUID() );
+				variables.home = replace( createObject( "java", "java.lang.System" ).getProperty( "user.home" ), "\", "/", "all" ) & "/.bxagents/" & agentName;
+				fileWrite( dir & "/Agent.yml", "name: " & agentName & char( 10 ) & "model: mock/mock-model" & char( 10 ) );
+				fileWrite( dir & "/instructions.md", "Be helpful." );
+			} );
+
+			afterEach( function() {
+				for ( var folder in [ dir, home ] ) {
+					if ( directoryExists( folder ) ) {
+						directoryDelete( folder, true );
+					}
+				}
+			} );
+
+			it( "has none when nobody turned routines on", function() {
+				expect( isNull( new bxagents.models.routines.ProjectRoutines().managerFor( dir ) ) ).toBeTrue();
+			} );
+
+			it( "is on when only the person's own Agent.yml turns routines on", function() {
+				directoryCreate( home, true, true );
+				fileWrite( home & "/Agent.yml", "routines:" & char( 10 ) & "  enabled: true" & char( 10 ) );
+
+				expect( isNull( new bxagents.models.routines.ProjectRoutines().managerFor( dir ) ) ).toBeFalse();
+			} );
+
+		} );
+	}
+
+}

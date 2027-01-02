@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **Fixed: `routines` and `connect` read your own `Agent.yml`.** `routines.enabled: true` or an MCP server set only in `~/.bxagents` was ignored by `bxAgents routines`, `bxAgents connect` and the terminal chat's `/connect`.
 - **Fixed: the chat page no longer scrolls sideways** once a conversation has started on a narrow window.
 - **Fixed: Audit and Decisions > Review name an account by its username** instead of its id.
 - **Fixed: Activity shows the sub-agent's model** for a run the router handed over.
