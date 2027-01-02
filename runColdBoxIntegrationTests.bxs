@@ -955,7 +955,8 @@ try {
 		throw( type = "BxAgents.NotesNotServed", message = "Adding notes failed (HTTP #issuedMine.status# and #issuedShared.status#): #left( issuedMine.body, 200 )# #left( issuedShared.body, 200 )#" )
 	}
 	issuedList = jsonDeserialize( issuedCall( "GET", "/notes", goodToken ).body )
-	if ( issuedList.user.owner != "laptop" || issuedList.user.notes.len() != 1 || issuedList.agent.notes.len() != 1 ) {
+	// the owner says it is a token, so one named like an account is never that person
+	if ( issuedList.user.owner != "token:laptop" || issuedList.user.notes.len() != 1 || issuedList.agent.notes.len() != 1 ) {
 		throw( type = "BxAgents.NotesNotScoped", message = "The notes are not kept per caller: #jsonSerialize( issuedList )#" )
 	}
 	// someone else does not see the user notes of laptop, but sees the agent's
