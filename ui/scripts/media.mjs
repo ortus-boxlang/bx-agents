@@ -35,7 +35,7 @@ if ( process.argv.includes( "--sign-in" ) || !fs.existsSync( storageState ) ) {
 	const page = await browser.newPage();
 	await page.goto( base + "login.html" );
 	await page.fill( "input[name=username]", "ada" );
-	await page.fill( "input[type=password]", "demo-pass" );
+	await page.fill( "input[type=password]", "demo-password" );
 	await Promise.all( [
 		page.waitForNavigation(),
 		page.keyboard.press( "Enter" )

@@ -53,7 +53,7 @@ npm run dev        # el agente de desarrollo, su modelo y el servidor de desarro
 npm run stack      # solo el agente de desarrollo y su modelo, con el build de scripts y estilos (ejecuta antes `npm run build`)
 ```
 
-La app está en http://127.0.0.1:8780/chat. Entra como `ada` (admin) o `bob` (miembro), contraseña `demo-pass`.
+La app está en http://127.0.0.1:8780/chat. Entra como `ada` (admin) o `bob` (miembro), contraseña `demo-password`.
 
 En `npm run dev` un cambio en una vista o un layout se ve al recargar, y un cambio en el Sass o en un script recarga la página solo. Un cambio en un handler, un modelo o `ModuleConfig.bx` necesita reiniciar el stack (Ctrl+C y `npm run dev` otra vez). `npm run dev -- --no-build` arranca sin volver a compilar el agente.
 

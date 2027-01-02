@@ -15,6 +15,7 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { addPeople } from "./people.mjs";
 
 const ui = path.resolve( path.dirname( fileURLToPath( import.meta.url ) ), ".." );
 const repo = path.resolve( ui, ".." );
@@ -153,11 +154,15 @@ try {
 	] ) );
 	await waitFor( url + "/chat/", 240 );
 	console.log( "[docs-shots] seeding" );
+	await addPeople( url + "/chat", [
+		{ username: "grace", displayName: "Grace Hopper" },
+		{ username: "linus", displayName: "Linus Torvalds" }
+	] );
 	if ( node( path.join( demo, "trailer/seed.js" ), [ "--url=" + url ] ) !== 0 ) {
 		throw new Error( "the seed failed" );
 	}
 	if ( pass.includes( "--keep" ) ) {
-		console.log( "[docs-shots] kept running at " + url + "/chat (ada, demo-pass). Ctrl+C stops it." );
+		console.log( "[docs-shots] kept running at " + url + "/chat (ada, demo-password). Ctrl+C stops it." );
 		await new Promise( () => {} );
 	}
 	console.log( "[docs-shots] taking the shots" );

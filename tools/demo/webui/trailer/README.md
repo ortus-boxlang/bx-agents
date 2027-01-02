@@ -5,7 +5,7 @@ Everything runs offline: the model is scripted (`../../fakellm.bxs` with `model.
 
 | File | What it does |
 | --- | --- |
-| `project/` | The demo agent: two profiles, two sub-agents (`researcher`, `writer`), two skills, gateways, routines on, usage on, and a web UI with three accounts (`ada` is an admin, `grace` and `linus` are members; the password is `demo-pass`) |
+| `project/` | The demo agent: two profiles, two sub-agents (`researcher`, `writer`), two skills, gateways, routines on, usage on, and a web UI with three accounts (`ada` is an admin, `grace` and `linus` are members; the password is `demo-password`) |
 | `model.json` | The scripted answers, including a tool call that needs an approval |
 | `seed.js` | Fills the app so every page looks lived in: 30 conversations (some with the sub-agents), notes, vault entries, routines with a report, tokens and a backup |
 | `scenes.json` | One entry per scene: the id, the narration (`text`), the caption on the picture and the actions the capture performs (`page`) |

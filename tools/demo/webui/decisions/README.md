@@ -6,7 +6,7 @@ The voice, music and mix are those of the [web UI trailer](../trailer/README.md)
 
 | File | What it does |
 | --- | --- |
-| `project/` | The demo agent: two profiles, a `billing` sub-agent, the router, the guard, a refund tool, and a web UI account `ada` (password `demo-pass`) |
+| `project/` | The demo agent: two profiles, a `billing` sub-agent, the router, the guard, a refund tool, and a web UI account `ada` (password `demo-password`) |
 | `model.json` | The scripted chat answers |
 | `scenes.json` | One entry per scene: narration and caption |
 | `capture.js` | Records the scenes with Playwright; writes `out/picture.mp4` and `out/timeline.json` |

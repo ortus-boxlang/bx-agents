@@ -1,0 +1,41 @@
+<!--- Users (admin): the accounts people sign in with, and adding, changing, disabling and deleting them. State and actions:
+      usersPage (resources/assets/js/components/admin/UsersPage.js). Who is looking comes from the session as data. --->
+<bx:output>
+<div class="pg" x-data="usersPage" data-me="#encodeForHTML( prc.user.username )#">
+	#view( view = "_components/ui/page-head", module = "bxagentsui", args = {
+		title   : "Users",
+		note    : "The people who can sign in. An admin sees the admin pages and everyone's routines.",
+		actions : '<button type="button" class="btn primary" id="addUser" @click="ask( ''add'' )">' & view( view = "_components/ui/icon", module = "bxagentsui", args = { name : "plus" } ) & ' Add a user</button>'
+	} )#
+	<p class="pg-error" role="alert" x-show="failed" x-text="failed" x-cloak></p>
+	<div class="tbl-wrap" tabindex="0" role="region" aria-label="Table" x-show="users.length" x-cloak>
+		<table>
+			<caption class="visually-hidden">Users</caption>
+			<thead><tr><th scope="col">User</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Last sign-in</th><th scope="col">Actions</th></tr></thead>
+			<tbody>
+				<template x-for="user in users" :key="user.id">
+					<tr>
+						<td>
+							<strong x-text="user.displayName || user.username"></strong>
+							<div class="pg-note" x-text="user.username + ( isMe( user ) ? ' (you)' : '' )"></div>
+						</td>
+						<td><span class="chip" :class="user.admin ? 'ok' : ''"><svg class="i" aria-hidden="true"><use :href="user.admin ? '##i-shield-check' : '##i-user'"/></svg><span x-text="user.admin ? 'Admin' : 'Member'"></span></span></td>
+						<td><span class="chip" :class="stateOf( user ).kind" :title="stateOf( user ).why" x-text="stateOf( user ).label"></span></td>
+						<td x-text="user.lastSignInAt ? $fmt.stampText( user.lastSignInAt ) : 'Never'"></td>
+						<td>
+							<div class="pg-actions nowrap">
+								<button type="button" class="btn icon" title="Edit" :aria-label="'Edit ' + user.username" @click="ask( 'edit', user )">#view( view = "_components/ui/icon", module = "bxagentsui", args = { name : "pencil-simple" } )#</button>
+								<button type="button" class="btn icon" title="New password" x-show="!isMe( user )" :aria-label="'New password for ' + user.username" @click="ask( 'password', user )">#view( view = "_components/ui/icon", module = "bxagentsui", args = { name : "key" } )#</button>
+								<button type="button" class="btn icon" title="Unlock" x-show="user.locked" :aria-label="'Unlock ' + user.username" @click="unlock( user )">#view( view = "_components/ui/icon", module = "bxagentsui", args = { name : "lock-key-open" } )#</button>
+								<button type="button" class="btn icon" x-show="!isMe( user )" :title="user.active ? 'Disable' : 'Enable'" :aria-label="( user.active ? 'Disable ' : 'Enable ' ) + user.username" @click="setActive( user )"><svg class="i" aria-hidden="true"><use :href="user.active ? '##i-pause' : '##i-play'"/></svg></button>
+								<button type="button" class="btn icon danger" title="Delete" x-show="!isMe( user )" :aria-label="'Delete ' + user.username" @click="remove( user )">#view( view = "_components/ui/icon", module = "bxagentsui", args = { name : "trash" } )#</button>
+							</div>
+						</td>
+					</tr>
+				</template>
+			</tbody>
+		</table>
+	</div>
+	#view( view = "_components/ui/modal", module = "bxagentsui", args = { titleExpression : "formTitle()", open : "formOpen", contentView : "users/_form", icon : "user" } )#
+</div>
+</bx:output>

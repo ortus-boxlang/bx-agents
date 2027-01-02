@@ -27,7 +27,7 @@ const sleep = ms => new Promise( r => setTimeout( r, ms ) );
 	const signIn = await browser.newPage();
 	await signIn.goto( app + "/login" );
 	await signIn.fill( "input[name=username]", "ada" );
-	await signIn.fill( "input[name=password]", "demo-pass" );
+	await signIn.fill( "input[name=password]", "demo-password" );
 	await Promise.all( [ signIn.waitForNavigation(), signIn.click( "button[type=submit]" ) ] );
 	const state = await signIn.context().storageState();
 	const api = ( route, body ) => signIn.evaluate( async ( [ route, body ] ) => {

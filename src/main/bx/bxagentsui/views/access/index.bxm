@@ -1,14 +1,9 @@
-<!--- Access (admin): tokens for the API, and the people who can sign in. State and actions: accessPage
-      (resources/assets/js/components/admin/AccessPage.js). The tab comes from the address as data. --->
+<!--- Access (admin): the tokens for the API, everyone's and those that belong to nobody. State and actions: accessPage
+      (resources/assets/js/components/admin/AccessPage.js). --->
 <bx:output>
-<div class="pg" x-data="accessPage" data-tab="#encodeForHTML( prc.access.tab )#">
-	#view( view = "_components/ui/page-head", module = "bxagentsui", args = { title : "Access", note : "Who and what can use this agent: access tokens for the API, and the accounts that can sign in." } )#
-	#view( view = "_components/ui/tabs", module = "bxagentsui", args = {
-		label : "Access",
-		model : "tab",
-		tabs  : [ { id : "tokens", label : "Tokens", icon : "key" }, { id : "people", label : "People", icon : "users" } ]
-	} )#
-	<div x-show="tab === 'tokens'">#view( view = "access/_tokens", module = "bxagentsui" )#</div>
-	<div x-show="tab === 'people'" x-cloak>#view( view = "access/_people", module = "bxagentsui" )#</div>
+<div class="pg" x-data="accessPage">
+	#view( view = "_components/ui/page-head", module = "bxagentsui", args = { title : "Access", note : "What can call this agent's API: service tokens, which belong to nobody, and the tokens people made for themselves." } )#
+	<p class="pg-note" x-show="!loading && !failed && !canMake" x-cloak>This server does not make service tokens from here. Turn on agentApi.manageTokens in Agent.yml, or use bxAgents token create.</p>
+	#view( view = "_components/app/tokens", module = "bxagentsui", args = { title : "Make a service token", note : "For a script or another system. People make their own on their profile.", owners : true, admin : "true", lasts : "Lasts (90d), empty for ever" } )#
 </div>
 </bx:output>

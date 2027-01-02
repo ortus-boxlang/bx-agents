@@ -15,6 +15,7 @@ const PAGES = [
 	"agent",
 	"gateways",
 	"logs",
+	"users",
 	"access",
 	"data"
 ];

@@ -645,7 +645,7 @@ npm run build   # builds only the web app, into src/main/bx/bxagentsui/includes/
 npm run e2e     # the browser tests (Playwright)
 ```
 
-The dev agent is at http://127.0.0.1:8780/chat (`ada` or `bob`, password `demo-pass`). A built agent gets the build the module shipped with, so a change to a script or a style reaches it once `./gradlew shadowJar` has run (it builds the web app first). Building this repository needs Java and Node 24. [Work on the web app](../guides/ui-development.md) is the full guide: the layout, the conventions, adding a page, the linters and the tests.
+The dev agent is at http://127.0.0.1:8780/chat (`ada` or `bob`, password `demo-password`). A built agent gets the build the module shipped with, so a change to a script or a style reaches it once `./gradlew shadowJar` has run (it builds the web app first). Building this repository needs Java and Node 24. [Work on the web app](../guides/ui-development.md) is the full guide: the layout, the conventions, adding a page, the linters and the tests.
 
 ## What is not here yet
 

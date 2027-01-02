@@ -7,45 +7,37 @@ import { test, expect } from "./support.js";
 const APP = "/chat";
 
 test.describe( "Access", () => {
-	test( "opens People when this server does not manage tokens, and keeps the tab in the address", async( { page, errors } ) => {
+	test( "shows everyone's tokens, and says so when service tokens are not made here", async( { page, errors } ) => {
 		await page.goto( APP + "/access" );
-		await expect( page.getByRole( "list", { name: "People" } ).getByText( "Ada Lovelace" ) ).toBeVisible();
-		await expect( page.getByRole( "button", { name: "Make an admin: bob" } ) ).toBeVisible();
-		await page.getByRole( "tab", { name: "Tokens" } ).click();
-		await expect( page ).toHaveURL( /\/access\/tokens$/ );
-		await expect( page.getByText( "This server does not manage tokens from here." ) ).toBeVisible();
+		await expect( page.getByText( "This server does not make service tokens from here." ) ).toBeVisible();
+		await expect( page.getByRole( "button", { name: "Make a token" } ) ).toBeHidden();
 		expect( errors ).toEqual( [] );
 	} );
 
 	test( "makes a token, shows it once, and asks before a revoke", async( { page } ) => {
-		let tokens = [ { name: "ci", status: "active", scope: "chat", lastUsedAt: "" } ];
-		await page.route( "**/__bxagents/agent", async route => {
-			const res = await route.fetch();
-			const body = await res.json();
-			body.capabilities.tokens = true;
-			await route.fulfill( { response: res, json: body } );
-		} );
+		let tokens = [ { name: "ci", owner: "", status: "active", scope: "chat", lastUsedAt: "" } ];
 		await page.route( "**/__bxagents/tokens", route => {
 			if ( route.request().method() === "POST" ) {
 				tokens = [
 					...tokens,
-					{ name: "deploy", status: "active", scope: "admin" }
+					{ name: "deploy", owner: "bob", status: "active", scope: "admin" }
 				];
 				return route.fulfill( { json: { success: true, name: "deploy", token: "bxa_secret_once" } } );
 			}
-			return route.fulfill( { json: { success: true, tokens } } );
+			return route.fulfill( { json: { success: true, tokens, canCreate: true } } );
 		} );
 		let revoked = false;
 		await page.route( "**/__bxagents/tokens/revoke", route => {
 			revoked = true;
 			return route.fulfill( { json: { success: true } } );
 		} );
-		await page.goto( APP + "/access/tokens" );
+		await page.goto( APP + "/access" );
 		await page.getByRole( "textbox", { name: "Token name" } ).fill( "deploy" );
 		await page.getByRole( "combobox", { name: "Scope" } ).selectOption( "admin" );
 		await page.getByRole( "button", { name: "Make a token" } ).click();
 		await expect( page.getByText( "bxa_secret_once" ) ).toBeVisible();
 		await expect( page.getByRole( "list", { name: "Tokens" } ).locator( "li" ) ).toHaveCount( 2 );
+		await expect( page.getByRole( "button", { name: "Revoke deploy of bob" } ) ).toBeVisible();
 		await page.getByRole( "button", { name: "Revoke ci" } ).click();
 		await page.locator( "#confirmDialog" ).getByRole( "button", { name: "Cancel" } ).click();
 		expect( revoked ).toBe( false );

@@ -602,7 +602,7 @@ npm run build   # compila solo la app web, en src/main/bx/bxagentsui/includes/bu
 npm run e2e     # las pruebas de navegador (Playwright)
 ```
 
-El agente de desarrollo está en http://127.0.0.1:8780/chat (`ada` o `bob`, contraseña `demo-pass`). Un agente compilado recibe el build con el que se distribuyó el módulo, así que un cambio en un script o un estilo le llega cuando se ejecuta `./gradlew shadowJar` (compila antes la app web). Compilar este repositorio necesita Java y Node 24. [Trabajar en la app web](../guides/ui-development.md) es la guía completa: la estructura, las convenciones, añadir una página, los linters y las pruebas.
+El agente de desarrollo está en http://127.0.0.1:8780/chat (`ada` o `bob`, contraseña `demo-password`). Un agente compilado recibe el build con el que se distribuyó el módulo, así que un cambio en un script o un estilo le llega cuando se ejecuta `./gradlew shadowJar` (compila antes la app web). Compilar este repositorio necesita Java y Node 24. [Trabajar en la app web](../guides/ui-development.md) es la guía completa: la estructura, las convenciones, añadir una página, los linters y las pruebas.
 
 ## What is not here yet
 

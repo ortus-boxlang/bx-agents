@@ -40,7 +40,7 @@ const sleep = ms => new Promise( r => setTimeout( r, ms ) );
 			await sleep( 1500 );
 			await shot( "login" );
 			await p.type( "input[name=username]", "ada", { delay: 120 } );
-			await p.type( "input[name=password]", "demo-pass", { delay: 120 } );
+			await p.type( "input[name=password]", "demo-password", { delay: 120 } );
 			await shot( "login-filled" );
 		},
 		async home() {
