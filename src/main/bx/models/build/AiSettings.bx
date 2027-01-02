@@ -128,6 +128,7 @@ class {
 			}
 		}
 
+		out.append( baseUrlProblems( c.options ?: {}, "#label#: options" ), true )
 		var providerKeys = variables.parser.coreProviders().map( p => p.lcase() )
 		for ( var p in ( c.providers ?: {} ) ) {
 			providerKeys.append( p.lcase() )
@@ -143,6 +144,8 @@ class {
 					out.append( "#label#: providers.#p# has an unknown key [#k#]. Use params and options" )
 				} else if ( !isStruct( c.providers[ p ][ k ] ) ) {
 					out.append( "#label#: providers.#p#.#k# must be a mapping" )
+				} else if ( k == "options" ) {
+					out.append( baseUrlProblems( c.providers[ p ][ k ], "#label#: providers.#p#.options" ), true )
 				}
 			}
 		}
@@ -179,6 +182,9 @@ class {
 				if ( p.keyExists( k ) && !isStruct( p[ k ] ) ) {
 					out.append( "#where#: '#k#' must be a mapping" )
 				}
+			}
+			if ( isStruct( p.options ?: "" ) ) {
+				out.append( baseUrlProblems( p.options, "#where#: options" ), true )
 			}
 			out.append( factProblems( p, where ), true )
 			if ( len( p.provider ?: "" ) && isSimpleValue( p.provider ) && !variables.parser.isKnownProvider( p.provider ) ) {
@@ -340,6 +346,37 @@ class {
 			s[ "image" ] = image
 		}
 		return s
+	}
+
+	/**
+	 * `baseURL` is where bx-ai's openai-compatible provider (a local server such as LM Studio, vLLM or llama.cpp, or a gateway in
+	 * front of one) is reached: bx-ai adds `/chat/completions` and `/embeddings` to it (read from OpenAICompatibleService in bx-ai
+	 * 3.9.0), so it is the address up to and including the version, `http://127.0.0.1:1234/v1`, and not an endpoint. An
+	 * `${env.NAME:default}` value is checked when the app starts, so it passes here.
+	 *
+	 * @options The `options` mapping of the default model, a provider or a profile
+	 * @where Which one, for the message
+	 *
+	 * @return [ problems ]
+	 */
+	private array function baseUrlProblems( required any options, required string where ) {
+		if ( !isStruct( arguments.options ) || !arguments.options.keyExists( "baseURL" ) ) {
+			return []
+		}
+		var address = arguments.options.baseURL
+		if ( !isSimpleValue( address ) || !len( trim( address ) ) ) {
+			return [ "#arguments.where#.baseURL must be an address such as http://127.0.0.1:1234/v1" ]
+		}
+		if ( find( "${", address ) ) {
+			return []
+		}
+		if ( !reFindNoCase( "^https?://[^\s/]+(/\S*)?$", trim( address ) ) ) {
+			return [ "#arguments.where#.baseURL [#address#] is not an address. Write it as http://127.0.0.1:1234/v1" ]
+		}
+		if ( reFindNoCase( "/(chat/completions|embeddings)/?$", trim( address ) ) ) {
+			return [ "#arguments.where#.baseURL [#address#] is an endpoint. bx-ai adds /chat/completions and /embeddings to it, so give the address up to the version: http://127.0.0.1:1234/v1" ]
+		}
+		return []
 	}
 
 	/**

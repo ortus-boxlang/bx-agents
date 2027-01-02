@@ -115,6 +115,17 @@ class {
 	}
 
 	/**
+	 * Where the conventional home of the agent is, whatever chose the one in use: `~/.bxagents/<agent name>`. It is where the
+	 * person's own `Agent.yml` for that agent lives when nothing moved the home, so a tool that only has the agent's name
+	 * can find it without a project (`bxAgents settings --agent=NAME`).
+	 *
+	 * @return The absolute path, with forward slashes and no trailing slash; blank when the home has no agent name
+	 */
+	string function conventionalPath() {
+		return len( variables.agentName ) ? variables.userHome & "/" & static.CONVENTION_FOLDER & "/" & folderName( variables.agentName ) : ""
+	}
+
+	/**
 	 * @path A folder as written in a setting: absolute, starting with ~, or relative to the project
 	 *
 	 * @return The absolute path it stands for, with forward slashes

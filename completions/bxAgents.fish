@@ -44,6 +44,7 @@ for cmd in bxAgents bxagents
     complete -c $cmd -n __bxagents_needs_verb -a 'routines' -d 'Manage scheduled work and reports'
     complete -c $cmd -n __bxagents_needs_verb -a 'serve' -d 'Start the HTTP server'
     complete -c $cmd -n __bxagents_needs_verb -a 'sessions' -d 'Manage conversations and transcripts'
+    complete -c $cmd -n __bxagents_needs_verb -a 'settings' -d 'Read and change an agent\'s settings'
     complete -c $cmd -n __bxagents_needs_verb -a 'skills' -d 'Find and install skills from the registry'
     complete -c $cmd -n __bxagents_needs_verb -a 'stats' -d 'View model calls and token usage'
     complete -c $cmd -n __bxagents_needs_verb -a 'test' -d 'Run project tests'
@@ -286,6 +287,10 @@ for cmd in bxAgents bxagents
     complete -c $cmd -n '__bxagents_using_verb sessions' -l q -x
     complete -c $cmd -n '__bxagents_using_verb sessions' -l session -x
     complete -c $cmd -n '__bxagents_using_verb sessions' -l user -x
+    complete -c $cmd -n '__bxagents_using_verb settings' -l agent -x
+    complete -c $cmd -n '__bxagents_using_verb settings' -l projectRoot -x -a '(__fish_complete_directories)'
+    complete -c $cmd -n '__bxagents_using_verb settings' -l value -x
+    complete -c $cmd -n '__bxagents_using_verb settings' -a '(__fish_complete_directories)'
     complete -c $cmd -n '__bxagents_using_verb skills' -l dry-run
     complete -c $cmd -n '__bxagents_using_verb skills' -l json
     complete -c $cmd -n '__bxagents_using_verb skills' -l limit -x
@@ -314,5 +319,5 @@ for cmd in bxAgents bxagents
     complete -c $cmd -n '__bxagents_using_verb vault' -l scope -x
     complete -c $cmd -n '__bxagents_using_verb vault' -l user -x
     complete -c $cmd -n '__bxagents_using_verb vault' -a '(__fish_complete_directories)'
-    complete -c $cmd -n '__bxagents_using_verb help' -a 'add backup build chat clean connect connectors data decide deploy doctor embed extensions hash-password inspect invoke logs models new notes package restore routines serve sessions skills stats test token users vault help'
+    complete -c $cmd -n '__bxagents_using_verb help' -a 'add backup build chat clean connect connectors data decide deploy doctor embed extensions hash-password inspect invoke logs models new notes package restore routines serve sessions settings skills stats test token users vault help'
 end

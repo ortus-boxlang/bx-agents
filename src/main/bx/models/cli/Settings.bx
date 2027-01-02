@@ -1,0 +1,335 @@
+/**
+ * `settings` CLI verb - read and change the settings of an agent from a script or another program, without opening an
+ * Agent.yml by hand. It is the non-interactive twin of the chat's `/settings`: the same file writer, the same checks, the
+ * same backups, and `--json` for everything.
+ *
+ *   bxAgents settings list [--agent=NAME] [--global] [--changed] [--json]
+ *   bxAgents settings get KEY [--agent=NAME] [--global] [--json]
+ *   bxAgents settings set KEY VALUE [--agent=NAME] [--global] [--json]     (or --value=VALUE, or --stdin)
+ *   bxAgents settings unset KEY... [--agent=NAME] [--global] [--json]
+ *   bxAgents settings backups [--agent=NAME] [--global] [--json]
+ *   bxAgents settings restore NAME [--agent=NAME] [--global] [--json]
+ *
+ * What is read is what the agent runs with: the project's Agent.yml, then the person's file for every agent, then the
+ * person's file for the agent (SettingsLayers). What is written is one file of the person's: the agent's own
+ * (`~/.bxagents/<agent>/Agent.yml`, or the project's data home) or, with --global, the one for every agent. The project's own
+ * Agent.yml is never written. A value is YAML as it would follow the colon, so `0.7`, `ollama/qwen3`, `[ a, b ]` and `true` all
+ * work, and a value that would make the file invalid, or fail a check the build runs, is refused and the file is left as it was.
+ *
+ * Every write copies the file to `backups/` first (the newest 20 stay). Exit codes: 0 done, 1 used wrongly, 2 refused. With
+ * --json a refusal is `{ "error", "hint" }`. A value is never a secret: a setting under a key that names one is listed as
+ * "(hidden)", and a value that is long or private can be piped with --stdin instead of written on the command line.
+ */
+class extends="BaseVerb" {
+
+	/**
+	 * What this verb is: read by the dispatcher, the help, the completions and the reference page.
+	 */
+	struct function meta() {
+		return {
+			name : "settings",
+			group : "MANAGE YOUR AGENT",
+			position : 6,
+			description : "Read and change an agent's settings",
+			usage : "<action> [key] [value] [options]",
+			actions : [
+				{ name : "list", description : "Every setting the agent runs with, and where each came from." },
+				{ name : "get", description : "One setting, or a whole block, and where it came from." },
+				{ name : "set", description : "Write a setting to the person's file, after a backup." },
+				{ name : "unset", description : "Take settings out of the person's file, after a backup." },
+				{ name : "backups", description : "The copies kept of the person's file." },
+				{ name : "restore", description : "Put a copy back, after a backup of the file as it is." }
+			],
+			options : [
+				{ name : "agent", display : "--agent=<name>", description : "The agent whose own file is read and written (~/.bxagents/<name>/Agent.yml). Without it, the project's agent.", takesValue : true },
+				{ name : "global", description : "Use the person's file for every agent instead of the agent's own." },
+				{ name : "value", display : "--value=<yaml>", description : "The value to set, for one that starts with a dash.", takesValue : true },
+				{ name : "stdin", description : "Read the value to set from standard input." },
+				{ name : "changed", description : "List only what the person's files set, not the project's." },
+				{ name : "json", description : "Print results as JSON." }
+			],
+			examples : [ "settings list --agent=Boxy --json", "settings set params.temperature 0.7 --agent=Boxy", "settings set providers.openai-compatible.options.baseURL http://127.0.0.1:1234/v1 --global", "settings unset params.temperature", "settings restore Agent.yml.20270101-153012" ],
+			note : "Writes only the person's files, never the project's Agent.yml. Use --projectRoot=<dir> for the project to read as the base.",
+			subcommand : true,
+			projectRoot : false
+		}
+	}
+
+	/**
+	 * Runs the action and turns anything that goes wrong into the verb's own answer: exit 1 for wrong use, 2 for a refusal,
+	 * with `{ error, hint }` under --json. The dispatcher's own error line would be plain text with exit 1.
+	 *
+	 * @options What was typed: { projectRoot, _positionals, and each flag }
+	 *
+	 * @return { exitCode, message }
+	 */
+	struct function run( struct options = {} ) {
+		try {
+			return super.run( arguments.options )
+		} catch ( any e ) {
+			var usage = e.type.startsWith( "BxAgents.Usage" ) || e.type == "BxAgents.UnknownSettingsAction" || e.type == "BxAgents.InvalidSettingsTarget"
+			var hint = usage
+				? "See `bxAgents settings --help`."
+				: ( e.type == "BxAgents.InvalidAgentYaml" ? "The file named in the message is not valid. `bxAgents settings backups` lists the copies; `bxAgents settings restore <name>` puts one back." : "Nothing was changed." )
+			var text = e.message
+			if ( ( arguments.options.json ?: false ) == true ) {
+				return { exitCode : usage ? 1 : 2, message : jsonSerialize( { "error" : text, "hint" : hint } ) }
+			}
+			return { exitCode : usage ? 1 : 2, message : "Error: " & text & char( 10 ) & hint }
+		}
+	}
+
+	/**
+	 * What to do with a first word that is not an action.
+	 *
+	 * @action What was typed
+	 */
+	struct function unknownAction( required string action ) {
+		throw( type = "BxAgents.UnknownSettingsAction", message = "`settings` needs one of: list, get, set, unset, backups, restore. Write it as `bxAgents settings list --agent=Boxy`." )
+	}
+
+	function handleList() {
+		var reader = readerFor( target() )
+		var values = reader.values()
+		var sources = reader.sources()
+		if ( isOptionSet( "changed" ) ) {
+			values = values.filter( ( key ) => [ "global", "agent", "flag" ].contains( sources[ key ] ) )
+		}
+		var shown = linkedStruct()
+		var origin = linkedStruct()
+		for ( var key in values.keyArray().sort( "textnocase" ) ) {
+			shown[ key ] = values[ key ]
+			origin[ key ] = sources[ key ]
+		}
+		var found = target()
+		var data = linkedStruct()
+		data[ "file" ] = found.writeFile()
+		data[ "scope" ] = found.scope()
+		data[ "layers" ] = found.layerList().map( layer => ( { "layer" : layer.layer, "path" : layer.path, "exists" : layer.exists } ) )
+		data[ "values" ] = shown
+		data[ "sources" ] = origin
+		data[ "hidden" ] = reader.hiddenPaths()
+		return asJson( data, () => {
+			var rows = shown.keyArray().map( key => padRight( key, 42 ) & padRight( sourceText( shown[ key ] ), 28 ) & origin[ key ] )
+			return ( [ "Settings of #len( found.writeFile() ) ? found.writeFile() : 'the project'#", "", padRight( "KEY", 42 ) & padRight( "VALUE", 28 ) & "FROM" ] ).append( rows, true ).toList( char( 10 ) )
+		} )
+	}
+
+	function handleGet() {
+		var key = wordAfterAction( 1, "`settings get` needs the setting to read, for example `bxAgents settings get params.temperature`." )
+		var reader = readerFor( target() )
+		var found = reader.get( key )
+		var data = linkedStruct()
+		data[ "key" ] = key
+		data[ "value" ] = found.found ? found.value : javacast( "null", 0 )
+		data[ "source" ] = found.found ? reader.sourceOf( key ) : "unset"
+		if ( found.found && found.hidden.len() ) {
+			data[ "hidden" ] = found.hidden
+		}
+		return asJson( data, () => found.found ? sourceText( found.value ) : "#key# is not set." )
+	}
+
+	function handleSet() {
+		var key = wordAfterAction( 1, "`settings set` needs the setting and its value, for example `bxAgents settings set params.temperature 0.7`." )
+		var value = valueToSet()
+		if ( new "models.settings.SettingsReader@bxagents"( target() ).isHidden( key ) ) {
+			// a secret in a file, or on a command line, is what the vault is for
+			throw( type = "BxAgents.InvalidSettings", message = "[#key#] looks like a secret, and settings does not write secrets: they would sit in a file and in the shell history. Keep it in the vault (`bxAgents vault add --name=<NAME> --stdin`) and name it with a setting that ends in Env, such as apiKeyEnv." )
+		}
+		var found = target()
+		var file = found.writeFile()
+		requireFile( file, found )
+		var before = readerFor( found ).merged()
+		var problemsBefore = new "models.settings.SettingsChecks@bxagents"().problems( before )
+		var editor = checkedEditor( found, problemsBefore )
+		var existed = len( editor.valueOf( file, key ) ) > 0
+		var said = editor.set( file, key, value )
+		var data = linkedStruct()
+		data[ "ok" ] = true
+		data[ "key" ] = key
+		data[ "value" ] = value
+		data[ "file" ] = file
+		data[ "scope" ] = found.scope()
+		data[ "action" ] = existed ? "changed" : "added"
+		data[ "backup" ] = len( editor.lastBackup() ) ? editor.lastBackup() : javacast( "null", 0 )
+		data[ "applies" ] = "the next time the agent starts"
+		return asJson( data, said )
+	}
+
+	function handleUnset() {
+		var words = option( "_positionals", [] )
+		if ( words.len() < 2 ) {
+			throw( type = "BxAgents.UsageUnset", message = "`settings unset` needs the settings to take out, for example `bxAgents settings unset params.temperature`." )
+		}
+		var found = target()
+		var file = found.writeFile()
+		requireFile( file, found )
+		var problemsBefore = new "models.settings.SettingsChecks@bxagents"().problems( readerFor( found ).merged() )
+		var removed = []
+		var unchanged = []
+		var backups = []
+		var sentences = []
+		for ( var i = 2; i <= words.len(); i++ ) {
+			// one editor each, so its last backup is this key's
+			var editor = checkedEditor( found, problemsBefore )
+			sentences.append( editor.reset( file, words[ i ] ) )
+			if ( len( editor.lastBackup() ) ) {
+				removed.append( words[ i ] )
+				backups.append( editor.lastBackup() )
+			} else {
+				unchanged.append( words[ i ] )
+			}
+		}
+		var data = linkedStruct()
+		data[ "ok" ] = true
+		data[ "removed" ] = removed
+		data[ "unchanged" ] = unchanged
+		data[ "file" ] = file
+		data[ "scope" ] = found.scope()
+		data[ "backups" ] = backups
+		return asJson( data, sentences.toList( char( 10 ) ) )
+	}
+
+	function handleBackups() {
+		var found = target()
+		var file = found.writeFile()
+		requireFile( file, found )
+		var copies = new "models.settings.SettingsFileEditor@bxagents"().backups( file )
+		var data = linkedStruct()
+		data[ "file" ] = file
+		data[ "backups" ] = copies
+		return asJson( data, () => copies.len()
+			? ( [ "Copies of #file#, newest first:" ] ).append( copies.map( copy => "  " & padRight( copy.name, 36 ) & copy.madeAt ), true ).toList( char( 10 ) )
+			: "There are no copies of #file# yet. One is made before each change." )
+	}
+
+	function handleRestore() {
+		var given = wordAfterAction( 1, "`settings restore` needs the name of a copy, as `bxAgents settings backups` lists it." )
+		var found = target()
+		var file = found.writeFile()
+		requireFile( file, found )
+		var editor = new "models.settings.SettingsFileEditor@bxagents"()
+		var name = getFileFromPath( given )
+		// a path is only accepted when it is a file of this very backups folder
+		if ( name != given && getDirectoryFromPath( given ).replace( "\", "/", "all" ).reReplace( "/+$", "" ) != getDirectoryFromPath( file ).replace( "\", "/", "all" ).reReplace( "/+$", "" ) & "/backups" ) {
+			throw( type = "BxAgents.InvalidSettings", message = "[#given#] is not a copy of #file#. Use a name from `bxAgents settings backups`." )
+		}
+		var said = editor.restore( file, name )
+		var data = linkedStruct()
+		data[ "ok" ] = true
+		data[ "file" ] = file
+		data[ "scope" ] = found.scope()
+		data[ "restored" ] = name
+		data[ "backup" ] = len( editor.lastBackup() ) ? editor.lastBackup() : javacast( "null", 0 )
+		return asJson( data, said )
+	}
+
+	// ----------------------------------------------------------------------------------
+
+	/**
+	 * @return The SettingsTarget for --agent, --global and the project folder
+	 */
+	private any function target() {
+		return new "models.settings.SettingsTarget@bxagents"( projectRoot(), option( "agent", "" ), isOptionSet( "global" ) )
+	}
+
+	/**
+	 * @found A SettingsTarget
+	 *
+	 * @return A SettingsReader with the layers merged
+	 */
+	private any function readerFor( required any found ) {
+		return new "models.settings.SettingsReader@bxagents"( arguments.found ).load()
+	}
+
+	/**
+	 * A SettingsFileEditor that, once a write has made the file valid, merges the layers again and refuses the write when it adds a
+	 * problem the build would report (a baseURL that is not an address, a middleware option of the wrong kind). A problem the
+	 * settings had before is not held against the write.
+	 *
+	 * @found A SettingsTarget
+	 * @problemsBefore The problems of the merged settings as they are now
+	 *
+	 * @return The editor
+	 */
+	private any function checkedEditor( required any found, required array problemsBefore ) {
+		var before = arguments.problemsBefore
+		var target = arguments.found
+		return new "models.settings.SettingsFileEditor@bxagents"().withCheck( ( file ) => {
+			var after = new "models.settings.SettingsChecks@bxagents"().problems( new "models.settings.SettingsReader@bxagents"( target ).load().merged() )
+			var added = after.filter( problem => !before.contains( problem ) )
+			if ( added.len() ) {
+				throw( type = "BxAgents.InvalidSettings", message = added.toList( " " ) )
+			}
+		} )
+	}
+
+	/**
+	 * Says so when there is no file to write: no project and no --agent.
+	 *
+	 * @file The file a write goes to
+	 * @found The SettingsTarget
+	 */
+	private void function requireFile( required string file, required any found ) {
+		if ( !len( arguments.file ) ) {
+			throw( type = "BxAgents.UsageSettingsTarget", message = "There is no agent to keep settings for: this folder has no Agent.yml. Name the agent with --agent=<name>, use --global, or run it in a project folder (or pass --projectRoot=<dir>)." )
+		}
+	}
+
+	/**
+	 * @index Which word after the action: 1 is the first
+	 * @missing What to say when it is not there
+	 *
+	 * @return The word
+	 */
+	private string function wordAfterAction( required numeric index, required string missing ) {
+		var words = option( "_positionals", [] )
+		if ( words.len() < arguments.index + 1 || !len( trim( words[ arguments.index + 1 ] ) ) ) {
+			throw( type = "BxAgents.UsageSettingsWord", message = arguments.missing )
+		}
+		return trim( words[ arguments.index + 1 ] )
+	}
+
+	/**
+	 * The value for `set`: --value=..., the word after the key, or standard input with --stdin (or stdinText for tests).
+	 *
+	 * @return The value as it is written after the colon in the file
+	 */
+	private string function valueToSet() {
+		var words = option( "_positionals", [] )
+		if ( hasOption( "stdinText" ) ) {
+			return trim( variables.options.stdinText )
+		}
+		if ( isOptionSet( "stdin" ) ) {
+			var text = createObject( "java", "java.lang.String" ).init( createObject( "java", "java.lang.System" )[ "in" ].readAllBytes(), "UTF-8" ).reReplace( "[\r\n]+$", "" )
+			if ( !len( text ) ) {
+				throw( type = "BxAgents.UsageSettingsWord", message = "--stdin read nothing. Pipe the value in." )
+			}
+			return text
+		}
+		if ( hasOption( "value" ) && isSimpleValue( option( "value" ) ) && len( trim( option( "value" ) ) ) && option( "value" ) != true ) {
+			return trim( option( "value" ) )
+		}
+		if ( words.len() < 3 || !len( trim( words[ 3 ] ) ) ) {
+			throw( type = "BxAgents.UsageSettingsWord", message = "`settings set` needs a value after the setting, for example `bxAgents settings set params.temperature 0.7`. A value that starts with a dash goes in --value=<value>." )
+		}
+		return trim( words[ 3 ] )
+	}
+
+	/**
+	 * @value A value of the settings
+	 *
+	 * @return It as one line of text
+	 */
+	private string function sourceText( required any value ) {
+		return isSimpleValue( arguments.value ) ? toString( arguments.value ) : jsonSerialize( arguments.value )
+	}
+
+	/**
+	 * @return An empty struct that keeps the order keys were put in, so the JSON reads the same every time
+	 */
+	private struct function linkedStruct() {
+		return structNew( "linked" )
+	}
+
+}

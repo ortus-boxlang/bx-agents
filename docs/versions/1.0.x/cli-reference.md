@@ -1089,6 +1089,87 @@ Uses the last build. Asking makes real provider calls. Nothing you type is store
 
 <!-- /cli:decide -->
 
+### `settings`
+
+Reads and changes an agent's settings from a script, without opening an `Agent.yml`. It is the non-interactive twin of the chat's [`/settings`](guides/terminal-ui.md#settings): the same file writer, the same checks, the same backups, and `--json` for everything. It is how another program (a desktop settings panel, a deploy script) changes an agent without editing its files by hand.
+
+```bash
+bxAgents settings list [--agent=NAME] [--global] [--changed] [--json]
+bxAgents settings get KEY [--agent=NAME] [--global] [--json]
+bxAgents settings set KEY VALUE [--agent=NAME] [--global] [--json]      # or --value=VALUE, or --stdin
+bxAgents settings unset KEY... [--agent=NAME] [--global] [--json]
+bxAgents settings backups [--agent=NAME] [--global] [--json]
+bxAgents settings restore NAME [--agent=NAME] [--global] [--json]
+```
+
+**What is read** is what the agent runs with: the project's `Agent.yml` (from `--projectRoot`, or the folder you are in), then the person's file for every agent (`~/.bxagents/Agent.yml`), then the person's file for the agent (`~/.bxagents/<NAME>/Agent.yml`). See [layered settings](conventions/layered-settings.md). **What is written** is one of the person's files and never the project's: the agent's own (with `--agent=NAME`, or the project's data home when you are in a project folder), or with `--global` the one for every agent. Without `--agent`, and outside a project folder, there is no agent to keep settings for and the command says so (exit 1).
+
+A `KEY` is a name or names joined by dots: `model`, `params.temperature`, `providers.openai-compatible.options.baseURL`. A name can end in `+` or `-` to add to or take out of a list the layer below ([`tools+`](conventions/layered-settings.md)). A `VALUE` is YAML as it would follow the colon: `0.7`, `ollama/qwen3`, `true`, `[ a, b ]`, `"text with: a colon"`. A value that starts with a dash goes in `--value=-1`; a long or private one is piped with `--stdin`. The write changes only that entry and keeps the comments and the order of the file. A block written on one line (`params: { temperature: 0.2 }`) is not edited line by line: the command refuses and says which line to edit.
+
+A write is checked as the build checks it: the file has to be valid YAML with settings that exist, and the merged settings must not gain a problem the build would report (an unknown provider, a `baseURL` that is not an address, a middleware option of the wrong kind). If it does not pass, the file is left as it was and the command exits `2`. A value that looks like a secret is refused too (a key ending in `token`, `secret`, `password`, `apiKey`, `authorization`, `credentials` or `headers`): keep it in the [vault](#vault) and name it with a setting that ends in `Env`. In `list` and `get`, such a value is shown as `(hidden)` and its key is named in `hidden`.
+
+**Every write copies the file first** to `backups/Agent.yml.<yyyyMMdd-HHmmss>` beside it (the newest 20 are kept), the chat's `/settings` too. `backups` lists them, newest first; `restore` puts one back by its name (never a path outside that folder), after backing up the file as it is.
+
+**Exit codes:** `0` done, `1` used wrongly (no action, no key or value, no agent), `2` refused (invalid value or file, a check failed, no such backup). With `--json` a refusal prints `{ "error": "...", "hint": "..." }` and nothing else.
+
+**JSON.** The keys below are the contract; a key may be added, never renamed or removed. Paths are absolute, and a path in `values` is dotted, with a list as one value.
+
+`list` (`values` and `sources` are sorted by key, `--changed` keeps only what the person's files set):
+
+```json
+{
+  "file": "/home/ana/.bxagents/Boxy/Agent.yml",
+  "scope": "agent",
+  "layers": [
+    { "layer": "project", "path": "/opt/boxy/Agent.yml", "exists": true },
+    { "layer": "global", "path": "/home/ana/.bxagents/Agent.yml", "exists": false },
+    { "layer": "agent", "path": "/home/ana/.bxagents/Boxy/Agent.yml", "exists": true }
+  ],
+  "values": { "model": "ollama/qwen3", "params.temperature": 0.7, "tools": [ "now@bxai" ] },
+  "sources": { "model": "project", "params.temperature": "agent", "tools": "project" },
+  "hidden": []
+}
+```
+
+`file` is where a `set` would write and `scope` is `agent` or `global`; with `--global` the `agent` layer is left out. `source` is `project`, `global`, `agent` or `flag`.
+
+`get`: `{ "key": "params.temperature", "value": 0.7, "source": "agent" }`. A block gives the whole block as `value`. A setting nothing sets gives `"value": null, "source": "unset"` and exit `0`. `hidden` (a list of paths) is added when a secret was replaced.
+
+`set`: `{ "ok": true, "key": "params.temperature", "value": "0.7", "file": "...", "scope": "agent", "action": "added", "backup": null, "applies": "the next time the agent starts" }`. `action` is `added` or `changed`, and `backup` is the copy made of the file as it was (`null` when there was no file yet). `value` is the text as written.
+
+`unset`: `{ "ok": true, "removed": [ "params.temperature" ], "unchanged": [ "usage" ], "file": "...", "scope": "agent", "backups": [ "..." ] }`. A block the removal leaves empty is removed too: an empty `params:` would read as `params: ~` and remove the setting below it.
+
+`backups`: `{ "file": "...", "backups": [ { "name": "Agent.yml.20270101-153012", "path": "...", "bytes": 120, "madeAt": "2027-01-01T15:30:12" } ] }`.
+
+`restore`: `{ "ok": true, "file": "...", "scope": "agent", "restored": "Agent.yml.20270101-153012", "backup": "..." }`.
+
+A change applies the next time the agent starts. Settings that the build turns into files (`routines`, `subAgents`, `agentApi`, `gatewaySession`, `data`) need `bxAgents build` as well.
+
+**Usage:** `bxAgents settings <action> [key] [value] [options]`
+
+| Action | What it does |
+|---|---|
+| `list` | Every setting the agent runs with, and where each came from. |
+| `get` | One setting, or a whole block, and where it came from. |
+| `set` | Write a setting to the person's file, after a backup. |
+| `unset` | Take settings out of the person's file, after a backup. |
+| `backups` | The copies kept of the person's file. |
+| `restore` | Put a copy back, after a backup of the file as it is. |
+
+| Option | What it does |
+|---|---|
+| `--agent=<name>` | The agent whose own file is read and written (~/.bxagents/<name>/Agent.yml). Without it, the project's agent. |
+| `--global` | Use the person's file for every agent instead of the agent's own. |
+| `--value=<yaml>` | The value to set, for one that starts with a dash. |
+| `--stdin` | Read the value to set from standard input. |
+| `--changed` | List only what the person's files set, not the project's. |
+| `--json` | Print results as JSON. |
+
+**Examples:** `bxAgents settings list --agent=Boxy --json`, `bxAgents settings set params.temperature 0.7 --agent=Boxy`, `bxAgents settings set providers.openai-compatible.options.baseURL http://127.0.0.1:1234/v1 --global`, `bxAgents settings unset params.temperature`, `bxAgents settings restore Agent.yml.20270101-153012`
+
+Writes only the person's files, never the project's Agent.yml. Use --projectRoot=<dir> for the project to read as the base.
+
+
 ### `routines`
 
 The scheduled [routines](conventions/routines.md) of a project, as the local operator (admin scope, so `--all` lists every owner's). It works on the project's chat database and data home, and needs `routines.enabled: true`.
@@ -1213,6 +1294,43 @@ The report has these sections, in this order. `--section` takes any of the names
 - `--json` is the report itself, not the manifest. The manifest is a plain file at `.build/manifest.json`, described in [The Manifest](manifest.md).
 - `--md=FILE` is the only thing `inspect` ever writes. A relative file is created inside the project.
 - A folder with no `Agent.yml` or `Agent.bx` is an error.
+
+#### The JSON report
+
+`--json` prints one object. This is a stable contract for scripts and for another program such as a desktop settings panel: a key may be added but never renamed or removed, and a value keeps its type. Every top-level key is always present, even when empty (`[]` or `{}`), and `--section` does not narrow the JSON. Key order is not part of the contract.
+
+| Key | Type | What it holds |
+|---|---|---|
+| `project` | object | `root`, `name`, `description`, `definition` (`Agent.yml` or `Agent.bx`), `environment` (the [environment override](conventions/layered-settings.md) in use, `""` for none). |
+| `agent` | object | The root agent node, below. |
+| `ai` | object | `provider`, `model`, `params`, `options`, `providers`, `profiles`, `defaultProfile`, `slots` (the capability defaults) and `keys`: `[ { name, usedBy: [text], set } ]`, the key variables the models need. |
+| `connectors` | object | `mode`, `available: [ { id, name, risk, ways, overridden } ]`, `excluded`, `shadowed`. |
+| `gateways` | array | `{ name, file, kind, summary, path }` for every `gateways/` entry. |
+| `mcpHosted` | array | `{ name, file, description, tools }` for the MCP servers the project hosts. |
+| `interceptors` | array | `{ name, file, scope }`. |
+| `schedule` | object | `present`, and `schedulers: [ { name, file, tasks: [ { name, when, agent } ] } ]`. |
+| `modules` | array | `{ name }`. |
+| `deploy` | array | `{ name, file, target }`. |
+| `env` | array | `{ name, usedBy: [text], set }` for every environment variable the project reads. `set` says whether it is set now. The value is never included. |
+| `validation` | object | `errors` and `warnings`, both arrays of text: what `build` would reject or warn about. |
+| `build` | object | `built`, `manifestVersion`, `generator`, `files`. |
+
+The root agent node, and each entry of its `children` (sub-agents), has:
+
+| Key | Type | What it holds |
+|---|---|---|
+| `id`, `name`, `folder`, `description` | text | Who the agent is, and where it lives, relative to the project. |
+| `model`, `modelSource`, `provider`, `modelId`, `profile`, `apiKeyEnvVar` | text | The model it uses. `modelSource` is `profile`, `slug`, `provider`, `default` or `none`. `apiKeyEnvVar` is the variable's name, never a key. |
+| `definition` | text | `Agent.yml` or `Agent.bx`. |
+| `instructions` | object | `source` (`instructions.md`, `inline`, `code` or `none`) and `chars`. |
+| `tools` | object | `own: [ { name, description, file } ]`, `module` (text, for example `now@bxai`) and `options`. |
+| `skills`, `mcpServers` | array | Skill names, and `{ name, url, env }` with the URL without a user name or query. |
+| `memory`, `checkpointer` | text | The type, `""` for none. |
+| `security`, `classBased` | boolean | The prompt-injection guard is on, and the agent is an `Agent.bx` class. |
+| `gatewaySession`, `agentApi` | object | The agent's `gatewaySession` and `agentApi` settings (`enabled`, `tokenEnvVar`). |
+| `children` | array | The sub-agents, as nodes. |
+
+The same JSON is what [`settings`](#settings) and the desktop panels read alongside `settings list`: `settings` shows what a person can change, `inspect` shows what the project is.
 
 ### `extensions`
 

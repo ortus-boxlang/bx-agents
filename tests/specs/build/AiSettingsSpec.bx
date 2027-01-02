@@ -263,6 +263,37 @@ class extends="testbox.system.BaseSpec" {
 
 			} );
 
+			describe( "baseURL of the openai-compatible provider", function() {
+
+				it( "accepts an address at the provider, the profile and the default options", function() {
+					var c = {
+						provider  : "openai-compatible",
+						model     : "qwen",
+						options   : { baseURL : "http://127.0.0.1:1234/v1" },
+						providers : { "openai-compatible" : { options : { baseURL : "https://gateway.example.com/openai/v1" } } },
+						profiles  : { local : { provider : "openai-compatible", model : "m", options : { baseURL : "http://localhost:8000/v1" } } }
+					};
+					expect( ai.problems( c, "Agent.yml" ) ).toBeEmpty();
+					expect( ai.settings( c ).providers[ "openai-compatible" ].options.baseURL ).toBe( "https://gateway.example.com/openai/v1" );
+				} );
+
+				it( "lets an environment placeholder through, to be checked when the app starts", function() {
+					expect( ai.problems( { providers : { "openai-compatible" : { options : { baseURL : "${env.LLM_URL:http://127.0.0.1:1234/v1}" } } } }, "Agent.yml" ) ).toBeEmpty();
+				} );
+
+				it( "refuses what is not an address, and an endpoint, naming where it was written", function() {
+					var found = ai.problems( {
+						providers : { "openai-compatible" : { options : { baseURL : "localhost:1234" } } },
+						options   : { baseURL : "http://127.0.0.1:1234/v1/chat/completions" },
+						profiles  : { local : { provider : "openai-compatible", options : { baseURL : "" } } }
+					}, "Agent.yml" ).toList( char( 10 ) );
+					expect( found ).toInclude( "providers.openai-compatible.options.baseURL [localhost:1234] is not an address" );
+					expect( found ).toInclude( "options.baseURL [http://127.0.0.1:1234/v1/chat/completions] is an endpoint" );
+					expect( found ).toInclude( "profile [local]: options.baseURL must be an address" );
+				} );
+
+			} );
+
 		} );
 	}
 

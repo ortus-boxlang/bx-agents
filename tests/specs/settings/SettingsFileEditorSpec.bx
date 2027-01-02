@@ -85,6 +85,93 @@ class extends="testbox.system.BaseSpec" {
 				expect( editor.valueOf( file, "usage" ) ).toBe( "" )
 			} );
 
+			describe( "the backup before every write", function() {
+
+				it( "copies the file as it was to backups/ before changing it, and says which", function() {
+					var file = dir & "/Agent.yml"
+					fileWrite( file, "model: a" & nl )
+					editor.set( file, "model", "b" )
+					var made = editor.lastBackup()
+					expect( made ).toMatch( "/backups/Agent\.yml\.\d{8}-\d{6}$" )
+					expect( fileRead( made ) ).toBe( "model: a" & nl )
+					expect( fileRead( file ) ).toBe( "model: b" & nl )
+					expect( editor.backups( file ) ).toHaveLength( 1 )
+				} )
+
+				it( "has nothing to copy when the file is new, and backs up a reset too", function() {
+					var file = dir & "/Agent.yml"
+					editor.set( file, "model", "a" )
+					expect( editor.lastBackup() ).toBe( "" )
+					expect( editor.backups( file ) ).toBeEmpty()
+					editor.reset( file, "model" )
+					expect( fileRead( editor.lastBackup() ) ).toBe( "model: a" & nl )
+				} )
+
+				it( "keeps two writes of the same second apart, newest first", function() {
+					var file = dir & "/Agent.yml"
+					fileWrite( file, "model: a" & nl )
+					editor.set( file, "model", "b" )
+					editor.set( file, "model", "c" )
+					editor.set( file, "model", "d" )
+					var all = editor.backups( file )
+					expect( all ).toHaveLength( 3 )
+					expect( fileRead( all[ 1 ].path ) ).toBe( "model: c" & nl )
+					expect( fileRead( all[ 3 ].path ) ).toBe( "model: a" & nl )
+				} )
+
+				it( "keeps the newest twenty and drops the rest", function() {
+					var file = dir & "/Agent.yml"
+					fileWrite( file, "model: m0" & nl )
+					for ( var n = 1; n <= 23; n++ ) {
+						editor.set( file, "model", "m#n#" )
+					}
+					var all = editor.backups( file )
+					expect( all ).toHaveLength( 20 )
+					expect( fileRead( all[ 1 ].path ) ).toBe( "model: m22" & nl )
+					expect( fileRead( all[ 20 ].path ) ).toBe( "model: m3" & nl )
+				} )
+
+				it( "leaves no backup behind when the write is refused", function() {
+					var file = dir & "/Agent.yml"
+					fileWrite( file, "model: a" & nl )
+					expect( () => editor.set( file, "tools", "not-a-list" ) ).toThrow()
+					expect( editor.backups( file ) ).toBeEmpty()
+					expect( fileRead( file ) ).toBe( "model: a" & nl )
+				} )
+
+				it( "puts a backup back, and backs up what it replaced", function() {
+					var file = dir & "/Agent.yml"
+					fileWrite( file, "model: a" & nl )
+					editor.set( file, "model", "b" )
+					var name = editor.backups( file )[ 1 ].name
+					var said = editor.restore( file, name )
+					expect( fileRead( file ) ).toBe( "model: a" & nl )
+					expect( said ).toInclude( name )
+					expect( fileRead( editor.lastBackup() ) ).toBe( "model: b" & nl )
+				} )
+
+				it( "takes only a backup of that file by its name, never a path", function() {
+					var file = dir & "/Agent.yml"
+					var other = dir & "/secret.txt"
+					fileWrite( file, "model: a" & nl )
+					fileWrite( other, "model: stolen" & nl )
+					expect( () => editor.restore( file, "../secret.txt" ) ).toThrow( "BxAgents.InvalidSettings" )
+					expect( () => editor.restore( file, other ) ).toThrow( "BxAgents.InvalidSettings" )
+					expect( () => editor.restore( file, "Agent.yml.20000101-000000" ) ).toThrow( "BxAgents.InvalidSettings" )
+					expect( fileRead( file ) ).toBe( "model: a" & nl )
+				} )
+
+				it( "refuses a backup that is no longer a valid file, and leaves the file alone", function() {
+					var file = dir & "/Agent.yml"
+					fileWrite( file, "model: a" & nl )
+					directoryCreate( dir & "/backups" )
+					fileWrite( dir & "/backups/Agent.yml.20200101-000000", "modle: x" & nl )
+					expect( () => editor.restore( file, "Agent.yml.20200101-000000" ) ).toThrow( "BxAgents.InvalidAgentYaml" )
+					expect( fileRead( file ) ).toBe( "model: a" & nl )
+				} )
+
+			} )
+
 		} );
 	}
 

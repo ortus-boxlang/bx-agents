@@ -24,6 +24,95 @@ class extends="testbox.system.BaseSpec" {
 
 		} )
 
+		describe( "the security and approval middleware of the list", function() {
+
+			it( "takes the keys of the bx-ai middleware it names, and says what is wrong with the rest", function() {
+				var settings = new bxagents.models.guard.MiddlewareSettings()
+				expect( settings.problems( [
+					{ humanInTheLoop : { tools : [ "shell_run" ], mode : "web", showArguments : false } },
+					{ inputSanitizer : { action : "block", detectors : [ "override" ], customPatterns : [ { name : "x", regex : "(?i)bad" } ] } },
+					{ outputGuard : { action : "redact", mask : "***", stripMarkdownImages : true, allowedImageHosts : [ "example.com" ], customRedactors : { ticket : "T-\\d+" } } },
+					{ llmGuard : { judge : { provider : "ollama", model : "llama-guard3", apiKeyEnv : "JUDGE_KEY" }, failMode : "closed", threshold : 0.8, categories : [ "INJECTION" ], timeout : 5 } },
+					{ flightRecorder : { mode : "record", recordTools : false } },
+					"runControl"
+				] ) ).toBeEmpty()
+
+				var found = settings.problems( [
+					{ humanInTheLoop : { tools : "shell_run", mode : "slack", allowForChat : true } },
+					{ inputSanitizer : { action : "delete", customPatterns : [ { name : "x" } ] } },
+					{ outputGuard : { action : "redact", stripExternalLinks : "maybe" } },
+					{ llmGuard : { judge : { apiKey : "sk-real", apiKeyEnv : "not a name" }, failMode : "shut", threshold : 2, timeout : 0 } },
+					{ flightRecorder : { mode : "replay" } },
+					{ runControl : { cancel : true } }
+				] )
+				var text = found.toList( char( 10 ) )
+				expect( text ).toInclude( "humanInTheLoop] tools must be a list" )
+				expect( text ).toInclude( "humanInTheLoop] mode must be one of: cli, web" )
+				expect( text ).toInclude( "unknown option [allowForChat]" )
+				expect( text ).toInclude( "inputSanitizer] action must be one of: block, strip, flag, log" )
+				expect( text ).toInclude( "customPatterns must be a list of { name, regex }" )
+				expect( text ).toInclude( "stripExternalLinks must be true or false" )
+				expect( text ).toInclude( "writes an apiKey" )
+				expect( text ).toInclude( "apiKeyEnv must be the NAME" )
+				expect( text ).toInclude( "failMode must be one of: open, closed" )
+				expect( text ).toInclude( "threshold must be a number from 0 to 1" )
+				expect( text ).toInclude( "timeout must be a number above 0" )
+				expect( text ).toInclude( "replay needs fixturePath" )
+				expect( text ).toInclude( "unknown option [cancel]" )
+			} )
+
+			it( "makes the bx-ai middleware with their arguments, and keeps approvals last", function() {
+				var agent = aiAgent( name : "sec", model : new bxModules.bxai.models.runnables.AiModel( service : aiService( "mock" ) ), checkpointer : aiMemory( "cache" ) )
+				var wiring = new "models.guard.MiddlewareWiring@bxagents"()
+				wiring.attach( agent, [
+					{ humanInTheLoop : { tools : [ "shell_run" ] } },
+					{ inputSanitizer : { action : "block" } },
+					{ outputGuard : { action : "flag", mask : "XX" } },
+					{ llmGuard : { judge : { provider : "mock", model : "m" }, failMode : "closed", threshold : 0.9 } },
+					{ flightRecorder : { mode : "passthrough" } },
+					"runControl",
+					"logging"
+				] )
+				var chain = agent.getMiddleware()
+				var kind = ( m ) => listLast( getMetadata( m ).name, "." )
+				var byKind = ( name ) => chain.filter( m => kind( m ) == name )
+
+				var hitl = byKind( "HumanInTheLoopMiddleware" )[ 1 ]
+				expect( hitl.getToolsRequiringApproval() ).toBe( [ "shell_run" ] )
+				expect( hitl.getApprovalMode() ).toBe( "web" )
+				expect( byKind( "InputSanitizerMiddleware" )[ 1 ].getAction() ).toBe( "block" )
+				expect( byKind( "OutputGuardMiddleware" )[ 1 ].getMask() ).toBe( "XX" )
+				var judge = byKind( "LLMGuardMiddleware" )[ 1 ]
+				expect( judge.getFailMode() ).toBe( "closed" )
+				expect( judge.getThreshold() ).toBe( 0.9 )
+				expect( byKind( "FlightRecorderMiddleware" ) ).toHaveLength( 1 )
+				// runControl adds nothing: the agent has its own, and a second would take the cancellation token from it
+				expect( byKind( "RunControlMiddleware" ) ).toHaveLength( 1 )
+
+				wiring.approvalsLast( agent )
+				expect( kind( agent.getMiddleware()[ agent.getMiddleware().len() ] ) ).toBe( "HumanInTheLoopMiddleware" )
+			} )
+
+			it( "reads the judge's key from the environment named by apiKeyEnv", function() {
+				var agent = aiAgent( name : "judge", model : new bxModules.bxai.models.runnables.AiModel( service : aiService( "mock" ) ) )
+				new "models.guard.MiddlewareWiring@bxagents"().attach( agent, [ { llmGuard : { judge : { provider : "mock", model : "m", apiKeyEnv : "BXAGENTS_SPEC_KEY_THAT_IS_NOT_SET" } } } ] )
+				var judge = agent.getMiddleware().filter( m => listLast( getMetadata( m ).name, "." ) == "LLMGuardMiddleware" )[ 1 ]
+				expect( judge.getJudge().keyExists( "apiKeyEnv" ) ).toBeFalse()
+				expect( judge.getJudge().apiKey ).toBe( "" )
+			} )
+
+			it( "puts an approval of a swapped list after the middleware that can block a call", function() {
+				var agent = aiAgent( name : "swapsec", model : new bxModules.bxai.models.runnables.AiModel( service : aiService( "mock" ) ), checkpointer : aiMemory( "cache" ) )
+				var wiring = new "models.guard.MiddlewareWiring@bxagents"()
+				wiring.attach( agent, [ "logging" ] )
+				wiring.rewire( agent, [ { humanInTheLoop : { tools : [ "x" ] } }, { inputSanitizer : { action : "flag" } } ] )
+				var names = agent.getMiddleware().map( m => listLast( getMetadata( m ).name, "." ) )
+				expect( names[ names.len() ] ).toBe( "HumanInTheLoopMiddleware" )
+				expect( names ).toInclude( "InputSanitizerMiddleware" )
+			} )
+
+		} )
+
 		describe( "the middleware of an agent", function() {
 
 			it( "runs the list first, then the project's own classes, including the one add writes", function() {

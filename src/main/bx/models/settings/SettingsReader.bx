@@ -1,0 +1,176 @@
+/**
+ * Reads the settings an agent runs with, as flat `dotted.path : value` pairs, and which file each one came from. It is the
+ * read side of `bxAgents settings list|get`: the layers are SettingsLayers' (project, the person's file for every agent, the
+ * person's file for the agent), merged the way the build and the app merge them, so what is listed is what runs.
+ *
+ * What looks like a secret is never listed: a value under a key that ends in token, secret, password, apiKey, authorization,
+ * credentials or headers (`token`, `bearerToken`, `headers`) is shown as `(hidden)` and its key is named in `hidden`. `max_tokens`
+ * is a number, not a token, and `apiKeyEnv` names an environment variable, so both are shown.
+ */
+class {
+
+	static {
+		SENSITIVE = "(token|secrets?|password|passwd|api_?key|authorization|credentials?|headers)$"
+		HIDDEN = "(hidden)"
+	}
+
+	/**
+	 * @target A SettingsTarget
+	 */
+	function init( required any target ) {
+		variables.target = arguments.target
+		variables.merged = {}
+		variables.provenance = {}
+		return this
+	}
+
+	/**
+	 * Merges the layers. Throws, naming the file, when one of them is not valid.
+	 *
+	 * @return this
+	 */
+	function load() {
+		var file = variables.target.projectFile()
+		var base = len( file ) ? new "models.build.AgentYamlLoader@bxagents"().load( file ).config : {}
+		var layers = variables.target.layers()
+		variables.merged = layers.merged( base, file )
+		variables.provenance = layers.provenance()
+		return this
+	}
+
+	/**
+	 * @return The merged settings as nested data, secrets and all: for a check, never for output
+	 */
+	struct function merged() {
+		return variables.merged
+	}
+
+	/**
+	 * @return { "dotted.path" : value } for every setting that is set, a list as one value; the hidden ones as "(hidden)"
+	 */
+	struct function values() {
+		var out = {}
+		flatten( variables.merged, "", out )
+		return out
+	}
+
+	/**
+	 * @return { "dotted.path" : project|global|agent|flag } for every path values() lists
+	 */
+	struct function sources() {
+		var out = {}
+		for ( var path in values() ) {
+			out[ path ] = sourceOf( path )
+		}
+		return out
+	}
+
+	/**
+	 * Which layer last set a setting. A setting inside a block the project wrote has no entry of its own, so the nearest block
+	 * above it answers.
+	 *
+	 * @path The dotted path
+	 *
+	 * @return project, global, agent or flag; "unset" when no layer says anything
+	 */
+	string function sourceOf( required string path ) {
+		var names = listToArray( arguments.path, ".", true )
+		for ( var depth = names.len(); depth >= 1; depth-- ) {
+			var at = names.slice( 1, depth ).toList( "." )
+			if ( variables.provenance.keyExists( at ) ) {
+				return variables.provenance[ at ].layer
+			}
+		}
+		return "unset"
+	}
+
+	/**
+	 * @return The dotted paths values() shows as "(hidden)", sorted
+	 */
+	array function hiddenPaths() {
+		var found = []
+		hide( variables.merged, "", found )
+		return found.sort( "text" )
+	}
+
+	/**
+	 * @path The dotted path of a setting or of a block
+	 *
+	 * @return { found : false }, or { found : true, value, hidden } where value is the setting, or the whole block as nested data, with every secret replaced and named in hidden
+	 */
+	struct function get( required string path ) {
+		var at = variables.merged
+		for ( var name in listToArray( arguments.path, ".", true ) ) {
+			if ( !isStruct( at ) || !at.keyExists( name ) ) {
+				return { found : false }
+			}
+			at = at[ name ]
+		}
+		var hidden = []
+		var shown = hide( at, arguments.path, hidden )
+		return { found : true, value : shown, hidden : hidden.sort( "text" ) }
+	}
+
+	// ----------------------------------------------------------------------------------
+
+	/**
+	 * @data A value of the settings
+	 * @prefix Its dotted path, blank at the top
+	 * @into The struct the leaves are put in
+	 */
+	private void function flatten( required any data, required string prefix, required struct into ) {
+		if ( isStruct( arguments.data ) && arguments.data.count() ) {
+			for ( var key in arguments.data ) {
+				flatten( arguments.data[ key ], len( arguments.prefix ) ? arguments.prefix & "." & key : key, arguments.into )
+			}
+			return
+		}
+		if ( len( arguments.prefix ) ) {
+			arguments.into[ arguments.prefix ] = hide( arguments.data, arguments.prefix, [] )
+		}
+	}
+
+	/**
+	 * @data A value of the settings
+	 * @prefix Its dotted path
+	 * @found The array the paths of what was replaced are added to
+	 *
+	 * @return A copy with every value under a secret-looking key replaced by "(hidden)"; an empty value is not a secret and stays
+	 */
+	private any function hide( required any data, required string prefix, required array found ) {
+		if ( isArray( arguments.data ) && !isHidden( arguments.prefix ) ) {
+			// a list of mappings (mcpServers): each one is looked through, and keeps the path of the list
+			var at = arguments.prefix
+			var collected = arguments.found
+			return arguments.data.map( item => hide( item, at, collected ) )
+		}
+		if ( isStruct( arguments.data ) ) {
+			var out = {}
+			for ( var key in arguments.data ) {
+				out[ key ] = hide( arguments.data[ key ], len( arguments.prefix ) ? arguments.prefix & "." & key : key, arguments.found )
+			}
+			return out
+		}
+		var empty = isSimpleValue( arguments.data ) ? !len( arguments.data ) : ( isArray( arguments.data ) && !arguments.data.len() )
+		if ( !empty && isHidden( arguments.prefix ) ) {
+			arguments.found.append( arguments.prefix )
+			return static.HIDDEN
+		}
+		return arguments.data
+	}
+
+	/**
+	 * @path A dotted path
+	 *
+	 * @return True when a name on it says it holds a secret (see SENSITIVE). A name ending in Env names a variable, not a value
+	 */
+	boolean function isHidden( required string path ) {
+		for ( var name in listToArray( arguments.path, ".", true ) ) {
+			if ( reFindNoCase( static.SENSITIVE, name ) && !reFind( "Env$", name ) ) {
+				return true
+			}
+		}
+		return false
+	}
+
+}

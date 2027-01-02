@@ -73,6 +73,12 @@ class {
 					chain.append( kept[ i ] )
 				}
 			}
+			// a humanInTheLoop of the list goes after everything that can block a call, like approvalsLast() puts it
+			var approvals = chain.filter( middleware => isInstanceOf( middleware, "bxModules.bxai.models.middleware.core.HumanInTheLoopMiddleware" ) )
+			if ( approvals.len() ) {
+				chain = chain.filter( middleware => !isInstanceOf( middleware, "bxModules.bxai.models.middleware.core.HumanInTheLoopMiddleware" ) )
+				chain.append( approvals, true )
+			}
 			// published once, as a new array, so a run already going keeps the chain it started with
 			arguments.agent.setMiddleware( chain )
 			for ( var id in removed ) {
@@ -139,11 +145,18 @@ class {
 	/**
 	 * @list A `middleware:` list
 	 *
-	 * @return The middleware it names, in order, not yet attached
+	 * @return The middleware it names, in order, not yet attached; a name that adds nothing (runControl) is left out
 	 */
 	private array function makeList( required array list ) {
 		var settings = new "models.guard.MiddlewareSettings@bxagents"()
-		return arguments.list.map( item => make( settings.nameOf( item ), settings.optionsOf( item ) ) )
+		var made = []
+		for ( var item in arguments.list ) {
+			var middleware = make( settings.nameOf( item ), settings.optionsOf( item ) )
+			if ( !isNull( middleware ) ) {
+				made.append( middleware )
+			}
+		}
+		return made
 	}
 
 	/**
@@ -185,7 +198,7 @@ class {
 	 * @name A built-in middleware's name
 	 * @options Its options
 	 *
-	 * @return The bx-ai middleware
+	 * @return The bx-ai middleware, or null for a name that adds none
 	 */
 	private any function make( required string name, required struct options ) {
 		switch ( arguments.name ) {
@@ -197,6 +210,33 @@ class {
 				return new bxModules.bxai.models.middleware.core.GuardrailMiddleware( argumentCollection = arguments.options )
 			case "logging":
 				return new bxModules.bxai.models.middleware.core.LoggingMiddleware( argumentCollection = arguments.options )
+			case "humanInTheLoop":
+				// `tools` is bx-ai's toolsRequiringApproval. Default mode is web, as every other approval bx-agents makes: the run
+				// pauses and the chat, the web app or a gateway asks; bx-ai's own default, cli, blocks on stdin
+				var approval = duplicate( arguments.options )
+				approval.toolsRequiringApproval = approval.tools ?: []
+				approval.delete( "tools" )
+				approval.mode = approval.mode ?: "web"
+				return new bxModules.bxai.models.middleware.core.HumanInTheLoopMiddleware( argumentCollection = approval )
+			case "inputSanitizer":
+				return new bxModules.bxai.models.middleware.security.InputSanitizerMiddleware( argumentCollection = arguments.options )
+			case "outputGuard":
+				return new bxModules.bxai.models.middleware.security.OutputGuardMiddleware( argumentCollection = arguments.options )
+			case "llmGuard":
+				var guardOptions = duplicate( arguments.options )
+				if ( isStruct( guardOptions.judge ?: "" ) && guardOptions.judge.keyExists( "apiKeyEnv" ) ) {
+					// the judge's key is read from the environment here, at start; it is never in the file
+					guardOptions.judge.apiKey = getSystemSetting( guardOptions.judge.apiKeyEnv, "" )
+					guardOptions.judge.delete( "apiKeyEnv" )
+				}
+				return new bxModules.bxai.models.middleware.security.LLMGuardMiddleware( argumentCollection = guardOptions )
+			case "flightRecorder":
+				return new bxModules.bxai.models.middleware.core.FlightRecorderMiddleware( argumentCollection = arguments.options )
+			case "runControl":
+				// every bx-ai AiAgent already has its own RunControlMiddleware (it backs cancelRun and steerRun), and a second
+				// one would take the cancellation token of a run away from it. The name is accepted so a file can say it, and
+				// it attaches nothing
+				return javacast( "null", 0 )
 			default:
 				throw( type = "BxAgents.UnknownMiddleware", message = "There is no middleware [#arguments.name#]" )
 		}
