@@ -12,6 +12,7 @@ class {
 	 * @reader Reads one line given a prompt. Defaults to cliRead(); tests pass a stand-in.
 	 */
 	function init( any reader ) {
+		variables.givenReader = !isNull( arguments.reader )
 		variables.reader = isNull( arguments.reader ) ? ( message ) => cliRead( message ) : arguments.reader
 		variables.stepInfo = { step : 0, steps : 0 }
 		return this
@@ -78,7 +79,7 @@ class {
 	string function text( required string title, string help = "", string default = "", boolean secret = false, string required = "" ) {
 		printQuestion( arguments.title, arguments.help )
 		while ( true ) {
-			var answer = ask( "#len( arguments.default ) ? '[' & ( arguments.secret ? 'hidden' : arguments.default ) & '] ' : ''#> " )
+			var answer = ask( "#len( arguments.default ) ? '[' & ( arguments.secret ? 'hidden' : arguments.default ) & '] ' : ''#> ", arguments.secret )
 			if ( !len( answer ) ) {
 				answer = arguments.default
 			}
@@ -156,10 +157,21 @@ class {
 
 	/**
 	 * Reads one line. "back" goes back a step; a closed stdin cancels.
+	 *
+	 * @message What to show before it
+	 * @secret True to read it without showing it, where there is a terminal to turn that off in
+	 *
+	 * @return What was typed
 	 */
-	private string function ask( required string message ) {
+	private string function ask( required string message, boolean secret = false ) {
 		var answer = ""
 		try {
+			var console = arguments.secret && !variables.givenReader ? createObject( "java", "java.lang.System" ).console() : nullValue()
+			if ( !isNull( console ) ) {
+				print( arguments.message )
+				// as it was typed: a space at the end is part of a password
+				return createObject( "java", "java.lang.String" ).init( console.readPassword() )
+			}
 			answer = trim( variables.reader( arguments.message ) ?: "" )
 		} catch ( any e ) {
 			throw( type = "BxAgents.WizardAbort", message = "wizard:cancel" )

@@ -4,8 +4,8 @@
  *   a chat platform   telegram, slack, discord, whatsapp-cloud, teams, twilio, github, email,
  *                     signal: gateways/<name>.bx naming the environment variables that hold its
  *                     credentials, plus an empty .env stub for each
- *   web               the browser chat UI, open, behind a shared key, or with named users whose
- *                     passwords are stored only as hashes
+ *   web               the browser chat UI, open, behind a shared key, or with accounts people sign in
+ *                     to, whose first admin is stored only as a hash
  *   api               the agent's HTTP API (invoke, stream, batch, info)
  *
  * The platforms and their credentials come from the same catalog the `new` wizard uses
@@ -13,6 +13,7 @@
  * `add mcp server`.
  */
 import bxModules.bxagents.models.util.NameRules;
+import bxModules.bxagents.models.accounts.Passwords;
 
 class {
 
@@ -85,7 +86,7 @@ class {
 			return
 		}
 		if ( a.type == "web" ) {
-			arguments.changes.file( path, writer.renderExposure( "webui", { path : a.path, apiKeyEnvVar : a.keyVar, users : a.users, profiles : a.profiles } ) )
+			arguments.changes.file( path, writer.renderExposure( "webui", { path : a.path, apiKeyEnvVar : a.keyVar, accounts : a.auth == "accounts", seedAdmin : a.admin, profiles : a.profiles } ) )
 			if ( len( a.keyVar ) ) {
 				arguments.changes.append(
 					".env",
@@ -133,7 +134,7 @@ class {
 			if ( a.auth == "key" ) {
 				out.append( "Share #a.keyVar# (in .env) only with people who should use the chat." )
 			} else if ( a.auth == "open" ) {
-				out.append( "Anyone who can reach the app can use it. Fine on your own machine; add a key or users before it is public." )
+				out.append( "Anyone who can reach the app can use it. Fine on your own machine; add a key or accounts before it is public." )
 			}
 			out.append( "Check it with: bxAgents inspect --section=gateways" )
 			return out
@@ -201,21 +202,21 @@ class {
 			choices = [
 				{ value : "open", label : "Anyone who can reach it", hint : "fine on your own machine" },
 				{ value : "key", label : "Anyone with a shared key", hint : "a random key goes in .env" },
-				{ value : "users", label : "Named users with passwords", hint : "each person gets their own conversations" }
+				{ value : "accounts", label : "People with an account", hint : "each signs in and has their own conversations" }
 			],
 			default = "key"
 		)
 
-		var users = []
+		var admin = {}
 		var keyVar = ""
 		var key = ""
 		if ( auth == "key" ) {
 			keyVar = "CHAT_UI_API_KEY"
 			key = lcase( replace( createUUID(), "-", "", "all" ) & replace( createUUID(), "-", "", "all" ) )
-		} else if ( auth == "users" ) {
-			users = collectUsers( arguments.a )
+		} else if ( auth == "accounts" ) {
+			admin = firstAdmin( arguments.a )
 		}
-		return { type : "web", name : arguments.name, path : path, auth : auth, keyVar : keyVar, key : key, users : users, profiles : askProfiles( arguments.a, arguments.ctx ) }
+		return { type : "web", name : arguments.name, path : path, auth : auth, keyVar : keyVar, key : key, admin : admin, profiles : askProfiles( arguments.a, arguments.ctx ) }
 	}
 
 	/**
@@ -239,41 +240,32 @@ class {
 	}
 
 	/**
-	 * Named users: typed at a terminal with the password hidden and stored only as a hash,
-	 * or given as --users=name:hash,... where the hash came from `bxAgents hash-password`.
+	 * The admin the app makes on its first start: typed at a terminal with the password hidden, or given as
+	 * --admin=name:hash, where the hash came from `bxAgents bcrypt`.
+	 *
+	 * @a The Answers
+	 *
+	 * @return { username, passwordHash, displayName }, or an empty struct: the page then asks for one, with a code the server prints
 	 */
-	private array function collectUsers( required any a ) {
-		var users = []
-		if ( arguments.a.given( "users" ) ) {
-			for ( var pair in arguments.a.text( key = "users", title = "Users" ).listToArray( "," ) ) {
-				var at = pair.find( ":" )
-				var hash = at ? pair.mid( at + 1, len( pair ) ) : ""
-				if ( !at || !reFind( "^pbkdf2\$", hash ) ) {
-					throw( type = "BxAgents.InvalidAnswer", message = "--users: each user is name:hash, with the hash from `bxAgents hash-password`. A password is never taken as a flag." )
-				}
-				users.append( { username : pair.left( at - 1 ), passwordHash : hash, displayName : pair.left( at - 1 ) } )
+	private struct function firstAdmin( required any a ) {
+		var answers = arguments.a
+		if ( answers.given( "admin" ) ) {
+			var typed = answers.text( key = "admin", title = "First admin" )
+			var at = typed.find( ":" )
+			var hash = at ? typed.mid( at + 1, len( typed ) ) : ""
+			if ( at < 2 || !Passwords::isHash( hash ) ) {
+				throw( type = "BxAgents.InvalidAnswer", message = "--admin is name:hash, with the hash from `bxAgents bcrypt`. A password is never taken as a flag." )
 			}
-			return users
+			return { "username" : typed.left( at - 1 ), "passwordHash" : hash, "displayName" : typed.left( at - 1 ) }
 		}
-		if ( !arguments.a.interactive() ) {
-			throw( type = "BxAgents.MissingAnswer", message = "Named users need a terminal to type their passwords, or --users=name:hash,... with hashes from `bxAgents hash-password`." )
+		if ( !answers.interactive() ) {
+			return {}
 		}
-		var hasher = new "models.cli.HashPassword@bxagents"()
-		var more = true
-		while ( more ) {
-			var username = arguments.a.text( key = "_username", title = "Username", help = "Letters and numbers, no spaces.", required = true )
-			var password = ""
-			while ( true ) {
-				password = arguments.a.secret( "Password for #username#", "Stored only as a hash. Typing is hidden." )
-				if ( password == arguments.a.secret( "Type it again" ) ) {
-					break
-				}
-			}
-			var displayName = arguments.a.text( key = "_display", title = "Display name", help = "Shown in the chat.", default = username )
-			users.append( { username : username, passwordHash : hasher.run( { password : password } ).message, displayName : displayName } )
-			more = arguments.a.confirm( key = "_more", title = "Add another user?", default = false )
-		}
-		return users
+		return new "models.wizard.AdminQuestions@bxagents"().ask(
+			( title, help ) => answers.text( key = "_" & hash( title ), title = title, help = help ),
+			( title, help ) => answers.secret( title, help ),
+			( title, lines ) => answers.tell( title, lines )
+		)
 	}
 
 	private string function askPath( required any a, required struct ctx, required string default ) {

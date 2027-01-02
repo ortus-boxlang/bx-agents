@@ -76,6 +76,23 @@ class extends="testbox.system.BaseSpec" {
 				expect( verb.run( { projectRoot : root, _positional : "list" } ).message ).toInclude( "revoked" );
 			} );
 
+			it( "makes a token for a person, which acts as them and ends in 90 days unless told", function() {
+				if ( !usesDefaultPath ) { return; }
+				new bxagents.models.cli.Users().run( { projectRoot : root, _positional : "add", name : "ada", admin : true, passwordHash : bxagents.models.accounts.Passwords::hashOf( "a long password" ) } );
+
+				var made = verb.run( { projectRoot : root, _positional : "create", name : "laptop", user : "Ada" } );
+				var rows = jsonDeserialize( verb.run( { projectRoot : root, _positional : "list", json : true } ).message );
+
+				expect( made.message ).toInclude( "acts as Ada" );
+				expect( rows[ 1 ].owner ).toBe( "ada" );
+				expect( dateDiff( "d", now(), rows[ 1 ].expiresAt ) ).toBeBetween( 88, 91 );
+				expect( verb.run( { projectRoot : root, _positional : "revoke", name : "laptop" } ).exitCode ).toBe( 1 );
+				expect( verb.run( { projectRoot : root, _positional : "revoke", name : "laptop", user : "ada" } ).exitCode ).toBe( 0 );
+				expect( function() {
+					verb.run( { projectRoot : root, _positional : "create", name : "x", user : "nobody" } );
+				} ).toThrow( "BxAgents.NoSuchAccount" );
+			} );
+
 			it( "asks for a name, and refuses a bad scope or expiry", function() {
 				if ( !usesDefaultPath ) { return; }
 

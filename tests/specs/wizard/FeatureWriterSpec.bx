@@ -95,16 +95,16 @@ class extends="testbox.system.BaseSpec" {
 				expect( source ).toInclude( 'appTokenEnvVar : "SLACK_APP_TOKEN"' );
 			} );
 
-			it( "writes a web UI exposure with users and a key", function() {
+			it( "writes a web UI exposure with accounts, an admin and a key", function() {
 				var source = writer.renderExposure( "webui", {
 					path : "/chat", apiKeyEnvVar : "CHAT_UI_API_KEY",
-					users : [ { username : "ada", passwordHash : "pbkdf2$1$a$b", displayName : "Ada" } ]
+					accounts : true, seedAdmin : { "username" : "ada", "passwordHash" : "$2a$12$zUefU83ZJoOJe3xAYtohS.iVAWJ4fhtzxB5XPHEzDYXAEgl8tDqr.", "displayName" : "Ada" }
 				} );
 
 				expect( source ).toInclude( 'exposes      : "webui"' );
 				expect( source ).toInclude( 'apiKeyEnvVar : "CHAT_UI_API_KEY"' );
 				expect( source ).toInclude( 'username : "ada"' );
-				expect( source ).toInclude( 'passwordHash : "pbkdf2$1$a$b"' );
+				expect( source ).toInclude( 'passwordHash : "$2a$12$zUefU83ZJoOJe3xAYtohS.iVAWJ4fhtzxB5XPHEzDYXAEgl8tDqr."' );
 				expect( source ).notToInclude( "password :" );
 			} );
 
@@ -174,7 +174,7 @@ class extends="testbox.system.BaseSpec" {
 						{ name : "TELEGRAM_BOT_TOKEN", comment : "Telegram", value : "" }
 					],
 					gateways : [ { id : "telegram", type : "telegram", env : [ { config : "botTokenEnvVar", name : "TELEGRAM_BOT_TOKEN" } ] } ],
-					webui : { path : "/chat", apiKeyEnvVar : "CHAT_UI_API_KEY", users : [ { username : "ada", passwordHash : "pbkdf2$210000$c2FsdA==$ZGlnZXN0", displayName : "Ada" } ] },
+					webui : { path : "/chat", apiKeyEnvVar : "CHAT_UI_API_KEY", accounts : true, seedAdmin : { "username" : "ada", "passwordHash" : "$2a$12$zUefU83ZJoOJe3xAYtohS.iVAWJ4fhtzxB5XPHEzDYXAEgl8tDqr.", "displayName" : "Ada" } },
 					deploy : { id : "docker", config : { target : "docker", registry : { type : "ghcr", repository : "me/full" }, tag : "latest" } }
 				} );
 

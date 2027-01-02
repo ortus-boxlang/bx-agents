@@ -1023,30 +1023,30 @@ Local and file-transfer targets use a packaged .bxa; Docker and DigitalOcean use
 
 <!-- /cli:deploy -->
 
-### `hash-password`
+### `bcrypt`
 
-Turn a plaintext password into the `passwordHash` value a `webui` entry's [`users`](conventions/web-ui.md) block accepts.
+Turns a password into the bcrypt hash that `seedAdmin.passwordHash` in a web page's gateway and `--passwordHash` of [`users`](#users) take.
 
 ```bash
-bxAgents hash-password --password="<your-password>"
+bxAgents bcrypt
 ```
 
-- `--password` is **required**.
-- Prints the hash to stdout - `pbkdf2$<iterations>$<salt>$<derivedKey>`, PBKDF2-HMAC-SHA256, salted per call. Safe to commit: it's one-way, and hashing the same password twice yields two different (both valid) hashes.
-- Kept deliberately identical to the hasher the generated web UI itself uses to verify a sign-in - a hash produced here always verifies there.
+- The password is asked for twice, hidden. There is no flag for it: shell arguments end up in the history and in process listings. Without a terminal the command fails.
+- A password has at least 12 characters and at most 72 bytes, which is as much as bcrypt reads.
+- The hash is one way and salted, so it is safe to commit, and the same password gives another hash every time.
 
-<!-- cli:hash-password -->
-**Usage:** `bxAgents hash-password --password=<value>`
+<!-- cli:bcrypt -->
+**Usage:** `bxAgents bcrypt [--no-tui]`
 
 | Option | What it does |
 |---|---|
-| `--password=<value>` | Password to hash. Required. |
+| `--no-tui` | Ask in plain lines instead of full screen. |
 
-**Examples:** `bxAgents hash-password --password=<value>`
+**Examples:** `bxAgents bcrypt`
 
-Prints a hash for a web sign-in account. Shell arguments can appear in history and process listings.
+Asks for the password, hidden, and prints its hash for seedAdmin.passwordHash or --passwordHash.
 
-<!-- /cli:hash-password -->
+<!-- /cli:bcrypt -->
 
 ### `token`
 
@@ -1058,8 +1058,9 @@ bxAgents token list [--json]
 bxAgents token revoke --name=laptop
 ```
 
-- `create` prints the token **once**, with how to use it; only a hash of it is stored. `--name` is required (letters, digits, `.`, `-`, `_`). `--scope` is `chat` (talk to the agent, the default) or `admin`. `--expires` is a length (`90d`, `12h`, `30m`, `2w`) or a date; without it the token does not expire.
-- `list` shows each token's name, scope, status (`active`, `expired` or `revoked`), when it was made, last used and expires. Never the token itself.
+- `create` prints the token **once**, with how to use it; only a hash of it is stored. `--name` is required (letters, digits, `.`, `-`, `_`). `--scope` is `chat` (talk to the agent, the default) or `admin`. `--expires` is a length (`90d`, `12h`, `30m`, `2w`) or a date; without it a service token does not expire.
+- `--user=ada` makes the token for an account of the web page. It acts as that person, ends after 90 days unless `--expires` says otherwise, and never does more than they may. Without `--user` it is a service token, for a script or another system.
+- `list` shows each token's name, user, scope, status (`active`, `expired` or `revoked`), when it was made, last used and expires. Never the token itself.
 - `revoke` stops a token working at once. The name stays taken, so it cannot be reused by accident.
 - Run it where the database is: on the server, or in the project before you pack it. On a deployed server, point `BXAGENTS_DB` at the file the app uses.
 
@@ -1071,11 +1072,12 @@ bxAgents token revoke --name=laptop
 | Option | What it does |
 |---|---|
 | `--name=<name>` | Token to create or revoke. |
+| `--user=<username>` | The account it belongs to. Without it, a service token. |
 | `--scope=<chat\|admin>` | Access granted by the token. |
-| `--expires=<duration>` | Token lifetime, such as 90d. |
+| `--expires=<duration>` | Token lifetime, such as 90d. With --user the default is 90 days, without it never. |
 | `--json` | Print results as JSON. |
 
-**Examples:** `bxAgents token create --name=laptop`, `bxAgents token list`, `bxAgents token revoke --name=laptop`
+**Examples:** `bxAgents token create --name=ci`, `bxAgents token create --name=laptop --user=ada`, `bxAgents token list`, `bxAgents token revoke --name=laptop`
 
 <!-- /cli:token -->
 
@@ -1118,30 +1120,44 @@ bxAgents embed rotate --id=emb_...
 
 ### `users`
 
-The sign-in accounts of the web page, as the project's [shared chat database](conventions/web-ui.md#the-sqlite-store) keeps them, and who among them is an admin.
+The accounts people sign in to the web page with, in the project's [shared chat database](conventions/web-ui.md#the-sqlite-store). See [Accounts](conventions/web-ui.md#accounts).
 
 ```bash
 bxAgents users list [--json]
-bxAgents users admin --name=ada
-bxAgents users member --name=ada
+bxAgents users add --name=ada [--admin] [--displayName="Ada L"] [--passwordHash=...]
+bxAgents users update --name=ada [--displayName=...] [--admin | --admin=false]
+bxAgents users password --name=ada [--passwordHash=...]
+bxAgents users disable --name=ada
+bxAgents users enable --name=ada
+bxAgents users unlock --name=ada
+bxAgents users delete --name=ada [--yes]
 ```
 
-- `list` shows each account's username, role (`admin` or `member`), whether it is active, and its display name. Never a password.
-- `admin` makes an account an admin; `member` makes an admin a regular account again. The last admin cannot be demoted.
-- The roster itself comes from the `users` of the web gateway at every boot. This verb only changes the admin flag, which the database keeps from then on. See [Admins and members](conventions/web-ui.md#admins-and-members).
-- Run it where the database is, like [`token`](#token).
+- `list` shows each account's username, role, status (`active`, `new password`, `locked` or `disabled`), last sign-in and name. Never a password.
+- `add` and `password` ask for the password, hidden, or take a hash from [`bcrypt`](#bcrypt) with `--passwordHash`. The person has to pick their own at their next sign-in. The first admin is the exception: it keeps the password that was typed.
+- `password`, `disable` and `delete` sign the person out everywhere.
+- `disable` also stops their tokens and routines until `enable`. `unlock` ends the wait after too many wrong passwords.
+- `delete` removes the account and everything that is its own: conversations, notes, routines, secrets, tokens and its lines in the audit log. It asks first, unless `--yes`. Backups made before still have it, and restoring one brings it back.
+- The last admin cannot be demoted, disabled or deleted.
+- Run it where the database is, like [`token`](#token). A running server sees the change at its next request.
 
 <!-- cli:users -->
 **Usage:** `bxAgents users <action> [options]`
 
-**Actions:** `list`, `admin`, `member`
+**Actions:** `list`, `add`, `update`, `password`, `enable`, `disable`, `unlock`, `delete`
 
 | Option | What it does |
 |---|---|
-| `--name=<name>` | User whose role to change. |
-| `--json` | Print users as JSON. |
+| `--name=<username>` | The account. Letters, digits, dots, dashes, underscores or @. |
+| `--displayName=<text>` | What to call the person. Use with add or update. |
+| `--admin` | Make the account an admin. Use --admin=false with update to take that away. |
+| `--passwordHash=<bcrypt>` | A hash from bxAgents bcrypt, instead of typing the password. Use with add or password. |
+| `--yes` | Delete without asking. |
+| `--json` | Print the accounts as JSON. |
 
-**Examples:** `bxAgents users list`, `bxAgents users admin --name=ada`
+**Examples:** `bxAgents users list`, `bxAgents users add --name=ada --admin`, `bxAgents users password --name=ada`, `bxAgents users delete --name=bo`
+
+A password is asked for, hidden. Except for the first admin, the person has to pick their own when they next sign in.
 
 <!-- /cli:users -->
 

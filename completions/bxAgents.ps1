@@ -9,6 +9,7 @@ Register-ArgumentCompleter -Native -CommandName 'bxAgents', 'bxagents' -ScriptBl
 	$verbs = @{
 		'add' = 'Add a tool, skill, gateway, or other component'
 		'backup' = 'Back up the agent''s database, files, and skills'
+		'bcrypt' = 'Hash a password with bcrypt'
 		'build' = 'Build the application'
 		'chat' = 'Chat with an agent in your terminal'
 		'clean' = 'Remove build and distribution output'
@@ -20,7 +21,6 @@ Register-ArgumentCompleter -Native -CommandName 'bxAgents', 'bxagents' -ScriptBl
 		'doctor' = 'Check your environment and project'
 		'embed' = 'Manage the agent as an embed on other websites'
 		'extensions' = 'Install and manage CLI and chat extensions'
-		'hash-password' = 'Hash a password for web sign-in'
 		'inspect' = 'Explore the agent''s tools and configuration'
 		'invoke' = 'Send one message and print the reply'
 		'logs' = 'Read, follow, or browse agent logs'
@@ -37,12 +37,13 @@ Register-ArgumentCompleter -Native -CommandName 'bxAgents', 'bxagents' -ScriptBl
 		'stats' = 'View model calls and token usage'
 		'test' = 'Run project tests'
 		'token' = 'Manage API access tokens'
-		'users' = 'Manage web users and admin roles'
+		'users' = 'Manage the accounts of the web page'
 		'vault' = 'Manage sealed runtime secrets'
 		'help' = 'Show the usage and the list of verbs'
 	}
 	$options = @{
 		'add' = @(
+			@{ Name = 'admin'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'agent'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'api-key-env'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'args'; Value = $true; Choices = @(); Dir = $false }
@@ -88,7 +89,6 @@ Register-ArgumentCompleter -Native -CommandName 'bxAgents', 'bxagents' -ScriptBl
 			@{ Name = 'type'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'url'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'user'; Value = $true; Choices = @(); Dir = $false }
-			@{ Name = 'users'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'version'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'voice'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'when'; Value = $true; Choices = @(); Dir = $false }
@@ -100,6 +100,9 @@ Register-ArgumentCompleter -Native -CommandName 'bxAgents', 'bxagents' -ScriptBl
 			@{ Name = 'to'; Value = $true; Choices = @(); Dir = $false }
 		)
 		'backup:positional' = 'dir'
+		'bcrypt' = @(
+			@{ Name = 'projectRoot'; Value = $true; Choices = @(); Dir = $true }
+		)
 		'build' = @(
 			@{ Name = 'environment'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'generatorVersion'; Value = $true; Choices = @(); Dir = $false }
@@ -198,10 +201,6 @@ Register-ArgumentCompleter -Native -CommandName 'bxAgents', 'bxagents' -ScriptBl
 			@{ Name = 'system'; Value = $false; Choices = @(); Dir = $false }
 			@{ Name = 'yes'; Value = $false; Choices = @(); Dir = $false }
 		)
-		'hash-password' = @(
-			@{ Name = 'password'; Value = $true; Choices = @(); Dir = $false }
-			@{ Name = 'projectRoot'; Value = $true; Choices = @(); Dir = $true }
-		)
 		'inspect' = @(
 			@{ Name = 'ascii'; Value = $false; Choices = @(); Dir = $false }
 			@{ Name = 'environment'; Value = $true; Choices = @(); Dir = $false }
@@ -269,7 +268,7 @@ Register-ArgumentCompleter -Native -CommandName 'bxAgents', 'bxagents' -ScriptBl
 			@{ Name = 'template'; Value = $true; Choices = @('minimal', 'webui-chat', 'slack-bot', 'telegram-bot', 'github-bot', 'mcp-server', 'scheduled', 'multi-agent'); Dir = $false }
 			@{ Name = 'timeout'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'user'; Value = $true; Choices = @(); Dir = $false }
-			@{ Name = 'web-auth'; Value = $true; Choices = @('open', 'key'); Dir = $false }
+			@{ Name = 'web-auth'; Value = $true; Choices = @('open', 'key', 'accounts'); Dir = $false }
 			@{ Name = 'widgets'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'widgets-bottom'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'with'; Value = $true; Choices = @('time', 'fetch', 'search', 'browse', 'files', 'media'); Dir = $false }
@@ -355,12 +354,14 @@ Register-ArgumentCompleter -Native -CommandName 'bxAgents', 'bxagents' -ScriptBl
 			@{ Name = 'name'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'projectRoot'; Value = $true; Choices = @(); Dir = $true }
 			@{ Name = 'scope'; Value = $true; Choices = @('chat', 'admin'); Dir = $false }
+			@{ Name = 'user'; Value = $true; Choices = @(); Dir = $false }
 		)
 		'users' = @(
+			@{ Name = 'displayName'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'name'; Value = $true; Choices = @(); Dir = $false }
+			@{ Name = 'passwordHash'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'projectRoot'; Value = $true; Choices = @(); Dir = $true }
 		)
-		'users:positional' = 'dir'
 		'vault' = @(
 			@{ Name = 'description'; Value = $true; Choices = @(); Dir = $false }
 			@{ Name = 'hosts'; Value = $true; Choices = @(); Dir = $false }

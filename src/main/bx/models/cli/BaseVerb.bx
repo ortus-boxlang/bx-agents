@@ -34,7 +34,7 @@ class {
 			"build", "chat", "invoke", "serve", "test", "clean",
 			"models", "sessions", "notes", "routines", "decide", "settings",
 			"connect", "connectors", "skills", "extensions",
-			"users", "token", "embed", "vault", "hash-password",
+			"users", "token", "embed", "vault", "bcrypt",
 			"logs", "stats", "data", "backup", "restore", "package", "deploy"
 		]
 		// what every verb accepts besides its own options, described once for the help page
@@ -418,6 +418,30 @@ class {
 	 */
 	string function chatStoreFile() {
 		return new "models.store.ChatStorePath@bxagents"().forProject( projectRoot() )
+	}
+
+	/**
+	 * @command The verb shown in the header of the questions
+	 *
+	 * @return What asks questions at the terminal; a spec hands in its own as the `prompter` option
+	 */
+	any function openPrompter( required string command ) {
+		var given = option( "prompter", "" )
+		return isObject( given ) ? given : new "models.wizard.prompters.PrompterFactory@bxagents"().create( variables.options, arguments.command )
+	}
+
+	/**
+	 * Asks for a password, hidden and twice. Fails rather than read one from a pipe, where it would be echoed or cut short.
+	 *
+	 * @title What the password is for
+	 *
+	 * @return The password
+	 */
+	string function askPassword( required string title ) {
+		if ( !isObject( option( "prompter", "" ) ) && !new "models.wizard.prompters.PrompterFactory@bxagents"().isTerminal() ) {
+			throw( type = "BxAgents.NoTerminal", message = "A password is typed at a terminal, and this is not one. Make a hash with `bxAgents bcrypt` at a terminal and pass it as --passwordHash=" )
+		}
+		return new "models.cli.support.PasswordPrompt@bxagents"( openPrompter( meta().name ) ).ask( arguments.title )
 	}
 
 	/**

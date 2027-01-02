@@ -2,13 +2,13 @@
  * `token` CLI verb - the access tokens of a deployed agent, kept in the project's shared chat database
  * (`data/chat.db`, or the file named by BXAGENTS_DB).
  *
- *   bxAgents token create --name=laptop [--scope=chat|admin] [--expires=90d]
+ *   bxAgents token create --name=laptop [--user=ada] [--scope=chat|admin] [--expires=90d]
  *   bxAgents token list [--json]
- *   bxAgents token revoke --name=laptop
+ *   bxAgents token revoke --name=laptop [--user=ada]
  *
  * Run it where the agent's database is: on the server, or in the project before it is packed. A token is
- * shown once, when it is made; only a hash of it is stored. The agent accepts issued tokens when its
- * `agentApi` has `tokens: true`.
+ * shown once, when it is made; only a hash of it is stored. With --user it belongs to an account of the web page
+ * and acts as that person; without, it is a service token, which the agent accepts when its `agentApi` has `tokens: true`.
  */
 class extends="BaseVerb" {
 
@@ -25,19 +25,25 @@ class extends="BaseVerb" {
 			actions : [ { name : "create" }, { name : "list" }, { name : "revoke" } ],
 			options : [
 				{ name : "name", display : "--name=<name>", description : "Token to create or revoke.", takesValue : true },
+				{ name : "user", display : "--user=<username>", description : "The account it belongs to. Without it, a service token.", takesValue : true },
 				{ name : "scope", display : "--scope=<chat|admin>", description : "Access granted by the token.", takesValue : true },
-				{ name : "expires", display : "--expires=<duration>", description : "Token lifetime, such as 90d.", takesValue : true },
+				{ name : "expires", display : "--expires=<duration>", description : "Token lifetime, such as 90d. With --user the default is 90 days, without it never.", takesValue : true },
 				{ name : "json", description : "Print results as JSON." }
 			],
-			examples : [ "token create --name=laptop", "token list", "token revoke --name=laptop" ],
+			examples : [ "token create --name=ci", "token create --name=laptop --user=ada", "token list", "token revoke --name=laptop" ],
 			subcommand : true
 		}
 	}
 
+	/**
+	 * Makes a token and shows it, this once.
+	 *
+	 * @return { exitCode, message }
+	 */
 	function handleCreate() {
 		var name = requiredOption( "name", "BxAgents.MissingTokenName", "`token create` requires --name=<who it is for>, for example --name=laptop" )
 		var tokens = tokenService()
-		var made = tokens.create( name, lCase( trim( option( "scope", "chat" ) ) ), tokens.expiry( option( "expires" ) ), "cli" )
+		var made = tokens.create( name, lCase( trim( option( "scope", "chat" ) ) ), tokens.expiry( option( "expires" ) ), "cli", ownerId() )
 		return lines( [
 			"Token for [#made.name#] (#made.scope#, #isDate( made.expiresAt ) ? 'expires ' & dateFormat( made.expiresAt, 'yyyy-MM-dd' ) & ' ' & timeFormat( made.expiresAt, 'HH:mm' ) : 'never expires'#):",
 			"",
@@ -48,21 +54,31 @@ class extends="BaseVerb" {
 			"  bxAgents chat --connect=<server url> --token=<the token>",
 			"  BXAGENTS_TOKEN=<the token> bxAgents chat --connect=<server url>",
 			"",
-			"The agent accepts issued tokens when its agentApi has `tokens: true`. Database: #chatStoreFile()#"
+			"#len( ownerId() ) ? 'It acts as ' & trim( option( 'user' ) ) & ', and works where the web page has accounts.' : 'The agent accepts service tokens when its agentApi has `tokens: true`.'# Database: #chatStoreFile()#"
 		], { token : made.token } )
 	}
 
+	/**
+	 * Lists the tokens, never a secret.
+	 *
+	 * @return { exitCode, message }
+	 */
 	function handleList() {
 		var rows = tokenService().list()
 		var forJson = rows.map( row => {
-			return { name : row.name, scope : row.scope, status : row.status, createdAt : stamp( row.createdAt ), lastUsedAt : stamp( row.lastUsedAt ?: "" ), expiresAt : stamp( row.expiresAt ?: "" ) }
+			return { name : row.name, owner : row.owner, scope : row.scope, status : row.status, createdAt : stamp( row.createdAt ), lastUsedAt : stamp( row.lastUsedAt ?: "" ), expiresAt : stamp( row.expiresAt ?: "" ) }
 		} )
 		return asJson( forJson, () => listText( rows ) )
 	}
 
+	/**
+	 * Stops a token working.
+	 *
+	 * @return { exitCode, message }
+	 */
 	function handleRevoke() {
 		var name = requiredOption( "name", "BxAgents.MissingTokenName", "`token revoke` requires --name=<the token's name>" )
-		if ( tokenService().revoke( name, "cli" ) ) {
+		if ( tokenService().revoke( name, "cli", ownerId() ) ) {
 			return done( "Revoked [#name#]. It stops working at once." )
 		}
 		return fail( "There is no active token named [#name#]. See `bxAgents token list`." )
@@ -75,17 +91,35 @@ class extends="BaseVerb" {
 		return new "models.store.TokenService@bxagents"( chatStore() )
 	}
 
+	/**
+	 * @return The id of the account named with --user, blank without it
+	 */
+	private string function ownerId() {
+		var username = trim( toString( option( "user" ) ) )
+		return len( username ) ? new "models.store.AccountService@bxagents"( chatStore() ).get( username ).id : ""
+	}
+
+	/**
+	 * @rows The tokens
+	 *
+	 * @return Them as a table
+	 */
 	private string function listText( required array rows ) {
 		if ( !arguments.rows.len() ) {
 			return "No tokens yet. Make one with `bxAgents token create --name=laptop`."
 		}
-		var report = [ padRight( "NAME", 24 ) & padRight( "SCOPE", 8 ) & padRight( "STATUS", 9 ) & padRight( "CREATED", 17 ) & padRight( "LAST USED", 17 ) & "EXPIRES" ]
+		var report = [ padRight( "NAME", 24 ) & padRight( "USER", 16 ) & padRight( "SCOPE", 8 ) & padRight( "STATUS", 9 ) & padRight( "CREATED", 17 ) & padRight( "LAST USED", 17 ) & "EXPIRES" ]
 		for ( var row in arguments.rows ) {
-			report.append( padRight( row.name, 24 ) & padRight( row.scope, 8 ) & padRight( row.status, 9 ) & padRight( stamp( row.createdAt ), 17 ) & padRight( len( stamp( row.lastUsedAt ?: "" ) ) ? stamp( row.lastUsedAt ) : "never", 17 ) & ( len( stamp( row.expiresAt ?: "" ) ) ? stamp( row.expiresAt ) : "never" ) )
+			report.append( padRight( row.name, 24 ) & padRight( len( row.owner ) ? row.owner : "-", 16 ) & padRight( row.scope, 8 ) & padRight( row.status, 9 ) & padRight( stamp( row.createdAt ), 17 ) & padRight( len( stamp( row.lastUsedAt ?: "" ) ) ? stamp( row.lastUsedAt ) : "never", 17 ) & ( len( stamp( row.expiresAt ?: "" ) ) ? stamp( row.expiresAt ) : "never" ) )
 		}
 		return report.toList( char( 10 ) )
 	}
 
+	/**
+	 * @value A date, or nothing
+	 *
+	 * @return It as text, blank without one
+	 */
 	private string function stamp( any value ) {
 		return isDate( arguments.value ?: "" ) ? dateTimeFormat( arguments.value, "yyyy-MM-dd HH:mm" ) : ""
 	}

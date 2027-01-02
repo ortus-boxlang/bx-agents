@@ -1,0 +1,46 @@
+/**
+ * Asks who the first admin of a web page with accounts is, for `new` and `add gateway web`. Only a bcrypt hash of the password
+ * is kept. Nobody has to answer: without one, the page itself asks, with a code the server prints when it starts.
+ */
+import bxModules.bxagents.models.accounts.Passwords;
+import bxModules.bxagents.models.store.AccountService;
+
+class {
+
+	/**
+	 * @text Called as text( title, help ): one line, blank allowed
+	 * @secret Called as secret( title, help ): one hidden line
+	 * @tell Called as tell( title, lines ): something to read before the next question
+	 *
+	 * @return { username, passwordHash, displayName }, or an empty struct to set the admin up on the page
+	 */
+	struct function ask( required function text, required function secret, required function tell ) {
+		var username = ""
+		while ( true ) {
+			username = lCase( trim( arguments.text( "Username of the first admin", "Press Enter to make the admin on the page itself, with a code the server prints." ) ) )
+			if ( !len( username ) ) {
+				return {}
+			}
+			if ( AccountService::isUsername( username ) ) {
+				break
+			}
+			arguments.tell( "That cannot be a username", [ "Use letters, digits, dots, dashes, underscores or @, starting with a letter or digit." ] )
+		}
+		var password = ""
+		while ( true ) {
+			password = arguments.secret( "Password for #username#", "At least 12 characters. Typing is hidden and only a hash is stored." )
+			var problem = Passwords::problem( password )
+			if ( len( problem ) ) {
+				arguments.tell( "That password cannot be used", [ problem ] )
+				continue
+			}
+			if ( compare( password, arguments.secret( "Type it again", "" ) ) == 0 ) {
+				break
+			}
+			arguments.tell( "The passwords did not match", [ "Type the same password both times." ] )
+		}
+		var displayName = trim( arguments.text( "Name to show", "Press Enter to use the username." ) )
+		return { "username" : username, "passwordHash" : Passwords::hashOf( password ), "displayName" : len( displayName ) ? displayName : username }
+	}
+
+}

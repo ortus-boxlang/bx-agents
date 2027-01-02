@@ -383,16 +383,20 @@ class {
 			[
 				{ value : "open", label : "Anyone who can reach it", hint : "fine on your own machine. They all share one workspace." },
 				{ value : "key", label : "Anyone with a shared key", hint : "I make a random key and put it in .env" },
-				{ value : "users", label : "Named users with passwords", hint : "each person gets their own conversations" }
+				{ value : "accounts", label : "People with an account", hint : "each signs in and has their own conversations" }
 			],
 			variables.plan.web.auth
 		)
 		variables.plan.web.auth = mode
-		variables.plan.web.users = []
-		if ( mode == "users" ) {
-			collectUsers()
+		variables.plan.web.admin = {}
+		if ( mode == "accounts" ) {
+			variables.plan.web.admin = new "models.wizard.AdminQuestions@bxagents"().ask(
+				( title, help ) => variables.prompter.text( title, help ),
+				( title, help ) => variables.prompter.text( title, help, "", true, "A password is required" ),
+				( title, lines ) => variables.prompter.note( title, lines )
+			)
 		}
-		variables.prompter.record( "webAccess", "Web access", mode == "users" ? "#variables.plan.web.users.len()# user#variables.plan.web.users.len() == 1 ? '' : 's'#" : mode )
+		variables.prompter.record( "webAccess", "Web access", mode == "accounts" ? "accounts#variables.plan.web.admin.isEmpty() ? '' : ', admin ' & variables.plan.web.admin.username#" : mode )
 		return true
 	}
 
@@ -505,30 +509,6 @@ class {
 	private string function fileSummary() {
 		var tools = isArray( variables.plan.files.tools ) ? "#variables.plan.files.tools.len()# chosen" : ( variables.plan.files.tools == "all" ? "all 19" : "read only" )
 		return tools & " in " & variables.plan.files.folders.toList( ", " )
-	}
-
-	/**
-	 * Asks for web UI users until the person says there are no more. Passwords are
-	 * hashed here and only the hash is kept.
-	 */
-	private void function collectUsers() {
-		var hasher = new "models.cli.HashPassword@bxagents"()
-		var more = true
-		while ( more ) {
-			var username = variables.prompter.text( "Username", "Letters and numbers, no spaces.", "", false, "A username is required" )
-			var password = ""
-			while ( true ) {
-				password = variables.prompter.text( "Password for #username#", "Stored only as a hash. Typing is hidden.", "", true, "A password is required" )
-				var again = variables.prompter.text( "Type it again", "", "", true, "Please repeat the password" )
-				if ( again == password ) {
-					break
-				}
-				variables.prompter.note( "The passwords did not match", [ "Type the same password both times." ] )
-			}
-			var displayName = variables.prompter.text( "Display name", "Shown in the chat. Press Enter to use the username.", username )
-			variables.plan.web.users.append( { username : username, passwordHash : hasher.run( { password : password } ).message, displayName : displayName } )
-			more = variables.prompter.confirm( "Add another user?", "", false )
-		}
 	}
 
 	/**
