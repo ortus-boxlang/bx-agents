@@ -206,6 +206,9 @@ middleware:                      # runs in this order
   - maxToolCalls: { maxCalls: 10 }
   - guardrail: { blockedTools: [ delete_data ] }
   - logging: { logLevel: info }
+  - inputSanitizer: { action: block }
+  - outputGuard: { action: redact }
+  - humanInTheLoop: { tools: [ shell_run ] }
 ```
 
 | Name | Options |
@@ -213,6 +216,17 @@ middleware:                      # runs in this order
 | `maxToolCalls` | `maxCalls` (10) |
 | `guardrail` | `blockedTools`, `argPatterns` |
 | `logging` | `logLevel`, `logToFile`, `logToConsole`, `prefix` |
+| `retry` | `maxRetries`, `initialDelay`, `backoffMultiplier`, `maxDelay`, `nonRetryableTypes` |
+| `humanInTheLoop` | `tools` (the tools a person approves first), `mode` (`web`, the default, or `cli`), `showArguments` (true) |
+| `inputSanitizer` | `action` (`flag`, `block`, `strip` or `log`), `detectors`, `customPatterns` (a list of `{ name, regex }`), `normalizeUnicode`, `stripZeroWidth`, `scanToolResults` |
+| `outputGuard` | `action` (`redact`, `flag` or `block`), `redactors`, `customRedactors` (a mapping of name to regex), `mask`, `stripMarkdownImages`, `stripExternalLinks`, `allowedImageHosts`, `allowedLinkHosts`, `scanAgentOutput` |
+| `llmGuard` | `judge` (`provider`, `model`, `apiKeyEnv`, `params`, `options`), `checkInput`, `checkOutput`, `failMode` (`open` or `closed`), `threshold` (0 to 1), `categories`, `timeout`, `cacheEnabled`, `cacheName`, `maxCacheSize`, `promptTemplate` |
+| `flightRecorder` | `mode` (`passthrough`, `record` or `replay`), `fixturePath` (needed to replay), `fixtureDir`, `recordTools`, `strict` |
+| `runControl` | none. Every agent already has it (it backs cancelling and steering a run), so naming it adds nothing |
+
+The options are the arguments of bx-ai's middleware of the same kind, with two changes: `humanInTheLoop` writes bx-ai's `toolsRequiringApproval` as `tools`, and `llmGuard`'s judge names its key by `apiKeyEnv`, the **name** of an environment variable, because a key does not belong in a committed file (an `apiKey` there is refused). A wrong option or value fails the build and names it.
+
+`humanInTheLoop` pauses the run like the approvals bx-agents makes itself, so the chat, the web app or a gateway asks a person; it always runs after the rest of the list, so a call another rule blocks is never offered for approval.
 
 Your own goes in `middleware/Name.bx`, extending bx-ai's `BaseAiMiddleware`; `bxAgents add middleware Name` writes one. These run after the list, by name, and [the guard](models.md#the-guard) runs last. Every agent of the project gets them, each its own copy. The **Agent** page lists them.
 

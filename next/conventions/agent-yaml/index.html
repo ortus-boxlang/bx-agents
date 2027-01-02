@@ -471,17 +471,29 @@ instructions: |
   - maxToolCalls: { maxCalls: 10 }
   - guardrail: { blockedTools: [ delete_data ] }
   - logging: { logLevel: info }
+  - inputSanitizer: { action: block }
+  - outputGuard: { action: redact }
+  - humanInTheLoop: { tools: [ shell_run ] }
 </code></pre>
-<div class="bxsites-table-wrap"><table class="table">
+<div class="bxsites-table-wrap" x-data="{ q: '' }"><input type="search" class="bxsites-table-filter" x-model="q" placeholder="Filter table..." aria-label="Filter table"><table class="table">
 <thead>
 <tr><th>Name</th><th>Options</th></tr>
 </thead>
 <tbody>
-<tr><td><code>maxToolCalls</code></td><td><code>maxCalls</code> (10)</td></tr>
-<tr><td><code>guardrail</code></td><td><code>blockedTools</code>, <code>argPatterns</code></td></tr>
-<tr><td><code>logging</code></td><td><code>logLevel</code>, <code>logToFile</code>, <code>logToConsole</code>, <code>prefix</code></td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>maxToolCalls</code></td><td><code>maxCalls</code> (10)</td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>guardrail</code></td><td><code>blockedTools</code>, <code>argPatterns</code></td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>logging</code></td><td><code>logLevel</code>, <code>logToFile</code>, <code>logToConsole</code>, <code>prefix</code></td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>retry</code></td><td><code>maxRetries</code>, <code>initialDelay</code>, <code>backoffMultiplier</code>, <code>maxDelay</code>, <code>nonRetryableTypes</code></td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>humanInTheLoop</code></td><td><code>tools</code> (the tools a person approves first), <code>mode</code> (<code>web</code>, the default, or <code>cli</code>), <code>showArguments</code> (true)</td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>inputSanitizer</code></td><td><code>action</code> (<code>flag</code>, <code>block</code>, <code>strip</code> or <code>log</code>), <code>detectors</code>, <code>customPatterns</code> (a list of <code>{ name, regex }</code>), <code>normalizeUnicode</code>, <code>stripZeroWidth</code>, <code>scanToolResults</code></td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>outputGuard</code></td><td><code>action</code> (<code>redact</code>, <code>flag</code> or <code>block</code>), <code>redactors</code>, <code>customRedactors</code> (a mapping of name to regex), <code>mask</code>, <code>stripMarkdownImages</code>, <code>stripExternalLinks</code>, <code>allowedImageHosts</code>, <code>allowedLinkHosts</code>, <code>scanAgentOutput</code></td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>llmGuard</code></td><td><code>judge</code> (<code>provider</code>, <code>model</code>, <code>apiKeyEnv</code>, <code>params</code>, <code>options</code>), <code>checkInput</code>, <code>checkOutput</code>, <code>failMode</code> (<code>open</code> or <code>closed</code>), <code>threshold</code> (0 to 1), <code>categories</code>, <code>timeout</code>, <code>cacheEnabled</code>, <code>cacheName</code>, <code>maxCacheSize</code>, <code>promptTemplate</code></td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>flightRecorder</code></td><td><code>mode</code> (<code>passthrough</code>, <code>record</code> or <code>replay</code>), <code>fixturePath</code> (needed to replay), <code>fixtureDir</code>, <code>recordTools</code>, <code>strict</code></td></tr>
+<tr x-show="!q || $el.textContent.toLowerCase().includes( q.toLowerCase() )"><td><code>runControl</code></td><td>none. Every agent already has it (it backs cancelling and steering a run), so naming it adds nothing</td></tr>
 </tbody>
 </table></div>
+<p>The options are the arguments of bx-ai's middleware of the same kind, with two changes: <code>humanInTheLoop</code> writes bx-ai's <code>toolsRequiringApproval</code> as <code>tools</code>, and <code>llmGuard</code>'s judge names its key by <code>apiKeyEnv</code>, the <strong>name</strong> of an environment variable, because a key does not belong in a committed file (an <code>apiKey</code> there is refused). A wrong option or value fails the build and names it.</p>
+<p><code>humanInTheLoop</code> pauses the run like the approvals bx-agents makes itself, so the chat, the web app or a gateway asks a person; it always runs after the rest of the list, so a call another rule blocks is never offered for approval.</p>
 <p>Your own goes in <code>middleware/Name.bx</code>, extending bx-ai's <code>BaseAiMiddleware</code>; <code>bxAgents add middleware Name</code> writes one. These run after the list, by name, and <a href="/next/conventions/models/index.html#the-guard">the guard</a> runs last. Every agent of the project gets them, each its own copy. The <strong>Agent</strong> page lists them.</p>
 <h2 id="environments"><a href="#environments" id="environments" name="environments" class="anchor"></a>Environments</h2>
 <p><code>environments</code> holds overrides keyed by environment name. It is the YAML spelling of the environment-override methods (<code>production()</code>) an <code>Agent.bx</code> can declare:</p>
