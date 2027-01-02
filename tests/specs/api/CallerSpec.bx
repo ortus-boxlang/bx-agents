@@ -29,7 +29,9 @@ class extends="testbox.system.BaseSpec" {
 
 			it( "builds the caller each surface has", function() {
 				expect( Caller::localUser( "terminal" ).toStruct() ).toBe( { "id" : "local", "name" : "local", "scope" : "admin", "source" : "terminal" } );
-				expect( Caller::fromToken( "ci", "chat" ).id() ).toBe( "ci" );
+				// the id says it is a token, so one named `admin` or like an account is not that person; the name stays as it was given
+				expect( Caller::fromToken( "ci", "chat" ).id() ).toBe( "token:ci" );
+				expect( Caller::fromToken( "ci", "chat" ).name() ).toBe( "ci" );
 				expect( Caller::fromAccount( "ada" ).source() ).toBe( "web" );
 				expect( Caller::fromGateway( "slack", "U123" ).id() ).toBe( "slack:U123" );
 				expect( Caller::fromGateway( "slack", "U123" ).source() ).toBe( "slack" );

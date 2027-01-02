@@ -3,9 +3,9 @@
  * their callback) in the chat database, each record sealed with the vault key.
  *
  * It is a bx-ai token store (`IMCPTokenStore`), so an agent's MCP client uses it through `oauth.store`. bx-ai's own
- * stores keep tokens as plain text; this one never does. The record's key is hashed before it is saved, so neither a
- * person's name nor a server address sits in the clear, and the hash is also what seals the value: a record copied onto
- * another row fails to open, the same guard the secrets have.
+ * stores keep tokens as plain text; this one never does. The record's key is hashed before it is saved, so no server
+ * address sits in the clear, and the hash is also what seals the value: a record copied onto another row fails to open, the
+ * same guard the secrets have. Whose record it is stands beside it, as on a secret, so a deleted account's sign-ins go with it.
  *
  * ```
  * store = new VaultTokenStore( chatStore, vaultService )
@@ -59,9 +59,10 @@ class implements="bxModules.bxai.models.mcp.oauth.IMCPTokenStore" {
 		var expires = arguments.ttlSeconds > 0 ? dateAdd( "s", arguments.ttlSeconds, now() ) : nullValue()
 		variables.store.exec( "DELETE FROM oauth_records WHERE recordKey = :k", { k : hashed } )
 		variables.store.exec(
-			"INSERT INTO oauth_records ( recordKey, sealed, keyId, expiresAt, updatedAt ) VALUES ( :k, :sealed, :keyId, :expiresAt, :updatedAt )",
+			"INSERT INTO oauth_records ( recordKey, owner, sealed, keyId, expiresAt, updatedAt ) VALUES ( :k, :owner, :sealed, :keyId, :expiresAt, :updatedAt )",
 			{
 				k         : hashed,
+				owner     : ownerOf( arguments.key, arguments.value ),
 				sealed    : sealed.sealed,
 				keyId     : sealed.keyId,
 				expiresAt : { value : isNull( expires ) ? "" : expires, cfsqltype : "timestamp", null : isNull( expires ) },
@@ -98,6 +99,22 @@ class implements="bxModules.bxai.models.mcp.oauth.IMCPTokenStore" {
 	 */
 	private string function hashOf( required string key ) {
 		return lCase( hash( arguments.key, "SHA-256" ) )
+	}
+
+	/**
+	 * Whose record it is. bx-ai ends the key of a person's tokens with who they are ("token:<server>|<who>"), and a sign-in
+	 * that waits for its callback says so in its value. A client registration is nobody's.
+	 *
+	 * @key bx-ai's key
+	 * @value The record
+	 *
+	 * @return The person's id, or an empty string
+	 */
+	private string function ownerOf( required string key, required struct value ) {
+		if ( arguments.key.startsWith( "token:" ) && arguments.key.find( "|" ) ) {
+			return left( listRest( arguments.key, "|" ), 255 )
+		}
+		return arguments.key.startsWith( "flow:" ) ? left( toString( arguments.value.subject ?: "" ), 255 ) : ""
 	}
 
 	/**

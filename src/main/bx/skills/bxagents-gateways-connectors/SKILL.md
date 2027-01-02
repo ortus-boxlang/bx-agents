@@ -22,7 +22,7 @@ class {
 }
 ```
 
-Scaffold with `bxAgents add gateway slack` (also `telegram`, `discord`, `whatsapp-cloud`, `teams`, `twilio`, `github`, `email`, `signal`, plus `web` and `api`). It writes the file and empty `.env` stubs, then lists the setup steps outside the project (creating the bot, a public address). Flags: `--name`, `--env=botTokenEnvVar=ACME_BOT`, `--policy=queue|reject|steer|interrupt`, `--path`, `--auth=open|key|users` (web), `--profiles`.
+Scaffold with `bxAgents add gateway slack` (also `telegram`, `discord`, `whatsapp-cloud`, `teams`, `twilio`, `github`, `email`, `signal`, plus `web` and `api`). It writes the file and empty `.env` stubs, then lists the setup steps outside the project (creating the bot, a public address). Flags: `--name`, `--env=botTokenEnvVar=ACME_BOT`, `--policy=queue|reject|steer|interrupt`, `--path`, `--auth=open|key|accounts` (web), `--admin=name:bcryptHash` (web), `--profiles`.
 
 ### Credentials
 

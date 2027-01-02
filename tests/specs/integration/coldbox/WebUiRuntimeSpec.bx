@@ -4,7 +4,7 @@
  *
  * Everything else about the web UI is asserted against GENERATED SOURCE TEXT.
  * That proves the right characters were written; it cannot prove the app
- * boots, that WireBox resolves ChatDb, that qb is a registered ColdBox module,
+ * boots, that qb is a registered ColdBox module,
  * that bx-sqlite's driver is real, or that the schema lands in an actual
  * database file. This file closes exactly that gap - it runs inside a request
  * served by the generated app's own Application.bx, so every assertion below
@@ -47,30 +47,14 @@ class extends="testbox.system.BaseSpec" {
 				expect( binder.mappingExists( "QueryBuilder@qb" ) ).toBeTrue();
 			} );
 
-			it( "built ChatDb through WireBox and migrated at startup", function() {
-				// The web UI's own onApplicationStart() warm statement builds
-				// ChatDb (see BuildPipeline.bx/ColdBoxAppGenerator - a bare
-				// statement, not an afterConfigurationLoad interceptor; that never
-				// fired on a real boot). Reaching this line at all means boot did
-				// not blow up on a missing driver or an unresolvable mapping.
-				expect( controller.getWireBox().getBinder().mappingExists( "ChatDb" ) ).toBeTrue();
-
-				var db = controller.getWireBox().getInstance( "ChatDb" );
-				expect( db.getDatasource() ).toBe( "bxagentse2e" );
-				// migrate() is idempotent: it reports the current version rather
-				// than re-running or throwing
-				expect( db.migrate() ).toBeGTE( 1 );
-				expect( db.migrate() ).toBeGTE( 1 );
-			} );
-
-			it( "created the real tables through qb's SchemaBuilder", function() {
-				var db     = controller.getWireBox().getInstance( "ChatDb" );
+			it( "migrated the database at startup", function() {
+				// Reaching this line at all means boot did not blow up on a missing driver or an unresolvable mapping
+				var store = new bxModules.bxagents.models.store.ChatStore( "" );
+				expect( store.schemaVersion() ).toBe( store.latestVersion() );
 				var schema = controller.getWireBox().getInstance( "SchemaBuilder@qb" );
-				var opts   = { datasource: db.getDatasource() };
-
-				expect( schema.hasTable( name: "conversations", options: opts ) ).toBeTrue();
-				expect( schema.hasTable( name: "preferences", options: opts ) ).toBeTrue();
-				expect( schema.hasTable( name: "bxagents_schema_version", options: opts ) ).toBeTrue();
+				for ( var table in [ "conversations", "preferences", "users", "tokens", "bxagents_schema_version" ] ) {
+					expect( schema.hasTable( name: table, options: { datasource : "bxagentse2e" } ) ).toBeTrue( table );
+				}
 			} );
 
 			it( "installed the web app module at the gateway's path, with its settings", function() {
@@ -89,42 +73,13 @@ class extends="testbox.system.BaseSpec" {
 				expect( controller.getSetting( "modules" ).bxagentsui.entryPoint ).toBe( "/chat" );
 			} );
 
-			/**
-			 * These are the ONLY thing that proves the generated sign-in code is
-			 * real. Every other auth spec asserts on generated TEXT; nothing else
-			 * compiles it, resolves cbauth, or runs a migration against actual
-			 * SQLite. A green build without these would mean very little - the
-			 * same gap that let a ChatDb.bx that could not even parse ship.
-			 */
-			it( "migrated the users table and seeded the configured account", function() {
-				var db = controller.getWireBox().getInstance( "ChatDb" );
-				var schema = controller.getWireBox().getInstance( "SchemaBuilder@qb" );
+			it( "made the configured admin on the first start", function() {
+				var seeded = accounts().get( "e2e" );
 
-				expect( schema.hasTable( name: "users", options: { datasource: "bxagentse2e" } ) ).toBeTrue();
-
-				// Checked in two steps on purpose. "no row at all" and "row written
-				// but not findable" are completely different bugs - the first is
-				// the seeder, the second is the read path - and a single assertion
-				// on findUserByUsername() cannot tell them apart. It could not the
-				// first time this failed, either.
-				var raw = db.query().from( "users" ).where( "username", "e2e" ).first();
-				expect( isStruct( raw ) && len( raw.id ?: "" ) ).toBeTrue(
-					"the seeder wrote no users row at all for the configured account"
-				);
-
-				// The /secure entry declares this account with a committed hash
-				var seeded = db.findUserByUsername( "e2e" );
-				expect( seeded ).notToBeEmpty(
-					"the row exists but findUserByUsername() cannot see it - check how isActive is stored, SQLite has no boolean type"
-				);
-				expect( seeded.username ).toBe( "e2e" );
-				expect( len( seeded.id ) ).toBeGT( 0 );
-				// The stored value is a hash, never the plaintext
-				expect( seeded.passwordHash ).toInclude( "pbkdf2$" );
-
-				// Only ACTIVE accounts are ever returned, and an unknown username
-				// is an empty struct rather than an error
-				expect( db.findUserByUsername( "nobody" ) ).toBeEmpty();
+				expect( seeded.admin ).toBeTrue();
+				expect( seeded.active ).toBeTrue();
+				expect( seeded.displayName ).toBe( "E2E Admin" );
+				expect( accounts().list() ).toHaveLength( 1 );
 			} );
 
 			it( "resolves cbsecurity and the generated user service through WireBox", function() {
@@ -177,20 +132,20 @@ class extends="testbox.system.BaseSpec" {
 					expect( e.type ).toBe( "InvalidCredentials" );
 				}
 
-				// A real account with a real, known password, authenticated
-				// through the full stack: userServiceClass resolution,
-				// interceptorService.announce(), login()'s session write.
-				var db = controller.getWireBox().getInstance( "ChatDb" )
-				var hasher = controller.getWireBox().getInstance( "PasswordHasher" )
-				db.upsertUser(
-					username     : "runtime-auth-check",
-					passwordHash : hasher.hash( "a real password" ),
-					displayName  : ""
-				)
-				var user = auth.authenticate( "runtime-auth-check", "a real password" )
-				expect( isObject( user ) ).toBeTrue();
-				expect( len( user.getId() ) ).toBeGT( 0 );
+				// The real account with its real password, through the full stack: userServiceClass resolution,
+				// interceptorService.announce(), login()'s session write, and the lookup of every later request
+				var user = auth.authenticate( "E2E", "e2e-password-1" )
+				expect( user.getId() ).toBe( accounts().get( "e2e" ).id );
+				expect( user.isAdmin() ).toBeTrue();
 				expect( auth.isLoggedIn() ).toBeTrue();
+				controller.getWireBox().getInstance( "RequestStorage@cbauth" ).delete( "cbauth__user" );
+				expect( auth.getUser().getUsername() ).toBe( "e2e" );
+
+				// a new password ends the session at the next look
+				accounts().setPassword( "e2e", { password : "e2e-password-1" }, false );
+				controller.getWireBox().getInstance( "RequestStorage@cbauth" ).delete( "cbauth__user" );
+				expect( () => auth.getUser() ).toThrow( "BxAgents.SessionEnded" );
+				expect( auth.isLoggedIn() ).toBeFalse();
 				auth.logout()
 			} );
 
@@ -218,102 +173,14 @@ class extends="testbox.system.BaseSpec" {
 				expect( preProcessState.exists( "WebUiLoginGate" ) ).toBeTrue();
 			} );
 
-			it( "hashes and verifies a password for real", function() {
-				var hasher = controller.getWireBox().getInstance( "PasswordHasher" );
-
-				var stored = hasher.hash( "correct horse battery staple" );
-				expect( stored ).toInclude( "pbkdf2$" );
-				expect( hasher.verify( "correct horse battery staple", stored ) ).toBeTrue();
-				expect( hasher.verify( "wrong", stored ) ).toBeFalse();
-
-				// A fresh salt per call: the same password must not produce the
-				// same stored value twice
-				expect( hasher.hash( "same" ) ).notToBe( hasher.hash( "same" ) );
-
-				// A malformed stored value fails closed rather than throwing
-				expect( hasher.verify( "anything", "" ) ).toBeFalse();
-				expect( hasher.verify( "anything", "not-a-hash" ) ).toBeFalse();
-			} );
-
-			/**
-			 * The seeder runs from onApplicationStart(), where a throw means the
-			 * app never finishes booting and serves NOTHING - which is how this
-			 * first showed up: a health probe returning 408, with no indication
-			 * of which statement stalled. The seed call is wrapped in try/catch
-			 * now, so a throw no longer takes the app down - but a swallowed
-			 * throw is invisible, and "green because the exception was caught"
-			 * would look exactly like "green because seeding worked".
-			 *
-			 * Calling seed() directly is what tells those two apart. An exception
-			 * surfaces HERE, with its message, instead of being logged and lost.
-			 * It also exercises the idempotency the seeder's own docblock claims
-			 * and nothing else tested.
-			 */
-			it( "runs the whole seeder again without throwing", function() {
-				var db = controller.getWireBox().getInstance( "ChatDb" );
-				var seeder = controller.getWireBox().getInstance( "UserSeeder" );
-
-				var before = db.findUserByUsername( "e2e" );
-				expect( before ).notToBeEmpty();
-
-				// Reaching the next line at all is most of the point
-				seeder.seed();
-
-				var after = db.findUserByUsername( "e2e" );
-				expect( after ).notToBeEmpty( "a second seed() run lost the account it had already created" );
-				// Same row, not a duplicate: upsert matches on username, and the
-				// id is what every conversation of theirs references
-				expect( after.id ).toBe( before.id );
-			} );
-
-			/**
-			 * The revocation half of the seeding contract: removing a user from
-			 * config is supposed to take their access away on the next boot.
-			 * Nothing exercised deactivateUsersNotIn() before this, so "removing
-			 * a user revokes access" was a documented claim and nothing more.
-			 */
-			it( "deactivates an account that is no longer configured", function() {
-				var db = controller.getWireBox().getInstance( "ChatDb" );
-
-				db.upsertUser(
-					username     : "retired",
-					passwordHash : "pbkdf2$210000$salt$derived",
-					displayName  : "Retired"
-				);
-				expect( db.findUserByUsername( "retired" ) ).notToBeEmpty();
-
-				// The COUNT matters as much as the effect. Returning qb's own
-				// update() result here throws against the numeric declaration -
-				// after the UPDATE has committed - so the rows look right while
-				// the caller blows up. Asserting the number closes that door.
-				var revoked = db.deactivateUsersNotIn( [ "e2e" ] );
-				expect( isNumeric( revoked ) ).toBeTrue( "deactivateUsersNotIn() must return a row count, not qb's result struct" );
-				expect( revoked ).toBe( 1 );
-
-				// Nothing left to revoke: a second run is a no-op returning 0,
-				// not a repeated write
-				expect( db.deactivateUsersNotIn( [ "e2e" ] ) ).toBe( 0 );
-
-				// An empty configured list deactivates nothing at all, rather
-				// than wiping every account over a likely misconfiguration
-				expect( db.deactivateUsersNotIn( [] ) ).toBe( 0 );
-				expect( db.findUserByUsername( "e2e" ) ).notToBeEmpty();
-
-				// Deactivated, so no longer findable - findUserByUsername() only
-				// ever returns active accounts, which is what gates sign-in
-				expect( db.findUserByUsername( "retired" ) ).toBeEmpty(
-					"an account dropped from config still authenticates"
-				);
-				// ...but not deleted, because their conversations reference the id
-				var raw = db.query().from( "users" ).where( "username", "retired" ).first();
-				expect( isStruct( raw ) && len( raw.id ?: "" ) ).toBeTrue(
-					"the row was deleted rather than deactivated, orphaning that user's history"
-				);
-				// The configured account is untouched
-				expect( db.findUserByUsername( "e2e" ) ).notToBeEmpty();
-			} );
-
 		} );
+	}
+
+	/**
+	 * @return The AccountService on the app's database
+	 */
+	private any function accounts() {
+		return new bxModules.bxagents.models.store.AccountService( new bxModules.bxagents.models.store.ChatStore( "" ) );
 	}
 
 }

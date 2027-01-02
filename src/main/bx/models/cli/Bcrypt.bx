@@ -1,0 +1,38 @@
+/**
+ * `bcrypt` CLI verb - turns a password into the bcrypt hash that `seedAdmin.passwordHash` in a web page's gateway and
+ * `bxAgents users add --passwordHash=` take. It is one way and salted, so it is safe to commit, and the same password gives
+ * another hash every time.
+ */
+import bxModules.bxagents.models.accounts.Passwords;
+
+class extends="BaseVerb" {
+
+	/**
+	 * What this verb is: read by the dispatcher, the help, the completions and the reference page.
+	 *
+	 * @return The verb's definition
+	 */
+	struct function meta() {
+		return {
+			name : "bcrypt",
+			group : "SECURITY & ACCESS",
+			position : 5,
+			description : "Hash a password with bcrypt",
+			usage : "[--no-tui]",
+			options : [ { name : "no-tui", description : "Ask in plain lines instead of full screen." } ],
+			examples : [ "bcrypt" ],
+			projectRoot : false,
+			note : "Asks for the password, hidden, and prints its hash for seedAdmin.passwordHash or --passwordHash."
+		}
+	}
+
+	/**
+	 * Asks for a password and prints its hash.
+	 *
+	 * @return { exitCode, message }
+	 */
+	function handle() {
+		return done( Passwords::hashOf( askPassword( "Password to hash" ) ) )
+	}
+
+}

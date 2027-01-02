@@ -71,7 +71,7 @@ class {
 	 * @hasEmailGateway Whether the project has at least one `type: "email"` gateway (see GatewayGenerator) - when true, `moduleSettings.cbmailservices` is generated so `EmailGateway`'s `MailService@cbmailservices` resolution has a real `BXMail`-protocol mailer configured. cbmailservices/bx-mail themselves are server-level module installs (see box.json `dependencies`), not something this generator installs
 	 * @hasWebUi Whether the project has a `gateways/*` entry with `exposes: "webui"` (see WebUiGenerator) - when true, session management/a datasource for the chat store are wired into config/ColdBox.bx and Application.bx
 	 * @webUiDatabase The web UI's resolved database config (`{ datasource, path }` - see WebUiGenerator) - only meaningful when `hasWebUi` is true
-	 * @webUiHasUsers Whether the web UI's `gateways/*` entry declares `users` (see WebUiGenerator/docs/conventions/web-ui.md) - when true, `moduleSettings.cbauth`/a `config/modules/cbauth.bx` override are generated so the sign-in gate has a real `UserService`/`cbauth` binding to authenticate against
+	 * @webUiHasAccounts Whether the web UI's `gateways/*` entry has `accounts : true` (see WebUiGenerator/docs/conventions/web-ui.md) - when true, `moduleSettings.cbauth`/a `config/modules/cbauth.bx` override are generated so the sign-in gate has a real `UserService`/`cbauth` binding to authenticate against
 	 * @schedulerClasses Class paths (relative to the app, e.g. "schedules.Nightly") of the project's schedulers, registered through `this.schedulers` in the generated base Application (see SchedulerGenerator)
 	 * @userApplicationPath Absolute path of the project's own root `Application.bx`, copied into the app (its `extends="bxagents.Application"` names the generated class of the chosen variant); empty generates a plain one that only extends the base
 	 * @publicDir Absolute path to the web root, e.g. "<projectRoot>/.build/public": where `Application.bx` is written. Defaults to `public/` beside the app folder
@@ -92,7 +92,7 @@ class {
 		boolean hasEmailGateway = false,
 		boolean hasWebUi = false,
 		struct webUiDatabase = {},
-		boolean webUiHasUsers = false,
+		boolean webUiHasAccounts = false,
 		array projectInterceptors = [],
 		array schedulerClasses = [],
 		string userApplicationPath = "",
@@ -176,7 +176,7 @@ class {
 			if ( database.isEmpty() ) {
 				database = { datasource : "bxagents", path : "./data/chat.db" }
 			}
-			var storeIsMigrated = startupStatements.some( statement => statement.find( "ChatStore@bxagents" ) || statement.find( "ChatDb" ) )
+			var storeIsMigrated = startupStatements.some( statement => statement.find( "ChatStore@bxagents" ) )
 			if ( !storeIsMigrated ) {
 				startupStatements.append( 'new "models.store.ChatStore@bxagents"( "" ).migrate()' )
 			}
@@ -252,8 +252,8 @@ class {
 		directoryCreate( path : modulesConfigDir, createPath : true, ignoreExists : true )
 		// cbsecurity is bundled into every generated app, so its override is
 		// written for every app (see renderCbsecurityModuleOverride()).
-		fileWrite( modulesConfigDir & "/cbsecurity.bx", renderCbsecurityModuleOverride( arguments.webUiHasUsers ) )
-		if ( arguments.webUiHasUsers ) {
+		fileWrite( modulesConfigDir & "/cbsecurity.bx", renderCbsecurityModuleOverride( arguments.webUiHasAccounts ) )
+		if ( arguments.webUiHasAccounts ) {
 			fileWrite( modulesConfigDir & "/cbauth.bx", renderCbauthModuleOverride() )
 		}
 
@@ -339,7 +339,7 @@ class {
 			// QueryBuilder a struct throws a type error before any SQL runs -
 			// confirmed directly against qb 13.1.0, not inferred.
 			lines.append( "" )
-			lines.append( "	// The web UI's SQLite store - see models/ChatDb.bx" )
+			lines.append( "	// The agent's SQLite store" )
 			lines.append( '	this.datasources[ "#Strings::bxLiteral( arguments.datasourceName )#" ] = {' )
 			lines.append( '		"driver"  : "sqlite",' )
 			// BXAGENTS_DB, when set, names the file: `serve` sets it so the web chat and
@@ -368,8 +368,8 @@ class {
 			// SQLite creates the database FILE on first connect, but never its
 			// parent directory - a missing ./data/ is an unopenable-database
 			// error at boot, not an auto-created folder. Done here rather than in
-			// ChatDb because this is where the configured path literally is;
-			// ChatDb only ever knows the datasource NAME.
+			// ChatStore because this is where the configured path literally is;
+			// ChatStore only ever knows the datasource NAME.
 			before.append( "// SQLite creates the db file, but not the directory holding it. The data home also gets its folders and README" )
 			// a restore an admin asked for over the API waits for this start, before the database is opened
 			before.append( 'try {' )
@@ -670,7 +670,7 @@ class {
 	 * concept - `interceptors = [...]` simply never worked at all on this
 	 * stack. Confirmed directly: a `preProcess` interceptor declared that way
 	 * never fired on any real request - the web UI's own login gate and
-	 * API-key gate included, wide open despite `users`/`apiKeyEnvVar` being
+	 * API-key gate included, wide open despite accounts or `apiKeyEnvVar` being
 	 * configured, until registered this way instead.
 	 *
 	 * `application.cbController`, not `getController()`/bare `getInstance()`:
@@ -719,14 +719,14 @@ class {
 	 * The generated apps gate access with their own interceptors, so the
 	 * firewall stays off until BX Agents exposes cbsecurity rules itself.
 	 *
-	 * When the web UI declares `users`, cbsecurity is also told which
+	 * When the web UI has accounts, cbsecurity is also told which
 	 * WireBox id is the user service, so it never has to infer one.
 	 *
-	 * @webUiHasUsers Whether a web UI entry declares `users`
+	 * @webUiHasAccounts Whether a web UI entry has `accounts : true`
 	 *
 	 * @return The rendered config/modules/cbsecurity.bx source
 	 */
-	private string function renderCbsecurityModuleOverride( required boolean webUiHasUsers ) {
+	private string function renderCbsecurityModuleOverride( required boolean webUiHasAccounts ) {
 		var lines = [
 			"/**",
 			" * GENERATED FILE - produced by BX Agents' build pipeline.",
@@ -741,7 +741,7 @@ class {
 			"	function configure( settings ) {",
 			"		arguments.settings.firewall.autoLoadFirewall = false"
 		]
-		if ( arguments.webUiHasUsers ) {
+		if ( arguments.webUiHasAccounts ) {
 			lines.append( '		arguments.settings.authentication.userService = "UserService"' )
 		}
 		lines.append( [

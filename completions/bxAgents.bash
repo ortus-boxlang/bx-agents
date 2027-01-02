@@ -12,7 +12,7 @@ _bxagents_complete() {
 	fi
 	local count=${#words[@]}
 	local cur="${words[count-1]}"
-	local verbs="add backup build chat clean connect connectors data decide deploy doctor embed extensions hash-password inspect invoke logs models new notes package restore routines serve sessions settings skills stats test token users vault help"
+	local verbs="add backup bcrypt build chat clean connect connectors data decide deploy doctor embed extensions inspect invoke logs models new notes package restore routines serve sessions settings skills stats test token users vault help"
 	local globals="--help -h --version -v"
 	COMPREPLY=()
 
@@ -34,6 +34,7 @@ _bxagents_complete() {
 		case "$verb $flag" in
 			"add --projectRoot") COMPREPLY=($(compgen -d -- "$part")); compopt -o filenames 2>/dev/null ;;
 			"backup --projectRoot") COMPREPLY=($(compgen -d -- "$part")); compopt -o filenames 2>/dev/null ;;
+			"bcrypt --projectRoot") COMPREPLY=($(compgen -d -- "$part")); compopt -o filenames 2>/dev/null ;;
 			"build --projectRoot") COMPREPLY=($(compgen -d -- "$part")); compopt -o filenames 2>/dev/null ;;
 			"chat --projectRoot") COMPREPLY=($(compgen -d -- "$part")); compopt -o filenames 2>/dev/null ;;
 			"clean --projectRoot") COMPREPLY=($(compgen -d -- "$part")); compopt -o filenames 2>/dev/null ;;
@@ -47,7 +48,6 @@ _bxagents_complete() {
 			"doctor --projectRoot") COMPREPLY=($(compgen -d -- "$part")); compopt -o filenames 2>/dev/null ;;
 			"embed --projectRoot") COMPREPLY=($(compgen -d -- "$part")); compopt -o filenames 2>/dev/null ;;
 			"extensions --projectRoot") COMPREPLY=($(compgen -d -- "$part")); compopt -o filenames 2>/dev/null ;;
-			"hash-password --projectRoot") COMPREPLY=($(compgen -d -- "$part")); compopt -o filenames 2>/dev/null ;;
 			"inspect --projectRoot") COMPREPLY=($(compgen -d -- "$part")); compopt -o filenames 2>/dev/null ;;
 			"invoke --projectRoot") COMPREPLY=($(compgen -d -- "$part")); compopt -o filenames 2>/dev/null ;;
 			"logs --projectRoot") COMPREPLY=($(compgen -d -- "$part")); compopt -o filenames 2>/dev/null ;;
@@ -62,7 +62,7 @@ _bxagents_complete() {
 			"new --projectRoot") COMPREPLY=($(compgen -d -- "$part")); compopt -o filenames 2>/dev/null ;;
 			"new --search") COMPREPLY=($(compgen -W "http brave tavily exa google" -- "$part")) ;;
 			"new --template") COMPREPLY=($(compgen -W "minimal webui-chat slack-bot telegram-bot github-bot mcp-server scheduled multi-agent" -- "$part")) ;;
-			"new --web-auth") COMPREPLY=($(compgen -W "open key" -- "$part")) ;;
+			"new --web-auth") COMPREPLY=($(compgen -W "open key accounts" -- "$part")) ;;
 			"new --with") COMPREPLY=($(compgen -W "time fetch search browse files media" -- "$part")) ;;
 			"notes --projectRoot") COMPREPLY=($(compgen -d -- "$part")); compopt -o filenames 2>/dev/null ;;
 			"notes --scope") COMPREPLY=($(compgen -W "user agent" -- "$part")) ;;
@@ -87,8 +87,9 @@ _bxagents_complete() {
 	if [[ "$cur" == -* ]]; then
 		local flags=""
 		case "$verb" in
-			add) flags="--agent= --api-key-env= --args= --auth= --cors= --description= --direction= --dry-run --env= --files= --files-dir= --force --format= --function= --guard= --header= --instructions= --layout= --max-tokens= --mcp= --memory= --model= --name= --no-tui --parent= --path= --points= --policy= --profile= --profiles= --projectRoot= --prompt= --provider= --quality= --scope= --search= --server= --size= --style= --temperature= --timeout= --tools= --type= --url= --user= --users= --version= --voice= --when= --with= --yes" ;;
+			add) flags="--admin= --agent= --api-key-env= --args= --auth= --cors= --description= --direction= --dry-run --env= --files= --files-dir= --force --format= --function= --guard= --header= --instructions= --layout= --max-tokens= --mcp= --memory= --model= --name= --no-tui --parent= --path= --points= --policy= --profile= --profiles= --projectRoot= --prompt= --provider= --quality= --scope= --search= --server= --size= --style= --temperature= --timeout= --tools= --type= --url= --user= --version= --voice= --when= --with= --yes" ;;
 			backup) flags="--projectRoot= --to=" ;;
+			bcrypt) flags="--projectRoot=" ;;
 			build) flags="--environment= --generatorVersion= --projectRoot= --verbose" ;;
 			chat) flags="--agent= --api-path= --connect= --continue --no-tui --port= --projectRoot= --record --server --session= --token= --user=" ;;
 			clean) flags="--force --projectRoot=" ;;
@@ -100,7 +101,6 @@ _bxagents_complete() {
 			doctor) flags="--json --projectRoot=" ;;
 			embed) flags="--agent= --color= --daily= --icon= --id= --max-chars= --name= --origin= --per-minute= --placeholder= --position= --profile= --projectRoot= --suggestions= --theme= --title= --tools= --welcome=" ;;
 			extensions) flags="--force --installed --json --name= --projectRoot= --system --yes" ;;
-			hash-password) flags="--password= --projectRoot=" ;;
 			inspect) flags="--ascii --environment= --json --md --no-color --projectRoot= --section=" ;;
 			invoke) flags="--json --message= --port= --projectRoot= --server" ;;
 			logs) flags="--api-path= --connect= --grep= --level= --projectRoot= --tail= --token=" ;;
@@ -116,8 +116,8 @@ _bxagents_complete() {
 			skills) flags="--dry-run --json --limit= --projectRoot= --registry=" ;;
 			stats) flags="--by= --days= --projectRoot= --user=" ;;
 			test) flags="--projectRoot=" ;;
-			token) flags="--expires= --json --name= --projectRoot= --scope=" ;;
-			users) flags="--name= --projectRoot=" ;;
+			token) flags="--expires= --json --name= --projectRoot= --scope= --user=" ;;
+			users) flags="--displayName= --name= --passwordHash= --projectRoot=" ;;
 			vault) flags="--description= --hosts= --limit= --name= --projectRoot= --scope= --user=" ;;
 		esac
 		COMPREPLY=($(compgen -W "$flags $globals" -- "$cur"))
@@ -147,7 +147,6 @@ _bxagents_complete() {
 		settings) COMPREPLY=($(compgen -d -- "$cur")); compopt -o filenames 2>/dev/null ;;
 		stats) COMPREPLY=($(compgen -d -- "$cur")); compopt -o filenames 2>/dev/null ;;
 		test) COMPREPLY=($(compgen -d -- "$cur")); compopt -o filenames 2>/dev/null ;;
-		users) COMPREPLY=($(compgen -d -- "$cur")); compopt -o filenames 2>/dev/null ;;
 		vault) COMPREPLY=($(compgen -d -- "$cur")); compopt -o filenames 2>/dev/null ;;
 		help) COMPREPLY=($(compgen -W "$verbs" -- "$cur")) ;;
 	esac

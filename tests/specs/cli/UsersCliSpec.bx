@@ -16,7 +16,7 @@ class extends="testbox.system.BaseSpec" {
 				directoryCreate( variables.root & "/state", true, true )
 				store.migrate()
 				for ( var row in [ [ "ada", 1 ], [ "grace", 0 ] ] ) {
-					store.exec( "INSERT INTO users ( id, username, passwordHash, displayName, isActive, isAdmin ) VALUES ( :id, :name, 'x', :shown, 1, :admin )", { id : createUUID(), name : row[ 1 ], shown : ucFirst( row[ 1 ] ), admin : row[ 2 ] } )
+					store.exec( "INSERT INTO users ( id, username, passwordHash, displayName, isActive, isAdmin ) VALUES ( :id, :name, :hash, :shown, 1, :admin )", { id : createUUID(), name : row[ 1 ], hash : "$2a$12$zUefU83ZJoOJe3xAYtohS.iVAWJ4fhtzxB5XPHEzDYXAEgl8tDqr.", shown : ucFirst( row[ 1 ] ), admin : row[ 2 ] } )
 				}
 			} );
 
@@ -55,26 +55,117 @@ class extends="testbox.system.BaseSpec" {
 				expect( parsed[ 1 ].admin ).toBeTrue()
 			} );
 
-			it( "makes an account an admin and a member again", function() {
-				expect( verb( "admin", { name : "grace" } ).message ).toInclude( "an admin" )
-				expect( verb( "list", { json : true } ).message ).toInclude( """grace""" )
-				expect( verb( "member", { name : "grace" } ).exitCode ).toBe( 0 )
-			} );
+			/**
+			 * @answers What is typed at the questions, in order
+			 */
+			function typed( required array answers ) {
+				return new bxagents.models.wizard.prompters.ScriptedPrompter( arguments.answers )
+			}
 
-			it( "will not demote the last admin or name a stranger", function() {
-				var last = verb( "member", { name : "ada" } )
+			function accounts() {
+				return new bxagents.models.store.AccountService( new bxagents.models.store.ChatStore( { driver : "sqlite", database : variables.root & "/state/chat.db" } ) )
+			}
+
+			it( "adds someone with a hidden password they have to replace", function() {
+				var done = verb( "add", { name : "Bo", displayName : "Bo B", prompter : typed( [ "a long password", "a long password" ] ) } )
+
+				expect( done.exitCode ).toBe( 0, done.message )
+				expect( done.message ).notToInclude( "a long password" )
+				var made = accounts().get( "bo" )
+				expect( made.displayName ).toBe( "Bo B" )
+				expect( made.admin ).toBeFalse()
+				expect( made.mustChange ).toBeTrue()
+				expect( accounts().signIn( "bo", "a long password", "127.0.0.1" ) ).notToBeEmpty()
+			} )
+
+			it( "lets the first admin keep the password that was typed", function() {
+				accounts().delete( "grace", "spec" )
+				new bxagents.models.store.ChatStore( { driver : "sqlite", database : variables.root & "/state/chat.db" } ).exec( "DELETE FROM users" )
+
+				expect( verb( "add", { name : "root", admin : true, prompter : typed( [ "a long password", "a long password" ] ) } ).exitCode ).toBe( 0 )
+				expect( verb( "add", { name : "second", admin : true, prompter : typed( [ "a long password", "a long password" ] ) } ).exitCode ).toBe( 0 )
+
+				expect( accounts().get( "root" ).mustChange ).toBeFalse()
+				expect( accounts().get( "second" ).mustChange ).toBeTrue()
+			} )
+
+			it( "takes a bcrypt hash, and nothing else, without a terminal", function() {
+				var hash = bxagents.models.accounts.Passwords::hashOf( "a long password" )
+
+				expect( verb( "add", { name : "bo", passwordHash : hash } ).exitCode ).toBe( 0 )
+				expect( accounts().signIn( "bo", "a long password", "127.0.0.1" ) ).notToBeEmpty()
+
+				var plain = verb( "add", { name : "cy", passwordHash : "a long password" } )
+				expect( plain.exitCode ).toBe( 1 )
+				var none = verb( "add", { name : "cy" } )
+				expect( none.exitCode ).toBe( 1 )
+				expect( none.message ).toInclude( "bxAgents bcrypt" )
+				expect( accounts().list().map( a => a.username ) ).notToInclude( "cy" )
+			} )
+
+			it( "says what is wrong with a password, a repeat or a name", function() {
+				expect( verb( "add", { name : "bo", prompter : typed( [ "short" ] ) } ).message ).toInclude( "12" )
+				expect( verb( "add", { name : "bo", prompter : typed( [ "a long password", "another password" ] ) } ).message ).toInclude( "not the same" )
+				expect( verb( "add", { name : "ADA", prompter : typed( [ "a long password", "a long password" ] ) } ).exitCode ).toBe( 1 )
+			} )
+
+			it( "changes the role and the name shown, and keeps the last admin", function() {
+				expect( verb( "update", { name : "grace", admin : true, displayName : "Grace H" } ).message ).toInclude( "an admin, shown as Grace H" )
+				expect( verb( "update", { name : "grace", admin : "false" } ).message ).toInclude( "a member" )
+
+				var last = verb( "update", { name : "ada", admin : false } )
 				expect( last.exitCode ).toBe( 1 )
 				expect( last.message ).toInclude( "last admin" )
+				expect( verb( "update", { name : "grace" } ).message ).toInclude( "Nothing to change" )
+				expect( verb( "update", { name : "nobody", admin : true } ).message ).toInclude( "nobody" )
+			} )
 
-				var stranger = verb( "admin", { name : "nobody" } )
-				expect( stranger.exitCode ).toBe( 1 )
-				expect( stranger.message ).toInclude( "no active account" )
-			} );
+			it( "sets a password, and disables, enables and unlocks", function() {
+				expect( verb( "password", { name : "grace", prompter : typed( [ "a long password", "a long password" ] ) } ).exitCode ).toBe( 0 )
+				expect( accounts().signIn( "grace", "a long password", "127.0.0.1" ) ).notToBeEmpty()
 
-			it( "asks for an action and for a name", function() {
-				expect( () => verb( "" ) ).toThrow( "BxAgents.UnknownUsersAction" )
-				expect( () => verb( "admin" ) ).toThrow( "BxAgents.MissingAccountName" )
-			} );
+				expect( verb( "disable", { name : "grace" } ).exitCode ).toBe( 0 )
+				expect( accounts().signIn( "grace", "a long password", "127.0.0.1" ) ).toBeEmpty()
+				expect( verb( "list" ).message ).toInclude( "disabled" )
+				expect( verb( "enable", { name : "grace" } ).exitCode ).toBe( 0 )
+
+				for ( var i = 1; i <= 6; i++ ) {
+					accounts().signIn( "grace", "wrong", "127.0.0.1" )
+				}
+				expect( verb( "list" ).message ).toInclude( "locked" )
+				expect( verb( "unlock", { name : "grace" } ).exitCode ).toBe( 0 )
+				expect( accounts().signIn( "grace", "a long password", "127.0.0.1" ) ).notToBeEmpty()
+			} )
+
+			it( "asks before it deletes, and --yes does not", function() {
+				expect( verb( "delete", { name : "grace", prompter : typed( [ false ] ) } ).message ).toBe( "Nothing deleted." )
+				expect( accounts().list() ).toHaveLength( 2 )
+
+				expect( verb( "delete", { name : "grace", yes : true } ).exitCode ).toBe( 0 )
+				expect( accounts().list() ).toHaveLength( 1 )
+				expect( verb( "delete", { name : "ada", yes : true } ).message ).toInclude( "last admin" )
+			} )
+
+			it( "asks for a name and a known action", function() {
+				expect( () => verb( "disable" ) ).toThrow( "BxAgents.MissingAccountName" )
+				expect( () => verb( "promote" ) ).toThrow( "BxAgents.UnknownUsersAction" )
+			} )
+
+		} );
+
+		describe( "the bcrypt verb", function() {
+
+			it( "prints a hash the accounts accept, and never the password", function() {
+				var done = new bxagents.models.cli.Bcrypt().run( { prompter : new bxagents.models.wizard.prompters.ScriptedPrompter( [ "a long password", "a long password" ] ) } )
+
+				expect( done.exitCode ).toBe( 0 )
+				expect( done.message ).toMatch( "^\$2a\$12\$.{53}$" )
+				expect( bxagents.models.accounts.Passwords::matches( "a long password", done.message ) ).toBeTrue()
+			} )
+
+			it( "fails without a terminal", function() {
+				expect( () => new bxagents.models.cli.Bcrypt().run( {} ) ).toThrow( "BxAgents.NoTerminal" )
+			} )
 
 		} );
 	}

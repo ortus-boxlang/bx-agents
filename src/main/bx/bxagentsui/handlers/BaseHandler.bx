@@ -15,10 +15,10 @@ class {
 	 */
 	function preHandler( event, rc, prc ) {
 		prc.ui = getModuleSettings( "bxagentsui" )
-		prc.user = { label : "", admin : false, signedIn : false }
+		prc.user = { label : "", username : "", admin : false, signedIn : false }
 		if ( prc.ui.signIn ) {
-			var security = getInstance( "cbSecurity@cbSecurity" )
-			if ( !security.isLoggedIn() ) {
+			var user = new "models.accounts.WebSignIn@bxagents"( event, prc.ui.basePath ).current()
+			if ( isNull( user ) ) {
 				// to the sign-in form, as it is (relocate() would rewrite the address as an event)
 				event.setHTTPHeader( statusCode = 302, statusText = "Found" )
 				event.setHTTPHeader( name = "Location", value = prc.ui.loginUrl )
@@ -26,11 +26,22 @@ class {
 				event.noRender()
 				return
 			}
-			var user = security.getUser()
-			prc.user = { label : user.getLabel(), admin : user.isAdmin(), signedIn : true }
+			prc.user = { label : user.getLabel(), username : user.getUsername(), admin : user.isAdmin(), signedIn : true }
 		}
 		prc.menu = variables.menu.groups()
 		event.setLayout( name = "App", module = "bxagentsui" )
+	}
+
+	/**
+	 * Shows a page that is about accounts, or answers 404 when the agent has none.
+	 *
+	 * @event The request context
+	 * @prc The private request collection
+	 * @id The page's id in the menu
+	 * @view The view to show, in this module
+	 */
+	function showAccountPage( event, prc, required string id, required string view ) {
+		showPage( event, prc, prc.ui.signIn ? arguments.id : "", arguments.view )
 	}
 
 	/**

@@ -26,7 +26,7 @@
  *   dependencies     { "bx-playwright" : "*" }
  *   envStubs         [ { name, comment, value } ]
  *   gateways         [ { id, type, env : [ { config, name } ] } ]
- *   webui            { path, apiKeyEnvVar, users : [ { username, passwordHash, displayName } ] }
+ *   webui            { path, apiKeyEnvVar, accounts, seedAdmin : { username, passwordHash, displayName } }
  *   agentApi         { path }
  *   deploy           { id, config : { target, ... } }
  *   instructionLines [ "When you search the web, use ..." ]
@@ -215,7 +215,7 @@ class {
 
 	/**
 	 * @kind webui, agent or mcp
-	 * @settings webui: { path, apiKeyEnvVar, users }; agent: { path }; mcp: { path, target } where target is an mcp/ entry's file name
+	 * @settings webui: { path, apiKeyEnvVar, accounts, seedAdmin }; agent: { path }; mcp: { path, target } where target is an mcp/ entry's file name
 	 *
 	 * @return The gateways/*.bx source for an exposure
 	 */
@@ -227,8 +227,11 @@ class {
 		if ( len( arguments.settings.apiKeyEnvVar ?: "" ) ) {
 			entries.append( [ "apiKeyEnvVar", arguments.settings.apiKeyEnvVar ] )
 		}
-		if ( ( arguments.settings.users ?: [] ).len() ) {
-			entries.append( [ "users", arguments.settings.users ] )
+		if ( arguments.settings.accounts ?: false ) {
+			entries.append( [ "accounts", true ] )
+			if ( !( arguments.settings.seedAdmin ?: {} ).isEmpty() ) {
+				entries.append( [ "seedAdmin", arguments.settings.seedAdmin ] )
+			}
 		}
 		if ( ( arguments.settings.profiles ?: [] ).len() ) {
 			entries.append( [ "profiles", arguments.settings.profiles ] )

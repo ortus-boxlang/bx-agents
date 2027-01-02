@@ -69,7 +69,7 @@ Every page has a **left menu** and a **header**. The menu has two groups, and ea
 | Group | Pages | Who sees it |
 |---|---|---|
 | Main | Chat, Conversations, Routines, Registry, Connectors, Memory, Vault, Settings | everyone who can sign in |
-| Admin | Agent, Decisions, Gateways, Embeds, Logs, Access, Data and backups | [admins](#admins-and-members) only |
+| Admin | Agent, Decisions, Gateways, Embeds, Logs, Users, Access, Data and backups | [admins](#admins-and-members) only |
 
 A member never sees the Admin group: an Admin page answers `403` to a member who is signed in, and the API refuses the routes behind it anyway. The menu shows only the pages this person may use, from the capabilities `GET /agent` reports. It folds to icons (the choice is remembered in the browser) and becomes a drawer on a phone. The header holds the agent's icon and title, a light or dark switch, and either **Password** (an agent without accounts) or who is signed in and **Sign out**. Extensions can add to the Chat page with [slots](extensions.md#the-web-page-slots-and-web).
 
@@ -179,13 +179,15 @@ For admins. A tab for each of the five [logs](logs.md) (agent, gateways, routine
 
 ![The Logs page](../assets/webui/webui-logs.png)
 
+### Users
+
+For admins, with [accounts](#accounts). Everyone who can sign in, with their role, status and last sign-in, and buttons to add, edit, disable, unlock and delete them or set a new password. See [Managing people](#managing-people).
+
 ### Access
 
-For admins. **Tokens** makes and revokes named [access tokens](agent-bx.md#access-tokens-for-a-deployed-agent) (the secret is shown once) with a `chat` or `admin` scope and an optional expiry. **People** lists the sign-in accounts and lets you make one an admin or a member; the last admin cannot be demoted.
+For admins. Every [access token](agent-bx.md#access-tokens-for-a-deployed-agent) of the app, whose it is, its scope (`chat` or `admin`), when it was last used and when it ends, and a button to revoke it. With [`agentApi.manageTokens`](agent-bx.md#agentapi) on, it also makes **service tokens**, which belong to nobody; the secret is shown once. People make their own on [My profile](#my-profile).
 
-![The Access page, Tokens tab](../assets/webui/webui-access.png)
-
-![The People tab](../assets/webui/webui-access-people.png)
+![The Access page: every token and whose it is](../assets/webui/webui-access.png)
 
 ### Data and backups
 
@@ -195,7 +197,7 @@ For admins. Where the agent keeps everything (the [data home](data.md)) and how 
 
 ### Settings
 
-**Appearance** (mode, accent colour, text size, density), **Model** (which profile answers, when the gateway lists `profiles`), **Account** (a link to the Connectors page, and **Sign out** with accounts), **Server** facts, and for admins the **Extensions** the app loaded.
+**Appearance** (mode, accent colour, text size, density), **Model** (which profile answers, when the gateway lists `profiles`), **Account** (links to My profile and the Connectors page, and **Sign out**, with accounts), **Server** facts, and for admins the **Extensions** the app loaded.
 
 ![The Settings page](../assets/webui/webui-settings.png)
 
@@ -220,7 +222,7 @@ The [trailer at the top](#the-web-app) covers every page. These are the details 
 
 | | |
 |---|---|
-| ![Sign in with the accounts declared in `users`](../assets/webui/login.png) **Sign in.** Accounts come from [`users`](#users-and-sign-in). | ![An empty conversation with the welcome message and suggestion buttons](../assets/webui/empty-suggestions.png) **Suggestions.** An empty conversation can offer [`suggestions`](#branding-and-theming) that send with one click. |
+| ![The sign-in form](../assets/webui/login.png) **Sign in.** With [`accounts : true`](#accounts). | ![An empty conversation with the welcome message and suggestion buttons](../assets/webui/empty-suggestions.png) **Suggestions.** An empty conversation can offer [`suggestions`](#branding-and-theming) that send with one click. |
 | ![A streamed reply with a numbered list and bold text](../assets/webui/markdown-list.png) **Streaming.** Replies render Markdown as they arrive. | ![The model select in the chat bar with a profile chosen](../assets/webui/model-picker.png) **Model picker.** The pick is sent with each message, in the same conversation. |
 | ![A tool call shown as an open block above the reply](../assets/webui/tool-call.png) **Tools.** Each call shows its name and arguments. | ![The command menu opened by typing a slash](../assets/webui/commands-menu.png) **Commands.** Type `/` for the menu. |
 | ![A code block with its language and a Copy button](../assets/webui/code-block.png) **Code.** Each block shows its language and copies the code itself. | ![The Connectors page](../assets/webui/connectors.png) **Connectors.** Connect GitHub, Notion and more once; the agent then acts as you. |
@@ -263,7 +265,7 @@ Each call carries three headers:
 | `x-bxagents-token` | The password typed in the **Password** dialog (opened by the key button in the header, or by itself when the server answers `401`), when one is set (see [Securing the API](#securing-the-api)) |
 | `x-bxagents-csrf: 1` | Sent on every request. A request made with the sign-in cookie that changes something must carry it, so another site cannot make your browser do it |
 
-Identity is the API's: with no `users` the page is the one open `local` user, shared with the terminal chat on the same machine, and with `users` it is the signed-in account.
+Identity is the API's: without accounts the page is the one open `local` user, shared with the terminal chat on the same machine, and with [accounts](#accounts) it is the person who signed in.
 
 ### Slash commands
 
@@ -315,87 +317,107 @@ return { exposes : "webui", path : "/chat", profiles : [ "fast", "planner" ] };
 - Each name must be a profile `Agent.yml` declares, or `default`. Web UI entries share one handler, so entries that list different profiles are a build error.
 - An `agent` entry (a `toAi()` route) forwards the caller's own `params` and `options`, so it has no list to offer. The [always-on route](agent-bx.md#agentapi) has its own: `agentApi.profiles`.
 
-## Users and sign-in
+## Accounts
 
-By default the web UI has **no accounts and no gate** - it is open, and every visitor is anonymous. That is the zero-ceremony `bxAgents serve` experience, and it is **not** a deployment posture. Declaring `users` on a `webui` entry turns on a real sign-in gate backed by [cbauth](https://forgebox.io/view/cbauth) and the same SQLite store everything else uses.
-
-### Without accounts, the UI is one shared workspace
-
-There is no per-visitor identity, on purpose. Every visitor to an accountless web UI reads and writes the **same** conversations, preferences and agent memory (the `local` user, which the terminal chat on that machine shares) - whoever can reach the page sees everything in it.
-
-That is the point of running without accounts rather than an oversight: an open UI is a single shared tool (a laptop, a trusted internal box), not a multi-tenant service. Handing each browser its own slice would only fragment one workspace into per-browser copies nobody asked for, and any client-side id doing the fragmenting would be forgeable anyway.
-
-!!! warning
-    **An open UI has no privacy between visitors.** Anyone who can reach the URL sees every conversation in it, and can continue or delete any of them. If that is not what you want - anywhere the page is reachable by more than the people who should see the transcripts - declare `users`.
+A web page is in one of three states, and its gateway entry says which:
 
 ```javascript
-// gateways/chatUi.bx
-users : [
-    { username: "ada",   passwordEnvVar: "ACME_ADA_PASSWORD", displayName: "Ada Lovelace" },
-    { username: "grace", passwordHash: "pbkdf2$210000$...",   displayName: "Grace Hopper" }
-]
+// no password: anyone who can reach the page is in
+{ exposes : "webui", path : "/chat" }
+
+// one shared password, in an environment variable
+{ exposes : "webui", path : "/chat", apiKeyEnvVar : "CHAT_PASSWORD" }
+
+// a person each, with a username and a password of their own
+{ exposes : "webui", path : "/chat", accounts : true }
 ```
 
-### Passwords are never written in config
+| | No password | One shared password | Accounts |
+|---|---|---|---|
+| Who the page takes you to be | One shared workspace | One shared workspace, as an admin | The person who signed in |
+| Who sees a conversation | Everyone who can reach the page | Everyone with the password | Its owner, and admins |
+| Reachable without signing in | Everything | The empty page | Only the sign-in form |
 
-An account names the **environment variable** holding its password (`passwordEnvVar`), or carries an **already-hashed** value (`passwordHash`). A literal `password` key is a build error, not a warning - silently ignoring it would leave you believing you had set a password when you had only committed one.
+With no password the page is open. That is right for `bxAgents serve` on your own machine and it is **not** a way to deploy. The shared password is described under [Securing the API](#securing-the-api). The rest of this section is about accounts.
 
-A `passwordHash` is safe to commit precisely because it cannot be reversed. Generate one with the same hasher the app uses:
+!!! warning
+    **An open page has no privacy between visitors.** Anyone who can reach the address sees every conversation in it, and can continue or delete any of them. If more people can reach the page than should read the transcripts, use `accounts : true`.
 
-```text
-bxAgents hash-password --password="<your-password>"
+The accounts are in the agent's [database](#the-sqlite-store), not in a file. You add and change them on the **Users** page or with [`bxAgents users`](../cli-reference.md#users), and a running app sees the change at the next request.
+
+### The first admin
+
+Somebody has to be able to sign in before the Users page is any use. There are three ways to make the first admin:
+
+- **On the page.** With no admin, every address of the page leads to `<path>/setup.html`, which asks for a code. The server prints the code in its terminal, so only whoever runs it can finish. A code lasts 30 minutes and works once; opening the page later prints a new one. Once there is an admin, the page is gone.
+- **In the terminal.** `bxAgents users add --name=ada --admin` asks for the password, hidden.
+- **In the gateway entry**, for a deployment that nobody should have to touch:
+
+```javascript
+{
+	exposes   : "webui",
+	path      : "/chat",
+	accounts  : true,
+	seedAdmin : { username : "ada", passwordEnvVar : "ACME_ADA_PASSWORD", displayName : "Ada Lovelace" }
+}
 ```
 
-!!! danger
-    **Hashed, not encrypted.** Encryption is reversible, and a stolen database file almost always travels with whatever could decrypt it - so a reversible scheme turns one file leak into every user's password, including any they reused elsewhere. Passwords here go through PBKDF2-HMAC-SHA256 with a per-user random salt and are never recoverable from the database. (BoxLang ships no bcrypt or argon2 BIF; PBKDF2 is the strongest primitive available without adding a dependency.)
+`seedAdmin` is used at start-up, **only while no admin can sign in**. After that it does nothing: changing it does not change a password, and removing it does not remove anybody. It takes either the name of an environment variable (`passwordEnvVar`) or a bcrypt hash (`passwordHash`), which is safe to commit. [`bxAgents bcrypt`](../cli-reference.md#bcrypt) makes one. A literal `password` is a build error, so that one is never committed by mistake. When the variable is not set, the admin is not made, the server says so, and the setup page is there instead.
 
-    The iteration count is stored *inside* each hash (`pbkdf2$<iterations>$<salt>$<digest>`), so it can be raised later without invalidating anything already stored.
+### Managing people
 
-### What sign-in changes
+The **Users** page is for admins. It lists everyone with their role, whether they can sign in, and when they last did. From there an admin can:
 
-Everything user-scoped re-keys to the real account. The agent API reads the signed-in account from cbsecurity (which wraps cbauth) in one place (`models/api/Authenticator`), and agent memory, the conversation index, preferences and pending-run ownership all key off the id it gives.
+- **Add** somebody, as a member or an admin, with a password to hand over. **Make one** writes a random one. The person has to pick their own when they first sign in.
+- **Edit** the name shown and the role.
+- **Set a new password** when it is forgotten. It signs the person out everywhere, and they pick their own again. There is no reset by email.
+- **Disable** an account and **enable** it again. Disabling ends its sessions and its running turns at once. Its tokens stop working and its routines wait. Nothing is deleted.
+- **Unlock** an account that had too many wrong passwords, without waiting.
+- **Delete** an account and everything that is its own: conversations and what the memory holds for them, notes, preferences, routines with their reports, secrets, connections, tokens, and its lines in the audit log. One audit line stays: who deleted whom, and when. What is shared, such as the agent's own notes and secrets, stays.
 
-Accounts also close the API: with `users`, a request to `/__bxagents` needs the sign-in cookie or a token, whatever `agentApi.access` says. A page with accounts must never sit in front of an API anyone can call. A visitor who is not signed in is sent to the sign-in form at `<path>/login.html`, and a call refused later (the session ended) sends the page there too. Signing out is `<path>/logout`. Without accounts both addresses answer `404`.
+![The Users page: each person with their role, status, last sign-in and what can be done](../assets/webui/webui-users.png)
 
-The practical difference: conversations and preferences follow the person across browsers and devices, and clearing cookies no longer creates a brand-new "user".
+!!! warning
+    **A backup made before a delete still has the person in it.** Restoring it brings them and their conversations back. Delete the old backups too if the data has to be gone.
 
-| | No `users` | With `users` |
-|---|---|---|
-| Identity | One shared workspace | The signed-in account |
-| Conversations visible to | Everyone who can reach the UI | Only their owner |
-| Follows the person across browsers/devices | n/a - nothing is per-person | Yes |
-| Reachable without signing in | Everything | Only the login form |
-
-### Lifecycle
-
-Accounts are reconciled from config on every boot, in this order: `ChatDb` migrates the schema, the seeder writes accounts, then the login gate starts enforcing.
-
-- **Adding** a user to config creates them.
-- **Changing** their password updates it. The seeder re-hashes only when the configured password no longer matches what is stored, so an unchanged password costs one verification rather than a fresh hash.
-- **Removing** them from config **deactivates** the account rather than deleting it. Their conversations reference their id, so deleting the row would orphan that history instead of revoking access. They can no longer sign in; their data stays intact and returns if the account is restored.
-- A `passwordEnvVar` whose variable is **unset** skips that account entirely and logs a warning to `webui-auth`. This fails closed on purpose - creating the account with an empty password would be far worse than it not existing.
+The last admin who can sign in cannot be demoted, disabled or deleted, whether from the page, the API or the terminal.
 
 ### Admins and members
 
-Every account is either an **admin** or a **member**. A member talks to the agent and sees only their own conversations, notes and preferences. An admin can also do what the operator of the app does: manage access tokens, see everyone's conversations, change the agent's own notes and secrets, see where the agent keeps its data (`GET /data`), and choose who else is an admin.
+A **member** talks to the agent and sees only their own conversations, notes, routines and preferences. An **admin** also gets the Admin group of the menu: people and tokens, the agent's own notes and secrets, the logs, the backups, and everyone's conversations. A change of role applies at the person's next request.
 
-The flag is a boolean on the account:
+The shared secret of the API (`agentApi.tokenEnvVar`), a token with the `admin` scope and the terminal on the server are admins too.
 
-```javascript
-users : [
-    { username: "ada",   passwordEnvVar: "ACME_ADA_PASSWORD", admin: true },
-    { username: "grace", passwordEnvVar: "ACME_GRACE_PASSWORD" }
-]
-```
+### My profile
 
-- **Config seeds it, the database keeps it.** `admin: true` sets the flag when the account is created, or when no account is an admin yet (how an account that existed before the flag gets its first admin). After that the database value wins, so a change made later survives a restart. Take `admin: true` out of config and the account stays an admin.
-- **No admin set means no admin.** A server with accounts and none of them an admin has no one who can manage the others; the terminal and the server secret are still admins.
-- **Changing it.** An admin can call `POST /users/admin` with `{ "username": "grace", "admin": true }`, list accounts with `GET /users`, or run [`bxAgents users`](../cli-reference.md#users). The last admin cannot be demoted. The change applies on the account's next request.
-- The server secret (`agentApi.tokenEnvVar`), an issued token with `admin` scope and the terminal are admins as before; an open server with no accounts is one shared admin.
+Your name in the header opens **My profile**, where everyone can change the name shown for them, change their password (which signs them out everywhere else), and make **tokens** that act as them, for the terminal chat on another machine or for a script.
+
+![My profile: the name shown, the password and your own tokens](../assets/webui/webui-profile.png)
+
+A personal token needs no setting in `Agent.yml`. It is shown once, ends after 90 days unless you say otherwise, and can never do more than its owner: an `admin` token of somebody who is no longer an admin is a `chat` token. It stops when it is revoked, when its owner is disabled, and when its owner is deleted. No token can change its owner's profile, password or tokens. An `admin` token can still manage other people, as its owner can, so make a `chat` one when that is enough.
+
+Tokens that belong to nobody, for a server or a pipeline, are [service tokens](agent-bx.md#access-tokens-for-a-deployed-agent). An admin sees both kinds on the [Access](#access) page.
+
+### Passwords
+
+- At least 12 characters, and at most 72 bytes, which is as far as bcrypt reads. A longer one is refused rather than cut.
+- Stored as bcrypt (cost 12), with a salt of its own, by the bundled [`bx-password-encrypt`](https://forgebox.io/view/bx-password-encrypt) module. They cannot be read back from the database, by an admin either.
+- Five wrong passwords lock an account for 15 minutes, and 30 from one address lock out the address. The answer is the same for a wrong password and for a username that does not exist.
+- A change of password ends the other sessions of that person.
+- Sign-ins, lockouts and every change to an account are in the [audit log](#audit), without passwords.
+
+### What accounts change
+
+The agent API reads who is signed in from cbsecurity (which wraps cbauth) in one place, `models/api/Authenticator`, and the memory, the conversation list, the preferences and the ownership of a waiting run all go by the id it gives. So conversations and preferences follow the person from one browser to another.
+
+Accounts also close the API: with `accounts : true`, a request to `/__bxagents` needs the sign-in cookie or a token, whatever `agentApi.access` says. Somebody who is not signed in is sent to `<path>/login.html`, and a session that ends sends the page there too. Signing out is a `POST` to `<path>/logout`, so a link on another site cannot do it.
+
+!!! note
+    Put HTTPS in front of a page with accounts. On plain HTTP the password and the session cookie can be read on the way.
 
 ### What this is not
 
-This is a fixed roster of operator-provisioned accounts, not a user-management system. There is no self-registration, no password reset, no roles beyond admin and member, and no per-user rate limiting or spend cap. If you need federated identity instead, edit `resolveUserId()` in the generated handler to return your own authenticated principal - the rest of the web UI neither knows nor cares where the id came from.
+There is no self-registration, no email, no single sign-on, no roles beyond admin and member, and no spending limit per person.
 
 ## Human-in-the-loop
 
@@ -447,10 +469,10 @@ The reason is a real gap, not a preference: **bx-ai's `IAiMemory` has no enumera
 | Piece | What it is |
 | --- | --- |
 | `bx-sqlite` | The JDBC driver, bundled with BxAgents as a nested module |
-| [`qb`](https://github.com/coldbox-modules/qb) | QueryBuilder for the sign-in accounts in `ChatDb` |
+| [`qb`](https://github.com/coldbox-modules/qb) | QueryBuilder, for the app's own queries |
 | `ChatStore` | In the BxAgents module, shared with the terminal chat. Owns the tables and their versions, in plain SQLite SQL |
-| `models/ChatDb.bx` | Generated, only the sign-in accounts. Hands out query builders; its `migrate()` calls `ChatStore` |
-| A start-up statement in the generated base class (`Application.bx`) | Generated. Builds `ChatDb` at boot so migration runs then, not on whichever request touches the database first |
+| `AccountService` | In the BxAgents module too. The accounts: adding, changing, deleting and signing in, for the page, the API and the terminal |
+| A start-up statement in the generated base class (`Application.bx`) | Generated. Migrates the store at boot, not on whichever request touches the database first |
 
 The datasource is registered in the generated base class (`bxagents/Application.bx`) and the grammar is pinned in `config/Coldbox.bx`:
 
@@ -480,22 +502,20 @@ An absolute `database.path` **fails the build**: it's resolved with `expandPath(
 
 **One file for the web chat and the terminal chat.** `bxAgents serve` starts the app with the environment variable `BXAGENTS_DB` set to the `chat.db` of the agent's [data home](data.md) (`~/.bxagents/<agent name>/chat.db` by default, or where `BXAGENTS_HOME` or `data.home` says), and `bxAgents chat` opens the same file. The generated app uses `BXAGENTS_DB` when it is set. When it is not, as on a deployed app, it asks the data home itself, so the file is in the same place there. `database.path` is only the fallback for an agent with no name. To keep the file elsewhere, for example on a mounted volume, set `BXAGENTS_DB` or `BXAGENTS_HOME`. A fresh project has no `data/` folder of its own. The file is in WAL mode, so the terminal chat and a running server can use it at the same time.
 
-**Schema is versioned and forward-only.** `ChatStore.migrate()` (called by `ChatDb.migrate()`) records what it has applied in a `bxagents_schema_version` table and applies only what's newer, so booting against an existing store is a no-op. v1 creates `conversations` and `preferences`; v2 adds `users`, v3 `tokens`, v4 `notes` and v5 `usage`; v6 adds where a conversation started, v7 the vault and v8 the admin flag of an account. Evolve it by adding a step to the store's migration list - never by editing a migration that has shipped, because **SQLite cannot modify or drop a column**. A database made by an earlier version of the generated app is recognised and left as it is.
+**Schema is versioned and forward-only.** `ChatStore.migrate()` records what it has applied in a `bxagents_schema_version` table and applies only what's newer, so booting against an existing store is a no-op. v1 creates `conversations` and `preferences`; v2 adds `users`, v3 `tokens`, v4 `notes` and v5 `usage`; v6 adds where a conversation started, v7 the vault and v8 the admin flag of an account; later ones add routines, tracing, the audit log and what accounts need. Evolve it by adding a step to the store's migration list - never by editing a migration that has shipped, because **SQLite cannot modify or drop a column**. A database made by an earlier version of the generated app is recognised and left as it is.
 
 !!! warning
     **Two things here are counter-intuitive, and both were established the hard way against a real ColdBox boot rather than read off a docs page.**
 
     **The default-datasource setting is `this.datasource`, not `this.defaultDatasource`.** The registration key is plural (`this.datasources[ "name" ]`), so the singular default reads like it should match - and BoxLang accepts `this.defaultDatasource` silently and does nothing with it. The failure it produces names the very datasource you are trying to select (`No default datasource defined in the application or globally or in the query options. Registered datasources are: [bxagents]`), which reads as a broken selection mechanism rather than a misspelled setting.
 
-    **Name the datasource on every qb builder; do not rely on `moduleSettings.qb.defaultOptions`.** qb's `ModuleConfig.cfc` maps `QueryBuilder@qb` with `.initArg( name = "defaultOptions", value = settings.defaultOptions )` in `onLoad()`, so the setting *looks* like it covers you. It did not arrive in a real boot - the datasource was registered and the builder still had empty options. `ChatDb.query()` therefore calls `.mergeDefaultOptions( { datasource : static.DATASOURCE } )` on every builder it hands out.
+    **Name the datasource on every qb builder; do not rely on `moduleSettings.qb.defaultOptions`.** qb's `ModuleConfig.cfc` maps `QueryBuilder@qb` with `.initArg( name = "defaultOptions", value = settings.defaultOptions )` in `onLoad()`, so the setting *looks* like it covers you. It did not arrive in a real boot - the datasource was registered and the builder still had empty options. So call `.mergeDefaultOptions( { datasource : "bxagents" } )` on a builder before you use it.
 
-    The `moduleSettings.qb` block is still generated - it is right for any other qb use in the app - but the generated store does not depend on it.
-
-    If you extend `ChatDb`, name the datasource on whatever you add.
+    The `moduleSettings.qb` block is still generated - it is right for any other qb use in the app - but the store does not depend on it.
 
     One more, unchanged: the datasource must be a **named** datasource, never an inline struct - qb's own `appendSqlComments()` types that argument as `string`, so a struct throws before any SQL runs.
 
-The store is SQLite. `ChatDb` reads and writes go through qb, but the tables are created by `ChatStore` with SQLite SQL, so another database later means a new `ChatStore`, not only a grammar change.
+The store is SQLite. `ChatStore` creates the tables with SQLite SQL, so another database later means a new `ChatStore`, not only a grammar change.
 
 ## Conversations and preferences
 
@@ -508,7 +528,7 @@ These are what the SQLite store exists for, and both are scoped by the same serv
 !!! warning
     **Why `touchConversation()` is not a qb upsert.** An upsert targets the primary key alone, so a caller who guessed another visitor's `conversationId` would have their own `userId` written onto that row and take the conversation over. The store reads first and refuses when the row belongs to someone else. `setPreference()` *does* upsert, and safely - its target is the `(userId, prefKey)` composite key, so the caller's own identity is part of what it matches on.
 
-**Preferences.** Server-side rather than `localStorage`, so they follow the identity instead of the browser. With `users` declared, a person's preferences follow them across browsers and devices.
+**Preferences.** Server-side rather than `localStorage`, so they follow the identity instead of the browser. With accounts, a person's preferences follow them across browsers and devices.
 
 ## Branding and theming
 
@@ -519,7 +539,8 @@ The entry needs only `exposes` and `path`. All the other keys are optional. Thes
 | `exposes` | `"webui"`. |
 | `path` | Where the app is served, for example `/chat`. Rooted, plain segments, unique among the `gateways/` entries, not under the agent API's path, and not `/` itself (the app would answer every address, the agent API's too). |
 | `apiKeyEnvVar` | The name of the variable holding the API's shared secret, see [Securing the API](#securing-the-api). |
-| `users` | Named accounts, see [Users and sign-in](#users-and-sign-in). |
+| `accounts` | `true` for a person each, kept in the database, see [Accounts](#accounts). |
+| `seedAdmin` | `{ username, passwordEnvVar` or `passwordHash, displayName }`, the first admin of a page with accounts, see [The first admin](#the-first-admin). |
 | `profiles` | The profiles people may pick, see [Choosing the model](#choosing-the-model). |
 | `database` | `{ datasource, path }`, see [The SQLite store](#the-sqlite-store). |
 
@@ -562,7 +583,7 @@ For anything the tokens don't cover - custom fonts, layout, per-element rules - 
 ## Securing the API
 
 !!! warning
-    **`apiKeyEnvVar` is a shared secret, not a login system.** It is the same thing as the agent API's `agentApi.tokenEnvVar` (a name in `Agent.yml` wins if both are set). Left unset, the API is open (fine on your own machine, not for a public deployment; `serve` warns when an open API listens on every interface). Set it, and every call to `/__bxagents` must carry a matching `x-bxagents-token` header, compared in constant time. **The app's pages (`<path>/`) are not gated by it**, because a browser's plain page navigation can't send a custom header; the page asks for it in a **Password** dialog. It opens by itself the first time a call is refused with `401` (once per page load, with "The server refused the password, or asks for one."), and any time from the key button in the header. **Save** keeps the password in `localStorage` and loads the page again; it is then sent on every call. **Forget it** removes it. For several people use [issued tokens](agent-bx.md#access-tokens-for-a-deployed-agent) or `users`.
+    **`apiKeyEnvVar` is a shared secret, not a login system.** It is the same thing as the agent API's `agentApi.tokenEnvVar` (a name in `Agent.yml` wins if both are set). Left unset, the API is open (fine on your own machine, not for a public deployment; `serve` warns when an open API listens on every interface). Set it, and every call to `/__bxagents` must carry a matching `x-bxagents-token` header, compared in constant time. **The app's pages (`<path>/`) are not gated by it**, because a browser's plain page navigation can't send a custom header; the page asks for it in a **Password** dialog. It opens by itself the first time a call is refused with `401` (once per page load, with "The server refused the password, or asks for one."), and any time from the key button in the header. **Save** keeps the password in `localStorage` and loads the page again; it is then sent on every call. **Forget it** removes it. For several people use [issued tokens](agent-bx.md#access-tokens-for-a-deployed-agent) or [accounts](#accounts).
 
 ## Logs and gateways
 
@@ -570,7 +591,7 @@ For an admin, the **Logs** and **Gateways** pages of the Admin group (see [The p
 
 ## Settings and appearance
 
-The header keeps the agent's icon and title, a light or dark switch, and **Password** or **Sign out**. What acts on a conversation (the **Talk to** and model pickers, the context ring, **Fork**, **Export** and **Compact**) is in the bar above it on the Chat page, and every other page is in the left menu.
+The header keeps the agent's icon and title, a light or dark switch, and **Password**, or your name (which opens [My profile](#my-profile)) and **Sign out**. What acts on a conversation (the **Talk to** and model pickers, the context ring, **Fork**, **Export** and **Compact**) is in the bar above it on the Chat page, and every other page is in the left menu.
 
 The **Appearance** card of the **Settings** page is where a visitor picks, for this browser only:
 
@@ -589,9 +610,9 @@ The choice is stored in the browser (`localStorage`, key `bxagents_webui_appeara
 
 The agent API supplies it on every turn route (`invoke`, `stream`, `events`, `batch`):
 
-- **No `users` declared and an open API:** the one `local` user, as described in [Users and sign-in](#users-and-sign-in).
-- **A shared secret:** `admin`. **An issued token:** the token's name.
-- **`users` declared:** the signed-in account's id, read from cbsecurity (which wraps cbauth). A signed-out request is refused with a `401`.
+- **No accounts and an open API:** the one `local` user, as described in [Accounts](#accounts).
+- **A shared secret:** `admin`. **A service token:** `token:` and its name, so a token can never be taken for an account. **A personal token:** its owner's account.
+- **Accounts:** the signed-in account's id, read from cbsecurity (which wraps cbauth). A signed-out request is refused with a `401`.
 
 Either way the id is derived on the server and never taken from the request body, so a caller cannot name themselves someone else. `conversationId` still comes from the client, and that's deliberate: it distinguishes several conversations belonging to the *same* identity - it's what the **New** button rotates. It is not the isolation boundary; the `userId` is.
 
@@ -622,7 +643,7 @@ Assistant replies render as full Markdown: headings, lists, tables, quotes, stri
 
 When the agent has a [`notes`](agent-yaml.md#notes) block, the **Memory** page of the menu (`<path>/memory`) shows two lists, *About you* and *About the agent*, how full each is (characters of the limit, and about how many tokens that adds to every conversation), and the notes with their ids. Add, edit in place and remove work on your own notes. The page and the terminal chat share the same database, so a note added in one shows in the other.
 
-- *About you* belongs to the same identity as your conversations: your account with [`users`](#users-and-sign-in), or the shared workspace without accounts.
+- *About you* belongs to the same identity as your conversations: your account with [accounts](#accounts), or the shared workspace without accounts.
 - *About the agent* is shared by everyone who uses the agent, whichever agent or person is talking. Anyone using the page may add or edit one; removing one (or clearing the list) takes an admin, and `/notes/remove` answers `403` to anyone else. With an admin [token](agent-bx.md#access-tokens-for-a-deployed-agent) use the agent's own `/__bxagents/notes/remove` route, or `bxAgents notes remove --scope=agent` where the agent runs.
 - Without a `notes` block the menu has no Memory page and the routes answer `404`: `GET /agent`'s `capabilities.notes` says which.
 
@@ -645,7 +666,7 @@ npm run build   # builds only the web app, into src/main/bx/bxagentsui/includes/
 npm run e2e     # the browser tests (Playwright)
 ```
 
-The dev agent is at http://127.0.0.1:8780/chat (`ada` or `bob`, password `demo-pass`). A built agent gets the build the module shipped with, so a change to a script or a style reaches it once `./gradlew shadowJar` has run (it builds the web app first). Building this repository needs Java and Node 24. [Work on the web app](../guides/ui-development.md) is the full guide: the layout, the conventions, adding a page, the linters and the tests.
+The dev agent is at http://127.0.0.1:8780/chat (`ada` or `bob`, password `demo-password`). A built agent gets the build the module shipped with, so a change to a script or a style reaches it once `./gradlew shadowJar` has run (it builds the web app first). Building this repository needs Java and Node 24. [Work on the web app](../guides/ui-development.md) is the full guide: the layout, the conventions, adding a page, the linters and the tests.
 
 ## What is not here yet
 

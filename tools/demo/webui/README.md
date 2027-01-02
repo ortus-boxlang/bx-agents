@@ -6,7 +6,7 @@ Everything runs offline: the model is scripted (`../fakellm.bxs` with `model.jso
 
 | File | What it does |
 | --- | --- |
-| `project/` | The demo agent: two profiles, a `now` tool, notes, and a web UI with one account (`ada`, password `demo-pass`) |
+| `project/` | The demo agent: two profiles, a `now` tool, notes, and a web UI with one account (`ada`, password `demo-password`) |
 | `model.json` | The scripted answers. `{model}` is replaced by the model name the page asked for, so the picker shows |
 | `scenes.json` | One entry per scene: the id and the narration |
 | `narrate.py` | Speaks each scene with Kokoro, a sentence at a time, and writes `<id>.wav` and `<id>.json` (length and caption cues) |

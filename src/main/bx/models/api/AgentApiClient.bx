@@ -495,14 +495,79 @@ class {
 		return get( "data" )
 	}
 
-	/** The sign-in accounts and whether each is an admin. An admin only. */
+	/**
+	 * The accounts of the web page. An admin only.
+	 *
+	 * @return { success, users }
+	 */
 	struct function users() {
 		return get( "users" )
 	}
 
-	/** Makes an account an admin, or takes that away. An admin only; the last admin cannot be demoted. */
-	struct function setUserAdmin( required string username, required boolean admin ) {
-		return post( "users/admin", { "username" : arguments.username, "admin" : arguments.admin } )
+	/**
+	 * Makes an account. An admin only.
+	 *
+	 * @user { username, password or passwordHash, displayName?, admin? }
+	 *
+	 * @return { success, user }
+	 */
+	struct function addUser( required struct user ) {
+		return post( "users/add", arguments.user )
+	}
+
+	/**
+	 * Changes an account. An admin only.
+	 *
+	 * @user { username, displayName?, admin? }
+	 *
+	 * @return { success, user }
+	 */
+	struct function updateUser( required struct user ) {
+		return post( "users/update", arguments.user )
+	}
+
+	/**
+	 * Disables or enables an account. An admin only.
+	 *
+	 * @user { username, active }
+	 *
+	 * @return { success, user }
+	 */
+	struct function setUserStatus( required struct user ) {
+		return post( "users/status", arguments.user )
+	}
+
+	/**
+	 * Sets a password the person has to replace. An admin only.
+	 *
+	 * @user { username, password or passwordHash }
+	 *
+	 * @return { success, user }
+	 */
+	struct function setUserPassword( required struct user ) {
+		return post( "users/password", arguments.user )
+	}
+
+	/**
+	 * Ends the wait after too many wrong passwords. An admin only.
+	 *
+	 * @user { username }
+	 *
+	 * @return { success, user }
+	 */
+	struct function unlockUser( required struct user ) {
+		return post( "users/unlock", arguments.user )
+	}
+
+	/**
+	 * Deletes an account and everything that is its own. An admin only.
+	 *
+	 * @user { username }
+	 *
+	 * @return { success, username, removed, warnings }
+	 */
+	struct function deleteUser( required struct user ) {
+		return post( "users/delete", arguments.user )
 	}
 
 	/** Asks a model for one word, to see that it answers. */
@@ -841,7 +906,7 @@ class {
 		return post( "preferences/delete", { "key" : arguments.key } )
 	}
 
-	// ---- Access tokens (an admin, on a server with agentApi.manageTokens) -------------------
+	// ---- Access tokens (an admin; making one takes a server with agentApi.manageTokens) ------
 
 	/** The access tokens, never a secret. */
 	struct function tokens() {
@@ -860,9 +925,16 @@ class {
 		return post( "tokens", { "name" : arguments.name, "scope" : arguments.scope, "expires" : arguments.expires } )
 	}
 
-	/** Stops a token working. */
-	struct function revokeToken( required string name ) {
-		return post( "tokens/revoke", { "name" : arguments.name } )
+	/**
+	 * Stops a token working.
+	 *
+	 * @name The token's name
+	 * @owner The username of whose it is; blank for a service token
+	 *
+	 * @return { success, revoked }
+	 */
+	struct function revokeToken( required string name, string owner = "" ) {
+		return post( "tokens/revoke", { "name" : arguments.name }.append( len( arguments.owner ) ? { "owner" : arguments.owner } : {} ) )
 	}
 
 	// ---- Embeds (an admin): the agent on another website, for anonymous visitors ----------------

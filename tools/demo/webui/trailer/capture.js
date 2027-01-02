@@ -5,7 +5,7 @@
  *   NODE_PATH=$(npm root -g) node capture.js --url=http://127.0.0.1:8791 --out=out [--terminal=out/terminal.txt]
  *
  * Writes out/shots/*.png, out/picture.mp4 (the page's own screencast, every frame stamped, so the picture is exactly as long as the timeline) and out/timeline.json ({ id, startMs, endMs, seconds } per scene).
- * Run it as the admin account of the demo app (ada, password demo-pass) on a seeded app (seed.js).
+ * Run it as the admin account of the demo app (ada, password demo-password) on a seeded app (seed.js).
  */
 const { chromium } = require( "playwright" );
 const fs = require( "fs" );
@@ -161,7 +161,7 @@ const overlay = () => {
 			await p.evaluate( () => { const d = document.createElement( "div" ); d.style.cssText = "position:fixed;inset:0;background:#0b1217;z-index:2147483645;transition:opacity 1s;pointer-events:none"; document.body.appendChild( d ); requestAnimationFrame( () => requestAnimationFrame( () => { d.style.opacity = "0"; } ) ); } );
 			await at( 0.10 );
 			await typeInto( p.locator( "#username" ), "ada", 60 );
-			await typeInto( p.locator( "#password" ), "demo-pass", 45 );
+			await typeInto( p.locator( "#password" ), "demo-password", 45 );
 			await at( 0.30 );
 			await click( p.locator( "button[type=submit]" ) );
 			await p.waitForSelector( "#navList a", { timeout: 20000 } ).catch( () => {} );
@@ -316,9 +316,9 @@ const overlay = () => {
 			await sleep( 900 );
 			await shot( "token-once" );
 			await at( 0.65 );
-			await go( "#/access/people" );
+			await go( "#/users" );
 			await sleep( 400 );
-			await glide( p.getByRole( "button", { name: /Make an admin/ } ).first() );
+			await glide( p.getByRole( "button", { name: /^Edit/ } ).first() );
 			await shot( "people" );
 		},
 		async data() {

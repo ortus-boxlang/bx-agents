@@ -158,7 +158,7 @@ const overlay = () => {
 	const tab = async name => { await click( p.getByText( name, { exact: true } ).last() ); await sleep( 400 ); };
 	const signIn = async () => {
 		await p.goto( app + "login.html" );
-		await p.fill( "#username", "ada" ); await p.fill( "#password", "demo-pass" ); await p.click( "button[type=submit]" );
+		await p.fill( "#username", "ada" ); await p.fill( "#password", "demo-password" ); await p.click( "button[type=submit]" );
 		await p.waitForSelector( "#navList a", { timeout: 20000 } );
 	};
 	const answered = async () => { await sleep( 900 ); await idle(); await sleep( 500 ); };

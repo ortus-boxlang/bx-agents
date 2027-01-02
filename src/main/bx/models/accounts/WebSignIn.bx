@@ -1,0 +1,277 @@
+/**
+ * Signing in and out of the web page, picking a new password and setting up the first admin: what the forms under the page's
+ * path do, and the gate in front of every other page.
+ *
+ * The forms are fixed HTML the build wrote. What goes wrong is told to them as a word in the address, which they turn into
+ * their own text, so nothing a caller sent is ever shown.
+ *
+ * Every form is taken only from the page's own site. A browser says where a form was sent from and a page cannot change that,
+ * so another site can neither sign somebody out nor sign them in as someone else.
+ */
+import bxModules.bxagents.models.accounts.CbAuthUsers;
+import bxModules.bxagents.models.logs.Logger;
+
+class {
+
+	/**
+	 * @event The ColdBox request context
+	 * @path The web page's path, blank when it is at the root
+	 * @accounts An AccountService; the app's own when left out
+	 */
+	function init( required any event, string path = "", any accounts ) {
+		variables.event = arguments.event
+		variables.path = arguments.path == "/" ? "" : arguments.path
+		variables.accounts = arguments.accounts ?: new "models.store.AccountService@bxagents"( new "models.store.ChatStore@bxagents"( "" ) )
+		return this
+	}
+
+	// ----------------------------------------------------------------------------------
+	// The gate
+	// ----------------------------------------------------------------------------------
+
+	/**
+	 * Lets a request for a page through, or sends it to the form that comes first: setting up, signing in, or a new password.
+	 *
+	 * @apiBase The agent API's path: it answers for itself (see api.Authenticator), so its callers get JSON and not a form
+	 */
+	void function gate( required string apiBase ) {
+		// ColdBox matches a route in any case, so this has to as well
+		var asked = lCase( variables.event.getPath() )
+		if ( !under( asked, variables.path ) || under( asked, arguments.apiBase ) ) {
+			return
+		}
+		for ( var open in [ "/login", "/login.html", "/logout", "/setup", "/setup.html", "/password", "/password.html" ] ) {
+			if ( asked == lCase( variables.path ) & open ) {
+				return
+			}
+		}
+		var user = current()
+		if ( isNull( user ) ) {
+			go( variables.accounts.hasAdmin() ? "/login.html" : "/setup.html" )
+		} else if ( user.mustChange() ) {
+			go( "/password.html" )
+		}
+	}
+
+	/**
+	 * @return The SignedInUser of this request, or null when nobody is signed in or the sign-in has ended
+	 */
+	any function current() {
+		try {
+			return security().isLoggedIn() ? security().getUser() : nullValue()
+		} catch ( "BxAgents.SessionEnded" e ) {
+			return nullValue()
+		}
+	}
+
+	// ----------------------------------------------------------------------------------
+	// The forms
+	// ----------------------------------------------------------------------------------
+
+	/**
+	 * Shows one of the forms, or sends the browser to the one that fits.
+	 *
+	 * @name login, setup or password
+	 */
+	void function show( required string name ) {
+		if ( arguments.name == "setup" ) {
+			if ( variables.accounts.hasAdmin() ) {
+				return go( "/login.html" )
+			}
+			new "models.accounts.FirstAdmin@bxagents"( variables.accounts ).offer( variables.path )
+		}
+		if ( arguments.name == "login" && !variables.accounts.hasAdmin() ) {
+			return go( "/setup.html" )
+		}
+		if ( arguments.name == "password" && isNull( current() ) ) {
+			return go( "/login.html" )
+		}
+		// a form with somebody's name in it is nothing for a shared cache or the back button
+		variables.event.setHTTPHeader( name = "Cache-Control", value = "no-store" )
+		variables.event.renderData( type = "html", data = fileRead( expandPath( "/app/config/bxagentsui-#arguments.name#.html" ) ) )
+	}
+
+	/**
+	 * Signs somebody in. Whatever was wrong, the answer is the same.
+	 *
+	 * @username As typed
+	 * @password As typed
+	 */
+	void function signIn( required string username, required string password ) {
+		if ( !fromHere() ) {
+			return
+		}
+		var account = variables.accounts.signIn( arguments.username, arguments.password, address() )
+		if ( account.isEmpty() ) {
+			// without the name: people type their password in the wrong field
+			Logger::log( "api", "warn", "A sign-in to the web page failed" )
+			return go( "/login.html?failed=1" )
+		}
+		begin( account, account.stamp )
+		go( account.mustChange ? "/password.html" : "/" )
+	}
+
+	/**
+	 * Signs out and ends the session.
+	 */
+	void function signOut() {
+		if ( !fromHere() ) {
+			return
+		}
+		security().logout()
+		sessionInvalidate()
+		go( "/login.html" )
+	}
+
+	/**
+	 * Gives the signed-in person a new password.
+	 *
+	 * @old The one they have
+	 * @next The new one
+	 * @again The new one once more
+	 */
+	void function changePassword( required string old, required string next, required string again ) {
+		if ( !fromHere() ) {
+			return
+		}
+		var user = current()
+		if ( isNull( user ) ) {
+			return go( "/login.html" )
+		}
+		if ( compare( arguments.next, arguments.again ) != 0 ) {
+			return go( "/password.html?problem=match" )
+		}
+		try {
+			var changed = variables.accounts.changeOwnPassword( user.getId(), arguments.old, arguments.next )
+		} catch ( any e ) {
+			if ( !listFind( "BxAgents.WrongPassword,BxAgents.InvalidPassword", e.type ) ) {
+				rethrow
+			}
+			return go( "/password.html?problem=" & ( e.type == "BxAgents.WrongPassword" ? "current" : "password" ) )
+		}
+		begin( variables.accounts.activeById( user.getId() ), changed.stamp )
+		go( "/" )
+	}
+
+	/**
+	 * Makes the first admin and signs them in.
+	 *
+	 * @form { code, username, password, again, displayName }
+	 */
+	void function setup( required struct form ) {
+		if ( !fromHere() ) {
+			return
+		}
+		if ( variables.accounts.hasAdmin() ) {
+			return go( "/login.html" )
+		}
+		if ( variables.accounts.addressBlocked( address() ) ) {
+			return go( "/setup.html?problem=wait" )
+		}
+		if ( compare( arguments.form.password ?: "", arguments.form.again ?: "" ) != 0 ) {
+			return go( "/setup.html?problem=match" )
+		}
+		var problem = new "models.accounts.FirstAdmin@bxagents"( variables.accounts ).setup( arguments.form.code ?: "", arguments.form.username ?: "", arguments.form.password ?: "", arguments.form.displayName ?: "" )
+		if ( problem == "taken" ) {
+			return go( "/login.html" )
+		}
+		if ( len( problem ) ) {
+			if ( problem == "code" ) {
+				variables.accounts.noteFailure( address() )
+			}
+			return go( "/setup.html?problem=" & problem )
+		}
+		signIn( arguments.form.username, arguments.form.password )
+	}
+
+	/**
+	 * Carries on the session of a person who changed their own password from a page, whose other sessions just ended.
+	 *
+	 * @stamp The account's new stamp
+	 */
+	static void function keepSession( required string stamp ) {
+		session[ CbAuthUsers::STAMP_KEY ] = arguments.stamp
+	}
+
+	// ----------------------------------------------------------------------------------
+
+	/**
+	 * Starts a signed-in session under a new session id, so an id somebody knew before is worth nothing after.
+	 *
+	 * @account The account
+	 * @stamp Its stamp
+	 */
+	private void function begin( required struct account, required string stamp ) {
+		sessionRotate()
+		session[ CbAuthUsers::STAMP_KEY ] = arguments.stamp
+		security().getAuthService().login( new "models.accounts.SignedInUser@bxagents"( arguments.account ) )
+	}
+
+	/**
+	 * @return True when a form was sent from this site, or by something that is not a browser; else answers 403
+	 */
+	private boolean function fromHere() {
+		var site = lCase( variables.event.getHTTPHeader( "Sec-Fetch-Site", "" ) )
+		var origin = lCase( variables.event.getHTTPHeader( "Origin", "" ) )
+		var own = true
+		if ( len( site ) ) {
+			own = site == "same-origin" || site == "none"
+		} else if ( len( origin ) ) {
+			// only the host: behind a proxy the scheme and port the app sees are not the browser's
+			var host = reReplace( origin, "^[a-z]+://", "" )
+			own = host == lCase( variables.event.getHTTPHeader( "Host", "" ) ) || host == lCase( trim( listFirst( variables.event.getHTTPHeader( "X-Forwarded-Host", "" ) ) ) )
+		}
+		if ( !own ) {
+			variables.event.renderData( type = "text", data = "This form can only be sent from its own page.", statusCode = 403 )
+		}
+		return own
+	}
+
+	/**
+	 * Where the request came from, for counting failures. cbSecurity finds it, and believes a proxy's word only when the proxy
+	 * is one of its `middleware.trustedProxies`.
+	 *
+	 * @return The address, or blank when it is a proxy nobody declared: it stands for everybody, and counting it would let one
+	 *         person lock out all the others
+	 */
+	private string function address() {
+		try {
+			var found = variables.event.getController().getWireBox().getInstance( "AllowedIPs@cbsecurity" ).getClientIP( variables.event )
+			var inet = createObject( "java", "java.net.InetAddress" ).getByName( found )
+			var isNear = inet.isLoopbackAddress() || inet.isSiteLocalAddress()
+			return isNear && len( variables.event.getHTTPHeader( "X-Forwarded-For", "" ) ) ? "" : found
+		} catch ( any e ) {
+			return ""
+		}
+	}
+
+	/**
+	 * @asked The path of a request, in lower case
+	 * @base A path
+	 *
+	 * @return True when the request is for that path or something under it
+	 */
+	private boolean function under( required string asked, required string base ) {
+		var start = lCase( reReplace( arguments.base, "/+$", "" ) )
+		return !len( start ) || arguments.asked == start || arguments.asked.startsWith( start & "/" )
+	}
+
+	/**
+	 * Sends the browser to another address of the web page and ends the request.
+	 *
+	 * @to The address after the page's path
+	 */
+	private void function go( required string to ) {
+		variables.event.setHTTPHeader( statusCode = 302, statusText = "Found" )
+		variables.event.setHTTPHeader( name = "Location", value = variables.path & arguments.to )
+		// both: noExecution() alone still lets ColdBox render a view nobody asked for, over the redirect
+		variables.event.noExecution()
+		variables.event.noRender()
+	}
+
+	/** @return cbSecurity, which keeps who is signed in */
+	private any function security() {
+		return variables.event.getController().getWireBox().getInstance( "cbSecurity@cbSecurity" )
+	}
+
+}

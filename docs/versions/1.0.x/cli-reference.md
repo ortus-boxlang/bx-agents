@@ -121,7 +121,7 @@ Package a built project into a .bxa.
 ::: card title="deploy" icon="phosphor-duotone:cloud-arrow-up" href="#deploy"
 Ship to a real deployment target.
 :::
-::: card title="hash-password" icon="phosphor-duotone:key" href="#hash-password"
+::: card title="bcrypt" icon="phosphor-duotone:key" href="#bcrypt"
 Hash a plaintext password for a webui users entry.
 :::
 ::: card title="token" icon="phosphor-duotone:identification-card" href="#token"
@@ -138,6 +138,9 @@ Read and manage the notes an agent keeps.
 :::
 ::: card title="models" icon="phosphor-duotone:cpu" href="#models"
 List the models a project can talk to and test that they answer.
+:::
+::: card title="settings" icon="phosphor-duotone:sliders-horizontal" href="#settings"
+Read and change an agent's settings from a script: list, get, set, unset, backups, restore.
 :::
 ::: card title="sessions" icon="phosphor-duotone:chats" href="#sessions"
 List, rename, fork, delete, export and import the conversations in the chat database.
@@ -194,6 +197,9 @@ bxAgents new my-agent
 # Scaffold from flags (default template: minimal)
 bxAgents new my-agent --model=openai/gpt-5 [--template=minimal|webui-chat|slack-bot|telegram-bot|github-bot|mcp-server|scheduled|multi-agent] [--name=...] [--description=...] [--class] [--skipInstall]
 
+# A model on your own machine: LM Studio (1234) or llama-server (8080), no key
+bxAgents new my-agent --model=openai-compatible/qwen/qwen3.6-35b-a3b --base-url=http://127.0.0.1:1234/v1
+
 # The same, adding what the wizard would have offered
 bxAgents new my-agent --model=claude --with=time,search --search=brave --mcp=github --channels=web,telegram --guard=flag
 
@@ -204,7 +210,7 @@ bxAgents new my-agent --repo=owner/repo-name
 bxAgents new my-agent --forgebox=some-package-slug
 ```
 
-- With no `--model`, no `--repo` and no `--forgebox`, at a terminal, `new` runs the [wizard](guides/new-wizard.md). `--no-wizard` or `--yes` turns it off, `--wizard` turns it on even with a `--model`, and `--no-tui` asks the same questions as numbered lines. A `--model` on its own never starts it, since scripts have always had to pass one. The wizard's flags (`--with`, `--search`, `--files`, `--files-dir`, `--temperature`, `--max-tokens`, `--timeout`, `--memory`, `--mcp`, `--connectors`, `--channels`, `--web-auth`, `--guard`, `--prompt`, `--widgets`, `--widgets-bottom`, `--deploy` and the deploy details) are listed in the [wizard guide](guides/new-wizard.md#without-the-wizard); a bad value names the flag and what it accepts. They need `Agent.yml`, so they cannot be combined with `--class`.
+- With no `--model`, no `--repo` and no `--forgebox`, at a terminal, `new` runs the [wizard](guides/new-wizard.md). `--no-wizard` or `--yes` turns it off, `--wizard` turns it on even with a `--model`, and `--no-tui` asks the same questions as numbered lines. A `--model` on its own never starts it, since scripts have always had to pass one. The wizard's flags (`--with`, `--search`, `--files`, `--files-dir`, `--base-url`, `--temperature`, `--max-tokens`, `--timeout`, `--memory`, `--mcp`, `--connectors`, `--channels`, `--web-auth`, `--guard`, `--prompt`, `--widgets`, `--widgets-bottom`, `--deploy` and the deploy details) are listed in the [wizard guide](guides/new-wizard.md#without-the-wizard); a bad value names the flag and what it accepts. They need `Agent.yml`, so they cannot be combined with `--class`.
 - `--template`, `--repo`, and `--forgebox` name three different project SOURCES - exactly one applies. Combining any two of them is an error.
 - **`--template` mode** (the default when no source flag is passed at all - `minimal`):
   - `--model` is **required** when no questions are asked - a `provider/model` slug (see [the model slug](conventions/agent-bx.md#the-model-slug)).
@@ -228,6 +234,25 @@ bxAgents new my-agent --forgebox=some-package-slug
 - `--name`/`--description` are ignored (with a warning in the output) when `--repo`/`--forgebox` is used - the cloned/installed project defines its own.
 - The `box install` convenience step (and `--skipInstall`) only ever apply to `--template` mode - a cloned/installed project's own `box.json` (if it has one at all) is left untouched.
 
+<!-- cli:new -->
+**Usage:** `bxAgents new <directory> [options]`
+
+| Option | What it does |
+|---|---|
+| `--model=<provider/model>` | Model to use; omit to open the wizard. |
+| `--template=<name>` | Starter template. Default: minimal. |
+| `--name=<name>` | Agent name. Defaults to the directory name. |
+| `--description=<text>` | What the agent does. |
+| `--repo=<owner/repo>` | Start from a GitHub repository. |
+| `--forgebox=<slug>` | Start from a ForgeBox package. |
+| `--class` | Use Agent.bx instead of Agent.yml. |
+| `--skipInstall` | Skip fetching TestBox with CommandBox. |
+| `--no-tui` | Use plain terminal prompts. |
+
+**Examples:** `bxAgents new my-agent`, `bxAgents new my-agent --model=mock/mock-model`
+
+<!-- /cli:new -->
+
 ### `add`
 
 Add one thing to a project that already exists, asking the same questions `new` asks. Today that is a `tool`, an `interceptor`, a `schedule`, an `mcp` server, a `gateway`, a `subagent`, a `skill`, a `profile`, a `provider`, a `capability` or an `extension`.
@@ -245,6 +270,24 @@ bxAgents add tool Pinger --dry-run              # show the file, write nothing
 - Questions end on a review of the files that will be written. Cancelling, with Esc or Ctrl+C, changes nothing.
 - **Nothing is overwritten.** If a file already exists none are written and the error names it; `--force` replaces it. At a terminal the review offers to replace instead.
 - `--dry-run` prints each file with its text and writes nothing.
+
+<!-- cli:add -->
+**Usage:** `bxAgents add [kind] [name] [options]`
+
+**Kinds:** `tool`, `skill`, `gateway`, `subagent`, `schedule`, `mcp`, `interceptor`, `profile`, `provider`, `capability`, `extension`
+
+| Option | What it does |
+|---|---|
+| `--agent=<name>` | Add to a subagent rather than the root agent. |
+| `--dry-run` | Preview files without writing them. |
+| `--force` | Allow replacing an existing file. |
+| `--yes` | Use defaults without prompting. |
+
+**Examples:** `bxAgents add`, `bxAgents add tool Greeter --dry-run`, `bxAgents add gateway web`
+
+Each kind has its own settings; see the full reference below.
+
+<!-- /cli:add -->
 
 #### `add tool`
 
@@ -369,9 +412,9 @@ The platforms are the ones the new wizard offers: `telegram`, `slack`, `discord`
 | `--env=<config=NAME,...>` | Chat platforms: which variable holds which credential, for example `botTokenEnvVar=ACME_BOT`. Without it the usual names are used (`SLACK_BOT_TOKEN`, ...). Only names go in the gateway file; an empty stub for each goes in `.env`. |
 | `--policy=queue\|reject\|steer\|interrupt` | Chat platforms: what to do with a message that arrives while the agent is still answering. Written to Agent.yml's `gatewaySession` unless it is the default `queue`. |
 | `--path=<path>` | `web` and `api`: where it is served (`/chat` and `/api/chat` by default). A path another gateway uses is refused. |
-| `--auth=open\|key\|users` | `web`: anyone who can reach it, a random shared key kept in `.env` as `CHAT_UI_API_KEY`, or named users. Default `key`. |
+| `--auth=open\|key\|accounts` | `web`: anyone who can reach it, a random shared key kept in `.env` as `CHAT_UI_API_KEY`, or an account per person. Default `key`. |
 | `--profiles=a,b` | `web`: the project's profiles people can pick in the chat (see [Choosing the model](conventions/web-ui.md#choosing-the-model)). Asked only when the project has profiles; none keeps the page on the agent's own model. |
-| `--users=<name:hash,...>` | `web` with `users`: each hash comes from `bxAgents hash-password`. A password is never taken as a flag; at a terminal you type it, hidden, and only its hash is stored. |
+| `--admin=<name:hash>` | `web` with `--auth=accounts`: the first admin, with a hash from `bxAgents bcrypt`. A password is never taken as a flag; at a terminal you type it, hidden, and only its hash is stored. Without it, the first admin is made with `bxAgents users add --admin` or on the setup page. |
 
 After a chat platform is added, the output lists the steps that happen outside the project (creating the bot, a public address, a daemon) and which `.env` variables to fill in; `bxAgents doctor` reports any that are still not set. The HTTP API route has no authentication unless `agentApi.tokenEnvVar` is set in `Agent.yml`.
 
@@ -533,6 +576,24 @@ bxAgents skills remove <name>
 
 `--registry=<url>` (or the `BXAGENTS_SKILLS_URL` environment variable) points at another registry.
 
+<!-- cli:skills -->
+**Usage:** `bxAgents skills <action> [name-or-source] [options]`
+
+**Actions:** `find`, `install`, `list`, `show`, `update`, `remove`
+
+| Option | What it does |
+|---|---|
+| `--registry=<url>` | Use another skill registry. |
+| `--limit=<number>` | Limit search results. |
+| `--dry-run` | Preview changes without applying them. |
+| `--json` | Print results as JSON. |
+
+**Examples:** `bxAgents skills find release`, `bxAgents skills list`, `bxAgents skills install`
+
+install without a source restores the skills listed in the project's lock file.
+
+<!-- /cli:skills -->
+
 #### Where things live
 
 | Path | What | In source control |
@@ -563,6 +624,21 @@ Writes `.build/` (`app/`, `public/`, `lib/`, `runtime/`, `boxlang_modules/` and 
 - `--verbose` prints one line per build phase live as it runs - what got resolved/discovered/validated, per-phase counts (models, tools, gateways, warnings, etc.), which agents ended up registered in `config/WireBox.bx` and under which names, how many `schedules/*.bx` schedulers were found, and a final `Build completed in Xms` timing line. Useful for debugging a slow or unexpectedly-behaving build. Silent otherwise - `--verbose` costs nothing when not passed.
 - `--generatorVersion` overrides the string stamped into `manifest.json`'s `generator.version` (see [The Manifest](manifest.md)) - defaults to `"dev"` when omitted. Exists for tooling that builds against a specific released version of this module and wants that recorded in the manifest, rather than the local dev default.
 
+<!-- cli:build -->
+**Usage:** `bxAgents build [options]`
+
+| Option | What it does |
+|---|---|
+| `--environment=<name>` | Apply the named environment override. |
+| `--verbose` | Show build phases as they run. |
+| `--generatorVersion=<version>` | Override the generator version in the manifest. |
+
+**Examples:** `bxAgents build`, `bxAgents build --environment=production`
+
+Writes the application into .build/. Rebuild after changing project source.
+
+<!-- /cli:build -->
+
 ### `test`
 
 Run your project's own [`tests/specs`](conventions/testing.md) via TestBox.
@@ -574,6 +650,15 @@ bxAgents test
 - Requires TestBox installed in `lib/testbox` (`box install` in the project root; `tests/testbox` is also found).
 - Builds your agent against the `mock` provider by default (the `test` environment override in `Agent.yml`, or `test()` in a class-based `Agent.bx`) - no API key or network access needed.
 - Prints pass/fail/error/skipped counts plus one line per failure, and exits non-zero if anything failed.
+
+<!-- cli:test -->
+**Usage:** `bxAgents test [options]`
+
+**Examples:** `bxAgents test`
+
+Runs tests/specs with TestBox against a temporary build. Install TestBox with box install first.
+
+<!-- /cli:test -->
 
 ### `serve`
 
@@ -592,9 +677,23 @@ bxAgents serve [--port=8080] [--host=127.0.0.1]
 - Runs in the foreground and stays attached to the terminal. Press **Ctrl+C** there to stop the server.
 - Writes `.build/miniserver.json` before launching: `webRoot: public`, `configPath: runtime/boxlang.json` (the ColdBox BoxLang template's engine config, whitespace compression off), `serverHome: runtime`, rewrites to `index.bxm`, health check on, and a pass predicate that lets only `index.bxm` run. Every path is relative to `.build`, and the server is started **in `.build`** with `BOXLANG_HOME=.build/runtime` - which is what the template's `${user-dir}` means.
 - Serves **only `.build/public`**: the app's code, its config (`agent-settings.json`, `Agent.yml`, instructions) and the libraries are not under the web root, so they cannot be downloaded; an unknown address is a JSON `404`.
-- Loads **only the `bxagents` module** (with the BoxLang modules bundled inside it, and the project's own `boxlang_modules/`): the module is copied into `.build/runtime/modules` under its installed folder name (`bx-agents` from `bx-module install`), and `runtime/` is the BoxLang home, so the modules installed on the machine are never loaded into the served app. `chat --server` and `invoke --server` get this too, since they reuse `serve` internally. `test` runs its child process with its own home in `.build/test-runtime`, loading the `bxagents` module alone as well. Both are set through the child's environment when it starts, never by writing a file into the project root.
+- Loads **only the `bx-agents` module** (internal alias `bxagents`, with the BoxLang modules bundled inside it, and the project's own `boxlang_modules/`): the module is copied into `.build/runtime/modules` under its installed folder name, and `runtime/` is the BoxLang home, so the modules installed on the machine are never loaded into the served app. `chat --server` and `invoke --server` get this too, since they reuse `serve` internally. `test` runs its child process with its own home in `.build/test-runtime`, loading the `bx-agents` module alone as well. Both are set through the child's environment when it starts, never by writing a file into the project root.
 - A project (or an unpacked app) under a path with a **space** does not start: the `boxlang-miniserver` launcher script does not quote `BOXLANG_HOME`.
 - **The scaffolded `.env` does not set `BOXLANG_HOME`.** Each project gets its own runtime home when bxAgents serves or runs it, so a project that runs under `boxlang module:bxagents ...` from its own root keeps working: the `boxlang` launcher reads the project `.env`, and a relative `BOXLANG_HOME` there points the launcher at an empty folder. `build`, `doctor`, `inspect` and the default `invoke` run inside the bxAgents process you started, and a runtime home cannot change mid-process, so they use your own home. Default `chat` starts an isolated BoxLang process with `.build/runtime/boxlang.json` and `.build/runtime` as its home. Per-project runtime state is kept in `.build/`; BoxLang's compiled-class cache in your home is named after each source file's full path, so two projects do not overwrite each other. `bxAgents doctor` warns when an older project's `.env` still has a relative `BOXLANG_HOME` line; delete it.
+
+<!-- cli:serve -->
+**Usage:** `bxAgents serve [options]`
+
+| Option | What it does |
+|---|---|
+| `--port=<number>` | Listening port, 1-65535. Default: 8080. |
+| `--host=<address>` | Bind address. Default: 127.0.0.1. |
+
+**Examples:** `bxAgents serve`, `bxAgents serve --port=9000`
+
+Requires a prior build and boxlang-miniserver on PATH. Use --host=0.0.0.0 deliberately to expose the server beyond this machine.
+
+<!-- /cli:serve -->
 
 ### `chat`
 
@@ -630,6 +729,30 @@ In the screen:
 | `?` alone, F1, Ctrl+/, or `/keys` | Open the shortcuts panel: the keys as they are bound now, with the action name of each, narrowed by typing |
 
 Type `/` for the commands: `/help`, `/new` (a fresh conversation), `/tools`, `/volumes` (the folders the agent may use), `/agent` (pick a sub-agent to talk to), `/skills` (the skills the agent can load, and from which level), `/copy` (the last answer to the clipboard, using the OSC 52 escape most terminals honor), `/export [file]` (the conversation as Markdown or HTML), `/name` and `/fork` (see below), `/keys` (which key does what), `/prompt` (how the message box looks, see below), `/sessions`, `/resume`, `/clear`, `/compact` and `/info` (see below), `/model`, `/profile` and `/default` (see below), `/remember <text>` and `/notes` (see below), `/record [file]` and `/record stop` (see below) and `/exit`.
+
+<!-- cli:chat -->
+**Usage:** `bxAgents chat [options]`
+
+| Option | What it does |
+|---|---|
+| `--server` | Start a temporary server for the full application. |
+| `--connect=<url>` | Chat with an already-running server. |
+| `--token=<token>` | API access token for a protected server. |
+| `--api-path=<path>` | Custom API path. Default: /__bxagents. |
+| `--port=<number>` | Port for the temporary server. |
+| `--agent=<name>` | Chat with a named agent. |
+| `--user=<name>` | Conversation owner. Default: local. |
+| `--continue` | Resume the most recent conversation. |
+| `--session=<number-or-id>` | Resume a particular conversation. |
+| `--record[=<file>]` | Record the terminal session. |
+| `--inline / --fullscreen` | Choose the terminal layout. |
+| `--no-tui` | Use the plain line-by-line chat. |
+
+**Examples:** `bxAgents chat`, `bxAgents chat --server`, `bxAgents chat --connect=http://127.0.0.1:8080`
+
+Requires a prior build. Type / inside chat to discover slash commands.
+
+<!-- /cli:chat -->
 
 #### The same commands in the web page and in gateways
 
@@ -679,7 +802,7 @@ The message box has five looks, each with a top bar that carries a label and sma
 | `box` | A rounded box around the message box |
 | `panel` | A tinted panel with a thick left bar; on a terminal without 256 or true colour (16 colours or none) it is drawn as `rule` |
 
-The widgets are `agent`, `profile`, `folder`, `user`, `clock`, `machine`, `git`, `date`, `session`, `elapsed` and `ctx`. They sit in the top bar (after the label) or at the bottom (on the hint row, or inside the lower bar); when the line is too narrow the last ones drop off. A widget with nothing to show, such as `git` outside a repository, is left out. By default the top bar shows `agent`, `folder`, `user` and `clock`, and the bottom shows `ctx` and `profile`.
+The widgets are `agent`, `profile`, `model`, `folder`, `user`, `clock`, `machine`, `git`, `date`, `session`, `elapsed` and `ctx`. They sit in the top bar (after the label) or at the bottom (on the hint row, or inside the lower bar); when the line is too narrow the last ones drop off. A widget with nothing to show, such as `git` outside a repository, is left out. By default the top bar shows `model` and `session`, and the bottom shows `ctx` and `profile`. `profile` is the named profile in use (empty when none); `model` is always the model that answers.
 
 Set the start in [`Agent.yml`](conventions/agent-yaml.md#settings) or with `bxAgents new` (`--prompt=box --widgets=agent,git --widgets-bottom=ctx`, or the "Look and feel" step of the wizard), and change it while you chat with `/prompt`: `/prompt` shows the style and widgets in use and everything on offer, `/prompt box` switches style, `/prompt top agent clock` sets the top widgets, `/prompt top +git -clock` adds and removes, and `/prompt bottom none` clears a place. A change lasts for that chat.
 
@@ -700,7 +823,7 @@ The chat can change the model it talks to without losing the conversation: the m
 | Command | Does |
 |---|---|
 | `/model` | Show the model in use (`provider/model`), its profile and, when the project says them, its context window and whether it can see images |
-| `/decide <question> [\| text]` | Ask a [decision model](conventions/models.md#decisions) a yes or no question about the last message, or about the text after the bar. `/decide model [name]` and `/decide compare <name\|off>` change who is asked |
+| `/decide <question> [\| text]` | Ask a [decision model](conventions/models.md#decisions) a yes or no question about the last message, or about the text after the bar. `/decide model [name]` and `/decide compare <name\|off>` change who is asked, and `/decide compare <a> <b>` picks both. `/decide last <question>` is the same as `/decide <question>`. `/decide save <tools\|toolResults\|input\|output>` prints the `Agent.yml` lines that make the last question a guard check, and writes nothing |
 | `/ping [profile]` | Test that the model answers, with one tiny question: it says how long it took, or why it did not (no key, a wrong model name, the service unreachable). A result is kept for 30 seconds, so a repeat is not another request |
 | `/profile` | Pick a profile from a list: its provider and model, its description, which is the default and which is in use |
 | `/profile <name>` | Switch straight to one. A profile whose provider has no key set is switched to with a warning, since the next message would fail |
@@ -829,6 +952,22 @@ bxAgents invoke --message="..." --server [--port=<port>]
 - **`--server`**: launches a real, throwaway `boxlang-miniserver` process (same as `serve`, so it needs the binary on `PATH`), sends the message as a real HTTP request to the project's [always-on `/__bxagents` route](conventions/agent-bx.md#the-always-on-agent-route), then shuts the server back down. Exercises the actual served path (ColdBox routing, interceptors, gateways) rather than the in-process shortcut. Needs no `gateways/*` entry of any kind - the reserved route is emitted on every build, so a freshly scaffolded project that exposes nothing publicly still works. `--port` defaults to a free ephemeral port so it never collides with an already-running `serve`.
 - `--json` prints `{"response": "..."}` instead of the plain-text response.
 
+<!-- cli:invoke -->
+**Usage:** `bxAgents invoke --message=<text> [options]`
+
+| Option | What it does |
+|---|---|
+| `--message=<text>` | Message to send. Required. |
+| `--json` | Print the result as JSON. |
+| `--server` | Invoke through a temporary HTTP server. |
+| `--port=<number>` | Port for the temporary server. |
+
+**Examples:** `bxAgents invoke --message=hello`, `bxAgents invoke --message=hello --server --json`
+
+Requires a prior build.
+
+<!-- /cli:invoke -->
+
 ### `package`
 
 Package a built project into a `.bxa`.
@@ -840,6 +979,19 @@ bxAgents package [--version=1.0.0]
 - Requires a prior `build` - reads `.build/manifest.json`; fails clearly if it's missing.
 - `--version` defaults to `1.0.0`.
 - Writes `dist/{agentName}-{version}.bxa` (the `app`, `lib`, `public`, `runtime`, `boxlang_modules` folders and `miniserver.json` of `.build`), a sibling `.sha256`, and a redacted `manifest.json` copy. See [Deployment & Secrets](deployment-and-secrets.md).
+
+<!-- cli:package -->
+**Usage:** `bxAgents package [options]`
+
+| Option | What it does |
+|---|---|
+| `--version=<version>` | Version of the packaged application. |
+
+**Examples:** `bxAgents package --version=1.0.0`
+
+Requires a prior build. Writes a portable .bxa archive and checksum into dist/.
+
+<!-- /cli:package -->
 
 ### `deploy`
 
@@ -856,17 +1008,45 @@ bxAgents deploy --destination=/path/to/somewhere [--target=local]
 - `local`/`ssh`/`ftp`/`sftp` require a prior `package`; `docker`/`digitalocean` require a prior `build` (they build straight from `.build`; the Docker recipe is [unverified](conventions/deploy.md#docker)).
 - `ftp`/`sftp` use the [`bx-ftp`](https://github.com/ortus-boxlang/bx-ftp) module, which BxAgents bundles.
 
-### `hash-password`
+<!-- cli:deploy -->
+**Usage:** `bxAgents deploy [options]`
 
-Turn a plaintext password into the `passwordHash` value a `webui` entry's [`users`](conventions/web-ui.md) block accepts.
+| Option | What it does |
+|---|---|
+| `--name=<name>` | Use the named deploy/ configuration. |
+| `--target=<type>` | Deployment target. Default: local. |
+| `--destination=<path>` | Destination for an ad-hoc deployment. |
+
+**Examples:** `bxAgents deploy --name=production`, `bxAgents deploy --destination=/srv/my-agent`
+
+Local and file-transfer targets use a packaged .bxa; Docker and DigitalOcean use the built application.
+
+<!-- /cli:deploy -->
+
+### `bcrypt`
+
+Turns a password into the bcrypt hash that `seedAdmin.passwordHash` in a web page's gateway and `--passwordHash` of [`users`](#users) take.
 
 ```bash
-bxAgents hash-password --password="<your-password>"
+bxAgents bcrypt
 ```
 
-- `--password` is **required**.
-- Prints the hash to stdout - `pbkdf2$<iterations>$<salt>$<derivedKey>`, PBKDF2-HMAC-SHA256, salted per call. Safe to commit: it's one-way, and hashing the same password twice yields two different (both valid) hashes.
-- Kept deliberately identical to the hasher the generated web UI itself uses to verify a sign-in - a hash produced here always verifies there.
+- The password is asked for twice, hidden. There is no flag for it: shell arguments end up in the history and in process listings. Without a terminal the command fails.
+- A password has at least 12 characters and at most 72 bytes, which is as much as bcrypt reads.
+- The hash is one way and salted, so it is safe to commit, and the same password gives another hash every time.
+
+<!-- cli:bcrypt -->
+**Usage:** `bxAgents bcrypt [--no-tui]`
+
+| Option | What it does |
+|---|---|
+| `--no-tui` | Ask in plain lines instead of full screen. |
+
+**Examples:** `bxAgents bcrypt`
+
+Asks for the password, hidden, and prints its hash for seedAdmin.passwordHash or --passwordHash.
+
+<!-- /cli:bcrypt -->
 
 ### `token`
 
@@ -878,10 +1058,28 @@ bxAgents token list [--json]
 bxAgents token revoke --name=laptop
 ```
 
-- `create` prints the token **once**, with how to use it; only a hash of it is stored. `--name` is required (letters, digits, `.`, `-`, `_`). `--scope` is `chat` (talk to the agent, the default) or `admin`. `--expires` is a length (`90d`, `12h`, `30m`, `2w`) or a date; without it the token does not expire.
-- `list` shows each token's name, scope, status (`active`, `expired` or `revoked`), when it was made, last used and expires. Never the token itself.
+- `create` prints the token **once**, with how to use it; only a hash of it is stored. `--name` is required (letters, digits, `.`, `-`, `_`). `--scope` is `chat` (talk to the agent, the default) or `admin`. `--expires` is a length (`90d`, `12h`, `30m`, `2w`) or a date; without it a service token does not expire.
+- `--user=ada` makes the token for an account of the web page. It acts as that person, ends after 90 days unless `--expires` says otherwise, and never does more than they may. Without `--user` it is a service token, for a script or another system.
+- `list` shows each token's name, user, scope, status (`active`, `expired` or `revoked`), when it was made, last used and expires. Never the token itself.
 - `revoke` stops a token working at once. The name stays taken, so it cannot be reused by accident.
 - Run it where the database is: on the server, or in the project before you pack it. On a deployed server, point `BXAGENTS_DB` at the file the app uses.
+
+<!-- cli:token -->
+**Usage:** `bxAgents token <action> [options]`
+
+**Actions:** `create`, `list`, `revoke`
+
+| Option | What it does |
+|---|---|
+| `--name=<name>` | Token to create or revoke. |
+| `--user=<username>` | The account it belongs to. Without it, a service token. |
+| `--scope=<chat\|admin>` | Access granted by the token. |
+| `--expires=<duration>` | Token lifetime, such as 90d. With --user the default is 90 days, without it never. |
+| `--json` | Print results as JSON. |
+
+**Examples:** `bxAgents token create --name=ci`, `bxAgents token create --name=laptop --user=ada`, `bxAgents token list`, `bxAgents token revoke --name=laptop`
+
+<!-- /cli:token -->
 
 ### `embed`
 
@@ -900,20 +1098,68 @@ bxAgents embed rotate --id=emb_...
 - `disable` turns the embed off: visitors are answered as if it did not exist. `rotate` gives it a new signing key and every open visitor session stops working. The signing key is never printed.
 - Run it where the database is, like [`token`](#token).
 
+<!-- cli:embed -->
+**Usage:** `bxAgents embed <action> [options]`
+
+**Actions:** `create`, `list`, `show`, `disable`, `rotate`, `delete`
+
+| Option | What it does |
+|---|---|
+| `--name=<text>` | What to call the embed (create). |
+| `--id=<emb_...>` | The embed to show, disable, rotate or delete. |
+| `--origin=<urls>` | Websites that may show it, comma separated: scheme, host, optional port. |
+| `--tools=<names>` | Tools a visitor's turn may use, comma separated. |
+| `--per-minute=<n>` | Messages per visitor per minute (default 10). |
+| `--daily=<n>` | Messages per day for the embed (default 200). |
+| `--max-chars=<n>` | Longest message (default 2000). |
+| `--json` | Print results as JSON. |
+
+**Examples:** `bxAgents embed create --name="Docs helper" --origin=https://docs.example.com`, `bxAgents embed list`, `bxAgents embed rotate --id=emb_...`, `bxAgents embed delete --id=emb_...`
+
+<!-- /cli:embed -->
+
 ### `users`
 
-The sign-in accounts of the web page, as the project's [shared chat database](conventions/web-ui.md#the-sqlite-store) keeps them, and who among them is an admin.
+The accounts people sign in to the web page with, in the project's [shared chat database](conventions/web-ui.md#the-sqlite-store). See [Accounts](conventions/web-ui.md#accounts).
 
 ```bash
 bxAgents users list [--json]
-bxAgents users admin --name=ada
-bxAgents users member --name=ada
+bxAgents users add --name=ada [--admin] [--displayName="Ada L"] [--passwordHash=...]
+bxAgents users update --name=ada [--displayName=...] [--admin | --admin=false]
+bxAgents users password --name=ada [--passwordHash=...]
+bxAgents users disable --name=ada
+bxAgents users enable --name=ada
+bxAgents users unlock --name=ada
+bxAgents users delete --name=ada [--yes]
 ```
 
-- `list` shows each account's username, role (`admin` or `member`), whether it is active, and its display name. Never a password.
-- `admin` makes an account an admin; `member` makes an admin a regular account again. The last admin cannot be demoted.
-- The roster itself comes from the `users` of the web gateway at every boot. This verb only changes the admin flag, which the database keeps from then on. See [Admins and members](conventions/web-ui.md#admins-and-members).
-- Run it where the database is, like [`token`](#token).
+- `list` shows each account's username, role, status (`active`, `new password`, `locked` or `disabled`), last sign-in and name. Never a password.
+- `add` and `password` ask for the password, hidden, or take a hash from [`bcrypt`](#bcrypt) with `--passwordHash`. The person has to pick their own at their next sign-in. The first admin is the exception: it keeps the password that was typed.
+- `password`, `disable` and `delete` sign the person out everywhere.
+- `disable` also stops their tokens and routines until `enable`. `unlock` ends the wait after too many wrong passwords.
+- `delete` removes the account and everything that is its own: conversations, notes, routines, secrets, tokens and its lines in the audit log. It asks first, unless `--yes`. Backups made before still have it, and restoring one brings it back.
+- The last admin cannot be demoted, disabled or deleted.
+- Run it where the database is, like [`token`](#token). A running server sees the change at its next request.
+
+<!-- cli:users -->
+**Usage:** `bxAgents users <action> [options]`
+
+**Actions:** `list`, `add`, `update`, `password`, `enable`, `disable`, `unlock`, `delete`
+
+| Option | What it does |
+|---|---|
+| `--name=<username>` | The account. Letters, digits, dots, dashes, underscores or @. |
+| `--displayName=<text>` | What to call the person. Use with add or update. |
+| `--admin` | Make the account an admin. Use --admin=false with update to take that away. |
+| `--passwordHash=<bcrypt>` | A hash from bxAgents bcrypt, instead of typing the password. Use with add or password. |
+| `--yes` | Delete without asking. |
+| `--json` | Print the accounts as JSON. |
+
+**Examples:** `bxAgents users list`, `bxAgents users add --name=ada --admin`, `bxAgents users password --name=ada`, `bxAgents users delete --name=bo`
+
+A password is asked for, hidden. Except for the first admin, the person has to pick their own when they next sign in.
+
+<!-- /cli:users -->
 
 ### `notes`
 
@@ -933,6 +1179,24 @@ bxAgents notes import --file=notes.json
 - `stats` shows how full each scope is and the rough size they add to the prompt (about four characters to a token; an estimate, not a count).
 - `export` writes the notes as JSON, to `--file` or to the screen. `import` adds the notes of such a file; a note already there is not added twice and one that does not fit the limit is reported (the command then exits `1`).
 - Run it where the database is: in the project, or on a server with `BXAGENTS_DB` set.
+
+<!-- cli:notes -->
+**Usage:** `bxAgents notes <action> [options]`
+
+**Actions:** `list`, `add`, `edit`, `remove`, `clear`, `stats`, `export`, `import`
+
+| Option | What it does |
+|---|---|
+| `--text=<text>` | Note text for add or edit. |
+| `--id=<id>` | Note to edit or remove. |
+| `--scope=<user\|agent>` | Which notes to manage. |
+| `--user=<name>` | User whose notes to manage. |
+| `--file=<path>` | File to export or import. |
+| `--json` | Print results as JSON. |
+
+**Examples:** `bxAgents notes list`, `bxAgents notes export --file=notes.json`
+
+<!-- /cli:notes -->
 
 ### `vault`
 
@@ -954,6 +1218,30 @@ bxAgents vault key
 - `status` says where the key comes from and warns when it is the key file beside the database. `audit` lists who added, used, was refused and removed what, without values.
 - `key` prints a new random key to put in `BXAGENTS_VAULT_KEY`. It does not touch the database.
 
+<!-- cli:vault -->
+**Usage:** `bxAgents vault <action> [options]`
+
+**Actions:** `list`, `add`, `edit`, `remove`, `status`, `audit`, `key`
+
+| Option | What it does |
+|---|---|
+| `--name=<name>` | Secret to add, edit, or remove. |
+| `--scope=<agent\|user\|all>` | Which secrets to list. |
+| `--user=<name>` | Owner of a user-scoped secret. |
+| `--description=<text>` | What the secret is for. |
+| `--hosts=<patterns>` | Allowed hosts, comma separated. |
+| `--stdin` | Read the secret value from standard input. |
+| `--value` | Replace a secret's value while editing. |
+| `--yes` | Confirm removal. |
+| `--limit=<number>` | Limit audit entries. |
+| `--json` | Print results as JSON. |
+
+**Examples:** `bxAgents vault list`, `bxAgents vault add --name=API_KEY`, `bxAgents vault status`
+
+Secret values are entered hidden or piped with --stdin, never passed as flags.
+
+<!-- /cli:vault -->
+
 ### `data`, `backup` and `restore`
 
 Where the agent keeps everything, and backups of it. See [data and volumes](conventions/data.md).
@@ -967,6 +1255,44 @@ bxAgents restore FILE [--home=DIR] [--force]
 - `data` prints the data home and where it came from, the size of the database and each folder, and the volumes with their modes. It makes nothing.
 - `backup` zips the chat database (copied whole, so it is safe while a server runs), `files/` and `skills/`. Without `--to` the zip goes in the home's `backups/` folder. Volumes are not included.
 - `restore` puts a backup back and keeps what was there as `<name>.before-restore`. It stops when the database looks to be in use unless `--force` is given. `--home` restores into another data home.
+
+<!-- cli:data -->
+**Usage:** `bxAgents data [options]`
+
+| Option | What it does |
+|---|---|
+| `--json` | Print data-home details as JSON. |
+
+**Examples:** `bxAgents data`
+
+<!-- /cli:data -->
+
+<!-- cli:backup -->
+**Usage:** `bxAgents backup [options]`
+
+| Option | What it does |
+|---|---|
+| `--to=<file>` | Write the backup ZIP to this path. |
+
+**Examples:** `bxAgents backup`, `bxAgents backup --to=agent-backup.zip`
+
+Includes the chat database, files, and skills. Mounted volumes are not included.
+
+<!-- /cli:backup -->
+
+<!-- cli:restore -->
+**Usage:** `bxAgents restore <file> [options]`
+
+| Option | What it does |
+|---|---|
+| `--home=<directory>` | Restore into a different data home. |
+| `--force` | Allow replacing an existing data home. |
+
+**Examples:** `bxAgents restore agent-backup.zip`
+
+Existing data is kept as .before-restore.
+
+<!-- /cli:restore -->
 
 ### `connect`
 
@@ -992,6 +1318,27 @@ bxAgents connect github options repository=/path/to/repo      # connectors that 
 - `--remove` forgets your sign in. `--user` is whose: `local` by default, the one user an open server has.
 - Tokens are sealed in the project's chat database. Run it where the database is: in the project, or on a server with `BXAGENTS_DB` set.
 
+<!-- cli:connect -->
+**Usage:** `bxAgents connect [id] [tools|off|options] [options]`
+
+| Option | What it does |
+|---|---|
+| `--token-env=<NAME>` | Environment variable holding a connector token. |
+| `--stdin` | Read a token from standard input. |
+| `--confirm` | Approve the connector's stated capabilities. |
+| `--remove` | Forget a saved sign-in. |
+| `--port=<number>` | Local OAuth callback port; otherwise a free port. |
+| `--no-open` | Print the sign-in URL without opening a browser. |
+| `--timeout=<seconds>` | Sign-in wait time. Default: 120. |
+| `--user=<name>` | Whose connection to use. Default: local. |
+| `--json` | Print connection status as JSON. |
+
+**Examples:** `bxAgents connect`, `bxAgents connect github --token-env=GITHUB_TOKEN --confirm`
+
+Without an id, lists available services and connection status. Secrets are sealed in the chat database.
+
+<!-- /cli:connect -->
+
 ### `connectors`
 
 The catalog of known connectors that ships with BX Agents: the remote MCP servers and local programs an agent can use, written as one YAML file each. This verb only reads those files; it never connects to anything. Signing in to one is [`connect`](#connect).
@@ -1013,6 +1360,20 @@ git          Git                               no sign in          medium  2026-
 - `show <id>` prints one connector: its address or command, risk, each way in with the environment variable a token goes in, and its options.
 - `check` reads every file and names each mistake with its file and field. It exits `1` when one is wrong, so a script or CI can use it. `--dir` checks a folder of files instead of the shipped catalog, which is how a contributor checks a new file before a pull request.
 
+<!-- cli:connectors -->
+**Usage:** `bxAgents connectors [list|show <id>|check] [options]`
+
+| Option | What it does |
+|---|---|
+| `--dir=<path>` | Check a custom connector catalog directory. |
+| `--json` | Print catalog entries as JSON. |
+
+**Examples:** `bxAgents connectors`, `bxAgents connectors show github`, `bxAgents connectors check`
+
+Only reads the catalog; use connect to sign in.
+
+<!-- /cli:connectors -->
+
 ### `logs`
 
 The agent's logs, kept in the `logs/` folder of the [data home](conventions/data.md). See [logs](conventions/logs.md).
@@ -1033,6 +1394,29 @@ bxAgents logs [area] [--follow | --ui] --connect=URL [--token=TOKEN] [--api-path
 - In the web app an admin has the same logs on the [Logs page](conventions/web-ui.md#logs), with a **Live** switch that follows new lines.
 - Secrets are never in a log, and neither is what a person said.
 
+<!-- cli:logs -->
+**Usage:** `bxAgents logs [area] [options]`
+
+**Areas:** `agent`, `gateways`, `routines`, `heartbeat`, `api`
+
+| Option | What it does |
+|---|---|
+| `--tail=<number>` | Lines to show. Default: 100, or 20 with --follow. |
+| `--level=<level>` | Minimum severity, such as warn or error. |
+| `--grep=<text>` | Show only matching lines. |
+| `--follow` | Keep printing new log lines. |
+| `--ui` | Open the full-screen log viewer. |
+| `--connect=<url>` | Read logs from a served agent. |
+| `--token=<token>` | Admin API token for a remote agent. |
+| `--api-path=<path>` | Custom remote API path. |
+| `--json` | Print results as JSON. |
+
+**Examples:** `bxAgents logs`, `bxAgents logs gateways --follow`, `bxAgents logs --ui`
+
+Without an area, lists the available log files.
+
+<!-- /cli:logs -->
+
 ### `models`
 
 The models of a built project, and whether they answer.
@@ -1052,6 +1436,23 @@ planner       claude/claude-opus-4            context ?  images ?  key MISSING
 - `test` sends each model one tiny question through bx-ai and reports `ok` with the time, or `FAILED` with the provider's own message. It tests the default model, one profile with `--profile`, or all of them with `--all`, and exits `1` when any does not answer, so it can gate a deploy. It spends a few tokens per model.
 - It uses the models the project was last built with: run `bxAgents build` first.
 
+<!-- cli:models -->
+**Usage:** `bxAgents models <action> [options]`
+
+**Actions:** `list`, `test`
+
+| Option | What it does |
+|---|---|
+| `--profile=<name>` | Test one named model profile. |
+| `--all` | Test the default model and every profile. |
+| `--json` | Print results as JSON. |
+
+**Examples:** `bxAgents models list`, `bxAgents models test --all`
+
+Uses the last build. Testing models makes real provider calls.
+
+<!-- /cli:models -->
+
 ### `decide`
 
 Asks a [decision model](conventions/models.md#decisions) a yes or no, choice or score question about a text. It uses the models the project was last built with: run `bxAgents build` first. Nothing you type is stored.
@@ -1060,11 +1461,12 @@ Asks a [decision model](conventions/models.md#decisions) a yes or no, choice or 
 bxAgents decide providers [--json]
 bxAgents decide ask --question="Is this spam?" --text="Buy followers now"
 bxAgents decide ask --question="Which team?" --text="How much is it?" --choices=sales,support --compare=openai
+bxAgents decide ask --question="Is this spam?" --text="Buy followers now" --compare=typesafe,openai
 ```
 
 With `--choices` the question is a choice, unless `--type=score` says they are levels from low to high. `ask` exits `1` when a provider does not answer.
 
-`test` asks [the guard's](conventions/models.md#the-guard) questions about the cases in `decisions.test.yml` and exits `1` when fewer than `--minAccuracy` come out as expected.
+`test` asks [the guard's](conventions/models.md#the-guard) questions about the cases in `decisions.test.yml` and exits `1` when fewer than `--minAccuracy` come out as expected. The checks marked in the web app run too. From all the scores it suggests `reviewAbove` and `rejectAbove`, or says why no limit separates the cases; it changes nothing.
 
 <!-- cli:decide -->
 **Usage:** `bxAgents decide <action> [options]`
@@ -1078,7 +1480,7 @@ With `--choices` the question is a choice, unless `--type=score` says they are l
 | `--choices=<a,b>` | Options to pick from, or score levels from low to high. |
 | `--type=<type>` | yesno, choice or score. Default: choice with --choices, else yesno. |
 | `--provider=<name>` | Ask this provider instead of the configured one. |
-| `--compare=<name>` | Also ask this provider. |
+| `--compare=<name>` | Also ask this provider; a,b asks those two. |
 | `--file=<path>` | test: the cases. Default: decisions.test.yml. |
 | `--minAccuracy=<0-1>` | test: fail below this share of cases as expected. Default: 1. |
 | `--json` | Print results as JSON. |
@@ -1145,6 +1547,7 @@ A write is checked as the build checks it: the file has to be valid YAML with se
 
 A change applies the next time the agent starts. Settings that the build turns into files (`routines`, `subAgents`, `agentApi`, `gatewaySession`, `data`) need `bxAgents build` as well.
 
+<!-- cli:settings -->
 **Usage:** `bxAgents settings <action> [key] [value] [options]`
 
 | Action | What it does |
@@ -1169,6 +1572,7 @@ A change applies the next time the agent starts. Settings that the build turns i
 
 Writes only the person's files, never the project's Agent.yml. Use --projectRoot=<dir> for the project to read as the base.
 
+<!-- /cli:settings -->
 
 ### `routines`
 
@@ -1189,7 +1593,30 @@ bxAgents routines clean <name> [--older-than=30d | --all] [--yes]
 - A schedule is five cron fields or `every 30m`. `list` shows it in words and the next run.
 - `run` marks a routine due. It starts at the next minute of a served app, and the command says so.
 - `delete` asks for `--yes` and keeps the routine's reports. `clean` only lists what it would remove unless you add `--yes`.
-- `add` and `edit` take `--quiet=<true|false>`: send the answer only when something needs attention. See [routines](conventions/routines.md#only-when-something-needs-attention).
+
+<!-- cli:routines -->
+**Usage:** `bxAgents routines <action> [name] [options]`
+
+**Actions:** `list`, `show`, `add`, `edit`, `pause`, `resume`, `run`, `delete`, `reports`, `report`, `clean`
+
+| Option | What it does |
+|---|---|
+| `--name=<name>` | Name of a new routine. |
+| `--schedule=<cron-or-interval>` | When the routine runs. |
+| `--prompt=<text>` | Message to send to the agent. |
+| `--destination=<target>` | routine or gateway:<name>. |
+| `--chat=<id>` | Gateway chat to deliver to. |
+| `--quiet=<true\|false>` | Send the answer only when something needs attention. |
+| `--older-than=<age>` | Report age for clean, such as 30d. |
+| `--all` | List every owner's routines, or clean all reports. |
+| `--yes` | Confirm deleting a routine or cleaning reports. |
+| `--json` | Print results as JSON. |
+
+**Examples:** `bxAgents routines list`, `bxAgents routines show daily`, `bxAgents routines clean daily --older-than=30d`
+
+Requires routines.enabled: true. clean previews removals unless --yes is given.
+
+<!-- /cli:routines -->
 
 ### `sessions`
 
@@ -1210,6 +1637,25 @@ bxAgents sessions import --file=chat.json [--name="New name"] [--user=NAME]
 - `export` writes one conversation to a JSON file named after its title (`--file` to choose, `--md` for a readable Markdown transcript instead) and never replaces a file unless you add `--force`. The file holds the conversation's details and its messages as the agent's memory holds them. It contains everything that was said, so keep it where you would keep the conversation.
 - `import` reads such a file and adds it to the user's list as a **new** conversation (a new id, never replacing one), with `--name` to retitle it. A file it does not recognise is refused before anything is written: it must be an exported conversation of a version this BxAgents reads, with at most 20,000 messages whose roles are `user`, `assistant`, `system` or `tool`. If it was exported from another agent, the message says so.
 - Both read and write the agent's memory, so they need a built project and a memory that outlives the process (`file` or `jdbc`; see the [memory](conventions/agent-yaml.md#settings) setting). With `cache` the memory is empty once the program has stopped, and `export` says so.
+
+<!-- cli:sessions -->
+**Usage:** `bxAgents sessions <action> [options]`
+
+**Actions:** `list`, `rename`, `fork`, `delete`, `clear`, `export`, `import`
+
+| Option | What it does |
+|---|---|
+| `--session=<number-or-id>` | Conversation to act on. |
+| `--name=<name>` | New conversation title. |
+| `--user=<name>` | Conversation owner. Default: local. |
+| `--file=<path>` | Transcript file to export or import. |
+| `--md` | Export a Markdown transcript instead of JSON. |
+| `--force` | Allow replacing an export file. |
+| `--json` | Print results as JSON. |
+
+**Examples:** `bxAgents sessions list`, `bxAgents sessions export --session=1 --file=chat.json`
+
+<!-- /cli:sessions -->
 
 ### `stats`
 
@@ -1236,6 +1682,23 @@ Counts only the calls whose provider reported usage.
 - `--by` groups the rows by model (the default), provider, day or user, with the biggest first (newest first for `day`). `--days` is how far back to look, counting today (1 to 3650). `--user` limits it to one user's calls. `--json` prints the report for a script.
 - It only reads the database, so it needs no build. Run it where the database is: in the project, or on a server with `BXAGENTS_DB` set.
 - Cost is not worked out. Prices change too often to ship a table.
+
+<!-- cli:stats -->
+**Usage:** `bxAgents stats [options]`
+
+| Option | What it does |
+|---|---|
+| `--days=<number>` | How many days to report. Default: 30. |
+| `--by=<group>` | Group by model, provider, day, or user. |
+| `--user=<name>` | Limit the report to one user. |
+| `--enable` | Enable usage recording in Agent.yml. |
+| `--json` | Print the report as JSON. |
+
+**Examples:** `bxAgents stats`, `bxAgents stats --by=provider --days=7`
+
+Recording is off by default. After --enable, rebuild and restart the served app.
+
+<!-- /cli:stats -->
 
 ### `inspect`
 
@@ -1332,6 +1795,23 @@ The root agent node, and each entry of its `children` (sub-agents), has:
 
 The same JSON is what [`settings`](#settings) and the desktop panels read alongside `settings list`: `settings` shows what a person can change, `inspect` shows what the project is.
 
+<!-- cli:inspect -->
+**Usage:** `bxAgents inspect [options]`
+
+| Option | What it does |
+|---|---|
+| `--section=<names>` | Show selected sections, comma separated. |
+| `--environment=<name>` | Inspect an environment override. |
+| `--json` | Print the full report as JSON. |
+| `--md[=<file>]` | Print Markdown, or write it to a file. |
+| `--ascii` | Use plain characters instead of symbols. |
+
+**Examples:** `bxAgents inspect`, `bxAgents inspect --section=tools,env`
+
+Reads project source; no build is needed.
+
+<!-- /cli:inspect -->
+
 ### `extensions`
 
 List the [extensions](conventions/extensions.md) the terminal chat would load for this project: the project's `extensions/`, your own `~/.bxagents/extensions/`, and the `extensions/` of installed modules. It loads them the way `chat` does, so an extension that fails to load shows up here with the reason. It never needs a built project.
@@ -1355,6 +1835,26 @@ bxAgents extensions link <folder-or-.bx> [--name=<name>] [--force]   # for you, 
 bxAgents extensions unlink <name>
 ```
 
+<!-- cli:extensions -->
+**Usage:** `bxAgents extensions [action] [source-or-name] [options]`
+
+**Actions:** `list`, `install`, `update`, `remove`, `link`, `unlink`
+
+| Option | What it does |
+|---|---|
+| `--name=<name>` | Name for an installed or linked extension. |
+| `--installed` | List installed extension packages. |
+| `--system` | Manage system-wide extension packages. |
+| `--force` | Allow replacement or removal when needed. |
+| `--yes` | Approve installation or update without prompting. |
+| `--json` | Print results as JSON. |
+
+**Examples:** `bxAgents extensions`, `bxAgents extensions list --installed`, `bxAgents extensions link ./my-extension`
+
+Sources can be a folder, ZIP, GitHub repository, URL, or ForgeBox slug.
+
+<!-- /cli:extensions -->
+
 ### `clean`
 
 Remove a project's `.build/` and `dist/` output.
@@ -1367,6 +1867,19 @@ bxAgents clean [--force]
 - **Refuses to run unless the directory looks like a BxAgents project** (an `Agent.yml`, an `Agent.bx` or a `.build/manifest.json`). `dist/` is a common build-output name across the wider ecosystem, so this stops a `clean` in the wrong directory from deleting something unrelated. `--force` skips the check when you genuinely mean it.
 - Prints the absolute path of each directory before removing it.
 - Reports "Nothing to clean" if neither directory exists.
+
+<!-- cli:clean -->
+**Usage:** `bxAgents clean [options]`
+
+| Option | What it does |
+|---|---|
+| `--force` | Skip the check that this is a BxAgents project. |
+
+**Examples:** `bxAgents clean`
+
+Deletes only .build/ and dist/. Project source is kept.
+
+<!-- /cli:clean -->
 
 ### `doctor`
 
@@ -1387,3 +1900,16 @@ bxAgents doctor [--json]
 - Does not check for `qb`, `cbsecurity`, `cbauth` or `cbmailservices`: they ship inside BxAgents and are copied into every built app.
 - `--json` prints the raw findings as a JSON array (`[{ status, message }, ...]`) instead of the human-readable report - useful for scripting.
 - Exits `1` if any check failed, `0` otherwise - warnings alone don't fail it.
+
+<!-- cli:doctor -->
+**Usage:** `bxAgents doctor [options]`
+
+| Option | What it does |
+|---|---|
+| `--json` | Print checks as JSON. |
+
+**Examples:** `bxAgents doctor`, `bxAgents doctor --json`
+
+Read-only: checks the runtime, project, and required environment variables.
+
+<!-- /cli:doctor -->

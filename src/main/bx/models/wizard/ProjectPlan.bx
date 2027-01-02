@@ -15,7 +15,7 @@
  *   mcp         MCP server ids (servers with one fixed account, named with --mcp)
  *   connectors  { mode : all | none | only | exclude, ids } which catalog connectors the agent offers (every person connects with their own token)
  *   channels    "web", "api" and channel ids (telegram, slack, ...)
- *   web         { auth : "open" | "key" | "users", users : [ { username, passwordHash, displayName } ] }
+ *   web         { auth : "open" | "key" | "accounts", admin : { username, passwordHash, displayName } or empty }
  *   guard       "off" | "flag" | "block"   (prompt-injection guard)
  *   look        { prompt : a prompt style, top : [ widgets ], bottom : [ widgets ] }   (how the terminal chat looks)
  *   deploy      { target, registry, app, region, host, user, remotePath, destination }
@@ -27,7 +27,7 @@ class {
 	static {
 		MEMORY = [ "cache", "file" ]
 		GUARD = [ "off", "flag", "block" ]
-		WEB_AUTH = [ "open", "key", "users" ]
+		WEB_AUTH = [ "open", "key", "accounts" ]
 		EXPOSURES = [ "web", "api" ]
 		REGISTRIES = [ "ghcr", "dockerhub", "docr" ]
 	}
@@ -56,7 +56,7 @@ class {
 			mcp         : [],
 			connectors  : { mode : "all", ids : [] },
 			channels    : [],
-			web         : { auth : "open", users : [] },
+			web         : { auth : "open", admin : {} },
 			guard       : "off",
 			look        : new "models.tui.TuiLook@bxagents"().defaults(),
 			deploy      : { target : "", registry : "", app : "", region : "", host : "", user : "", remotePath : "", destination : "" }
@@ -165,9 +165,6 @@ class {
 		plan.web.auth = trim( o[ "web-auth" ] ?: "open" )
 		if ( !static.WEB_AUTH.contains( plan.web.auth ) ) {
 			fail( "web-auth", "[#plan.web.auth#] is not valid. Use: #static.WEB_AUTH.toList( ', ' )#" )
-		}
-		if ( plan.web.auth == "users" ) {
-			fail( "web-auth", "users needs passwords, which do not belong on a command line. Run the wizard (bxAgents new), or add users to gateways/webui.bx and make hashes with bxAgents hash-password." )
 		}
 		if ( plan.web.auth != "open" && !plan.channels.contains( "web" ) ) {
 			fail( "web-auth", "was given without --channels=web" )
@@ -392,8 +389,9 @@ class {
 				features.webui.apiKeyEnvVar = "CHAT_UI_API_KEY"
 				envStubs.append( { name : "CHAT_UI_API_KEY", comment : "The web chat UI asks for this key. A random one was made for you.", value : generateKey() } )
 			}
-			if ( p.web.auth == "users" ) {
-				features.webui.users = p.web.users
+			if ( p.web.auth == "accounts" ) {
+				features.webui.accounts = true
+				features.webui.seedAdmin = p.web.admin
 			}
 		}
 		if ( p.channels.contains( "api" ) ) {
@@ -457,7 +455,7 @@ class {
 			rows.append( { label : "Channels", value : p.channels.map( id => channelLabel( id ) ).toList( ", " ) } )
 		}
 		if ( p.channels.contains( "web" ) ) {
-			var access = { open : "open to anyone who can reach it", key : "shared access key", users : "#p.web.users.len()# user#p.web.users.len() == 1 ? '' : 's'#" }
+			var access = { open : "open to anyone who can reach it", key : "shared access key", accounts : p.web.admin.isEmpty() ? "accounts, the admin is made on the page" : "accounts, admin #p.web.admin.username#" }
 			rows.append( { label : "Web access", value : access[ p.web.auth ] } )
 		}
 		if ( p.guard != "off" ) {

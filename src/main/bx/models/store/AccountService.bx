@@ -1,63 +1,600 @@
 /**
- * The sign-in accounts of the web page, as the shared chat database keeps them, and the one flag an admin can change:
- * whether an account is an admin.
+ * The accounts people sign in to the web page with, kept in the shared chat database: making, changing, disabling and
+ * deleting them, their passwords, and signing in. The web page, the API and the `users` verb all come through here, so the
+ * rules are written once:
  *
- * The roster itself (who exists, their passwords) comes from config at every boot. This class never makes or removes
- * an account; it reads them, and flips `isAdmin`. The last active admin cannot be demoted, so there is always someone
- * who can hand the flag on.
+ *   - a username is lower case and is the same account however it is typed;
+ *   - there is always an active admin: the last one cannot be demoted, disabled or deleted;
+ *   - only a bcrypt hash of a password is kept (see models/accounts/Passwords);
+ *   - five wrong passwords lock an account for fifteen minutes, and one address may fail thirty times in that time. Each
+ *     failure looks the same from outside, whatever the reason was;
+ *   - `stamp` is what a session is tied to. A new password or a disabled account gets a new one, which ends every session.
+ *     It is random and not a counter, so a restored backup cannot make an ended session good again.
+ *
+ * An account with a password this version cannot check (from before bcrypt) is kept but cannot sign in, and does not count as
+ * an admin, until somebody sets its password.
  */
+import bxModules.bxagents.models.accounts.Passwords;
+
 class {
+
+	static {
+		MAX_FAILURES         = 5
+		MAX_ADDRESS_FAILURES = 30
+		LOCK_MS              = 15 * 60 * 1000
+		// an active admin who can sign in
+		WORKING_ADMIN        = "isAdmin = 1 AND isActive = 1 AND passwordHash LIKE '$2a$%'"
+		COLUMNS              = "id, username, displayName, passwordHash, isActive, isAdmin, mustChange, failedAttempts, lockedUntil, stamp, lastSignInAt, passwordChangedAt, createdAt"
+	}
 
 	/**
 	 * @store A ChatStore, already migrated
+	 * @clock A function that returns now in epoch milliseconds; the system clock when left out
+	 * @stopRuns Called as stopRuns( id ) when an account is disabled or deleted; only the running app has runs to stop
 	 */
-	function init( required any store ) {
+	function init( required any store, any clock, any stopRuns ) {
 		variables.store = arguments.store
+		variables.clock = isNull( arguments.clock ) ? () => createObject( "java", "java.lang.System" ).currentTimeMillis() : arguments.clock
+		variables.stopRuns = isNull( arguments.stopRuns ) ? ( id ) => 0 : arguments.stopRuns
 		return this
 	}
 
 	/**
-	 * @return [ { username, displayName, admin, active } ], by username. Never a password hash
+	 * @username As typed
+	 *
+	 * @return True when an account can have that name
+	 */
+	static boolean function isUsername( required string username ) {
+		return reFindNoCase( "^[a-z0-9][a-z0-9._@-]{0,63}$", trim( arguments.username ) ) > 0
+	}
+
+	// ----------------------------------------------------------------------------------
+	// Reading
+	// ----------------------------------------------------------------------------------
+
+	/**
+	 * @return Every account by username, as shape() gives one. Never a password hash
 	 */
 	array function list() {
-		return variables.store.rows( "SELECT username, displayName, isAdmin, isActive FROM users ORDER BY username" ).map( function( row ) {
-			return {
-				"username"    : row.username,
-				"displayName" : row.displayName ?: "",
-				"admin"       : ( row.isAdmin ?: 0 ) == 1,
-				"active"      : ( row.isActive ?: 0 ) == 1
-			}
-		} )
+		return variables.store.rows( "SELECT #static.COLUMNS# FROM users ORDER BY username" ).map( row => shape( row ) )
 	}
 
 	/**
-	 * @return How many active accounts are admins
+	 * @username The account, however it is typed
+	 *
+	 * @return The account as shape() gives it
+	 */
+	struct function get( required string username ) {
+		return shape( named( arguments.username ) )
+	}
+
+	/**
+	 * @id An account's id
+	 *
+	 * @return The account as shape() gives it, or an empty struct when there is none or it is disabled
+	 */
+	struct function activeById( required string id ) {
+		var row = rowById( arguments.id )
+		return row.isEmpty() || row.isActive != 1 ? {} : shape( row )
+	}
+
+	/**
+	 * @return How many admins can sign in now
 	 */
 	numeric function adminCount() {
-		return variables.store.rows( "SELECT COUNT(*) AS total FROM users WHERE isAdmin = 1 AND isActive = 1" )[ 1 ].total
+		return variables.store.rows( "SELECT COUNT(*) AS total FROM users WHERE #static.WORKING_ADMIN#" )[ 1 ].total
 	}
 
 	/**
-	 * @username The account
-	 * @admin True to make it an admin, false to take that away
-	 *
-	 * @return { username, admin } as it is now
+	 * @return True once somebody can manage the accounts. Until then the first admin can be seeded or set up
 	 */
-	struct function setAdmin( required string username, required boolean admin ) {
-		var name = trim( arguments.username )
-		var found = variables.store.rows( "SELECT username, isAdmin, isActive FROM users WHERE username = :name", { name : name } )
-		if ( !found.len() || found[ 1 ].isActive != 1 ) {
-			throw( type = "BxAgents.NoSuchAccount", message = "There is no active account named [#name#]." )
+	boolean function hasAdmin() {
+		return adminCount() > 0
+	}
+
+	// ----------------------------------------------------------------------------------
+	// Managing
+	// ----------------------------------------------------------------------------------
+
+	/**
+	 * Makes an account.
+	 *
+	 * @username 1 to 64 letters, digits, dots, dashes, underscores or @, starting with a letter or digit
+	 * @secret { password } as typed, or { passwordHash } a ready bcrypt hash
+	 * @displayName What to call the person
+	 * @admin True for an admin
+	 * @mustChange True when they have to pick their own password at the first sign-in
+	 * @actor Who is making it, for the audit log
+	 *
+	 * @return The account as shape() gives it
+	 */
+	struct function add( required string username, required struct secret, string displayName = "", boolean admin = false, boolean mustChange = true, string actor = "" ) {
+		var name = checkedName( arguments.username )
+		var shown = checkedDisplayName( arguments.displayName )
+		if ( variables.store.rows( "SELECT 1 AS found FROM users WHERE username = :name", { name : name } ).len() ) {
+			throw( type = "BxAgents.AccountExists", message = "There is already an account named [#name#]." )
 		}
-		var isAdminNow = found[ 1 ].isAdmin == 1
-		if ( isAdminNow && !arguments.admin && adminCount() <= 1 ) {
-			throw( type = "BxAgents.LastAdmin", message = "[#name#] is the last admin. Make someone else an admin first." )
+		try {
+			variables.store.exec(
+				"INSERT INTO users ( id, username, passwordHash, displayName, isActive, isAdmin, mustChange, stamp, createdAt, updatedAt, passwordChangedAt ) VALUES ( :id, :name, :hash, :shown, 1, :admin, :mustChange, :stamp, :now, :now, :now )",
+				{
+					id         : createUUID(),
+					name       : name,
+					hash       : hashFrom( arguments.secret ),
+					shown      : shown,
+					admin      : arguments.admin ? 1 : 0,
+					mustChange : arguments.mustChange ? 1 : 0,
+					stamp      : newStamp(),
+					now        : rightNow()
+				}
+			)
+		} catch ( any e ) {
+			// somebody else made it between the look and the insert
+			if ( ( e.message & " " & ( e.detail ?: "" ) ).findNoCase( "UNIQUE" ) ) {
+				throw( type = "BxAgents.AccountExists", message = "There is already an account named [#name#]." )
+			}
+			rethrow
 		}
-		variables.store.exec(
-			"UPDATE users SET isAdmin = :admin, updatedAt = :now WHERE username = :name",
-			{ admin : arguments.admin ? 1 : 0, now : { value : now(), cfsqltype : "timestamp" }, name : name }
+		audit( arguments.actor, "user.add", name, arguments.admin ? "admin" : "member" )
+		return get( name )
+	}
+
+	/**
+	 * Changes the display name, the role, or both.
+	 *
+	 * @username The account
+	 * @changes { displayName?, admin? }; what is left out stays as it is
+	 * @actor Who is changing it
+	 *
+	 * @return The account as it is now
+	 */
+	struct function update( required string username, required struct changes, string actor = "" ) {
+		var row = named( arguments.username )
+		if ( arguments.changes.keyExists( "admin" ) && !isBoolean( arguments.changes.admin ) ) {
+			throw( type = "BxAgents.InvalidAccount", message = "admin must be true or false." )
+		}
+		if ( arguments.changes.keyExists( "displayName" ) ) {
+			var shown = checkedDisplayName( toString( arguments.changes.displayName ) )
+		}
+		if ( arguments.changes.keyExists( "admin" ) && ( arguments.changes.admin == true ) != ( row.isAdmin == 1 ) ) {
+			if ( arguments.changes.admin == true ) {
+				variables.store.exec( "UPDATE users SET isAdmin = 1, updatedAt = :now WHERE id = :id", { id : row.id, now : rightNow() } )
+			} else {
+				unlessLastAdmin( row, "isAdmin = 0" )
+			}
+			audit( arguments.actor, "user.role", row.username, arguments.changes.admin == true ? "admin" : "member" )
+		}
+		if ( !isNull( shown ) ) {
+			variables.store.exec( "UPDATE users SET displayName = :shown, updatedAt = :now WHERE id = :id", { id : row.id, shown : shown, now : rightNow() } )
+			audit( arguments.actor, "user.update", row.username, "display name" )
+		}
+		return get( row.username )
+	}
+
+	/**
+	 * Disables an account, or lets it in again. A disabled account cannot sign in, its sessions end, its tokens stop, and its
+	 * routines wait.
+	 *
+	 * @username The account
+	 * @active True to enable it
+	 * @actor Who is changing it
+	 *
+	 * @return The account as it is now
+	 */
+	struct function setActive( required string username, required boolean active, string actor = "" ) {
+		var row = named( arguments.username )
+		if ( arguments.active ) {
+			variables.store.exec( "UPDATE users SET isActive = 1, failedAttempts = 0, lockedUntil = 0, updatedAt = :now WHERE id = :id", { id : row.id, now : rightNow() } )
+		} else {
+			unlessLastAdmin( row, "isActive = 0, stamp = :stamp", { stamp : newStamp() } )
+			stop( row.id )
+		}
+		audit( arguments.actor, arguments.active ? "user.enable" : "user.disable", row.username )
+		return get( row.username )
+	}
+
+	/**
+	 * Sets somebody's password. Their sessions end and a lock is lifted.
+	 *
+	 * @username The account
+	 * @secret { password } as typed, or { passwordHash } a ready bcrypt hash
+	 * @mustChange True when they have to pick their own at the next sign-in
+	 * @actor Who is setting it
+	 *
+	 * @return The account as it is now
+	 */
+	struct function setPassword( required string username, required struct secret, boolean mustChange = true, string actor = "" ) {
+		var row = named( arguments.username )
+		storePassword( row.id, hashFrom( arguments.secret ), arguments.mustChange )
+		audit( arguments.actor, "user.password", row.username, arguments.mustChange ? "to be changed at the next sign-in" : "" )
+		return get( row.username )
+	}
+
+	/**
+	 * Lifts the lock that wrong passwords put on an account.
+	 *
+	 * @username The account
+	 * @actor Who is lifting it
+	 *
+	 * @return The account as it is now
+	 */
+	struct function unlock( required string username, string actor = "" ) {
+		var row = named( arguments.username )
+		variables.store.exec( "UPDATE users SET failedAttempts = 0, lockedUntil = 0, updatedAt = :now WHERE id = :id", { id : row.id, now : rightNow() } )
+		audit( arguments.actor, "user.unlock", row.username )
+		return get( row.username )
+	}
+
+	/**
+	 * Deletes an account and everything that is theirs. It cannot be undone.
+	 *
+	 * @username The account
+	 * @actor Who is deleting it
+	 * @purge An AccountPurge; one on this store alone when left out
+	 *
+	 * @return { username, removed : how many rows of each table went, warnings : what could not be removed }
+	 */
+	struct function delete( required string username, string actor = "", any purge ) {
+		var row = named( arguments.username )
+		// disabled first: nothing new can start while the rest goes
+		unlessLastAdmin( row, "isActive = 0, stamp = :stamp", { stamp : newStamp() } )
+		stop( row.id )
+		var purger = arguments.purge ?: new "models.accounts.AccountPurge@bxagents"( variables.store )
+		var gone = purger.run( row.id, row.username )
+		// what says so afterwards names the account that went, and nothing else of it
+		audit( arguments.actor, "user.delete", row.username )
+		return { "username" : row.username, "removed" : gone.removed, "warnings" : gone.warnings }
+	}
+
+	/**
+	 * Removes what runs wrote after their account was deleted. Called when the app starts.
+	 *
+	 * @return How many rows were removed
+	 */
+	numeric function sweep() {
+		return new "models.accounts.AccountPurge@bxagents"( variables.store ).sweep()
+	}
+
+	// ----------------------------------------------------------------------------------
+	// The person's own
+	// ----------------------------------------------------------------------------------
+
+	/**
+	 * A person picks a new password, with the one they have. Their other sessions end.
+	 *
+	 * @id Their account's id
+	 * @current The password they have
+	 * @next The new one
+	 *
+	 * @return { stamp } for the session they did it in, which goes on
+	 */
+	struct function changeOwnPassword( required string id, required string current, required string next ) {
+		var row = rowById( arguments.id )
+		if ( row.isEmpty() || row.isActive != 1 ) {
+			throw( type = "BxAgents.NoSuchAccount", message = "There is no active account to change." )
+		}
+		// counted like a sign-in, so an open page is no way around the lock
+		if ( !checkPassword( row, arguments.current ) ) {
+			throw( type = "BxAgents.WrongPassword", message = "That is not your current password." )
+		}
+		if ( arguments.current == arguments.next && compare( arguments.current, arguments.next ) == 0 ) {
+			throw( type = "BxAgents.InvalidPassword", message = "Pick a password that is not the one you have." )
+		}
+		var stamp = storePassword( row.id, Passwords::hashOf( arguments.next ), false )
+		audit( row.id, "user.password", row.username, "their own" )
+		return { stamp : stamp }
+	}
+
+	// ----------------------------------------------------------------------------------
+	// Signing in
+	// ----------------------------------------------------------------------------------
+
+	/**
+	 * Checks a username and password. Whatever is wrong (no such account, a disabled or locked one, a wrong password, too many
+	 * failures from the address), the answer is the same and takes as long.
+	 *
+	 * @username As typed
+	 * @password As typed
+	 * @address Where it came from; blank to leave that out
+	 *
+	 * @return The account as shape() gives it, with its `stamp`, or an empty struct
+	 */
+	struct function signIn( required string username, required string password, string address = "" ) {
+		var found = variables.store.rows( "SELECT #static.COLUMNS# FROM users WHERE username = :name AND isActive = 1", { name : lCase( trim( arguments.username ) ) } )
+		if ( !found.len() || addressBlocked( arguments.address ) ) {
+			Passwords::spendTheSameTime( arguments.password )
+			noteFailure( arguments.address )
+			return {}
+		}
+		if ( !checkPassword( found[ 1 ], arguments.password ) ) {
+			noteFailure( arguments.address )
+			return {}
+		}
+		variables.store.exec( "UPDATE users SET lastSignInAt = :now WHERE id = :id", { id : found[ 1 ].id, now : rightNow() } )
+		audit( found[ 1 ].id, "user.signin", found[ 1 ].username )
+		return shape( found[ 1 ] ).append( { "stamp" : found[ 1 ].stamp } )
+	}
+
+	/**
+	 * @address Where a request came from
+	 *
+	 * @return True when it failed too often lately
+	 */
+	boolean function addressBlocked( required string address ) {
+		if ( !len( arguments.address ) ) {
+			return false
+		}
+		return variables.store.rows(
+			"SELECT COUNT(*) AS total FROM sign_in_failures WHERE address = :address AND at > :since",
+			{ address : left( arguments.address, 64 ), since : big( variables.clock() - static.LOCK_MS ) }
+		)[ 1 ].total >= static.MAX_ADDRESS_FAILURES
+	}
+
+	/**
+	 * Remembers that an address failed, and forgets the failures that no longer count.
+	 *
+	 * @address Where the request came from; nothing is kept for a blank one
+	 */
+	void function noteFailure( required string address ) {
+		if ( !len( arguments.address ) ) {
+			return
+		}
+		variables.store.exec( "DELETE FROM sign_in_failures WHERE at <= :since", { since : big( variables.clock() - static.LOCK_MS ) } )
+		variables.store.exec( "INSERT INTO sign_in_failures ( address, at ) VALUES ( :address, :at )", { address : left( arguments.address, 64 ), at : big( variables.clock() ) } )
+	}
+
+	/**
+	 * Whether a session is still good: the account is there, active, and has not ended its sessions since.
+	 *
+	 * @id The account the session is for
+	 * @stamp What the account's stamp was when they signed in
+	 *
+	 * @return The account as shape() gives it, or an empty struct
+	 */
+	struct function ofSession( required string id, required string stamp ) {
+		var row = rowById( arguments.id )
+		if ( row.isEmpty() || row.isActive != 1 || !len( arguments.stamp ) || compare( row.stamp, arguments.stamp ) != 0 ) {
+			return {}
+		}
+		return shape( row )
+	}
+
+	// ----------------------------------------------------------------------------------
+	// The first admin
+	// ----------------------------------------------------------------------------------
+
+	/**
+	 * Makes the first admin, only while there is none that can sign in. An account of that name from before is made an admin
+	 * with this password.
+	 *
+	 * @username The admin
+	 * @secret { password } or { passwordHash }
+	 * @displayName What to call them
+	 * @mustChange True when they have to pick their own password at the first sign-in
+	 * @actor Who is making it: `seed` or `setup`
+	 *
+	 * @return True when it was made, false when there was an admin already
+	 */
+	boolean function firstAdmin( required string username, required struct secret, string displayName = "", boolean mustChange = false, string actor = "seed" ) {
+		var name = checkedName( arguments.username )
+		lock name="bxagents-first-admin" type="exclusive" timeout="30" {
+			if ( hasAdmin() ) {
+				return false
+			}
+			var known = variables.store.rows( "SELECT id FROM users WHERE username = :name", { name : name } )
+			if ( !known.len() ) {
+				add( name, arguments.secret, arguments.displayName, true, arguments.mustChange, arguments.actor )
+				return true
+			}
+			storePassword( known[ 1 ].id, hashFrom( arguments.secret ), arguments.mustChange )
+			variables.store.exec( "UPDATE users SET isActive = 1, isAdmin = 1 WHERE id = :id", { id : known[ 1 ].id } )
+			audit( arguments.actor, "user.add", name, "admin" )
+			return true
+		}
+	}
+
+	// ----------------------------------------------------------------------------------
+
+	/**
+	 * Checks a password against an account and counts it. The try is counted before the password is checked, in one statement,
+	 * so many at once cannot get more than five between them. The right password clears the count.
+	 *
+	 * @row The account's row
+	 * @password As typed
+	 *
+	 * @return True when it is right and the account is not locked
+	 */
+	private boolean function checkPassword( required struct row, required string password ) {
+		var now = variables.clock()
+		var counted = variables.store.exec(
+			// the limit is written into the statement: a parameter reaches SQLite as text, and no number is ever >= a text
+			"UPDATE users SET lockedUntil = CASE WHEN failedAttempts + 1 >= #static.MAX_FAILURES# THEN :until ELSE lockedUntil END, failedAttempts = CASE WHEN failedAttempts + 1 >= #static.MAX_FAILURES# THEN 0 ELSE failedAttempts + 1 END WHERE id = :id AND lockedUntil <= :now",
+			{ until : big( now + static.LOCK_MS ), now : big( now ), id : arguments.row.id }
 		)
-		return { "username" : name, "admin" : arguments.admin }
+		if ( !( counted.updateCount ?: 0 ) ) {
+			Passwords::spendTheSameTime( arguments.password )
+			return false
+		}
+		if ( Passwords::matches( arguments.password, arguments.row.passwordHash ) ) {
+			variables.store.exec( "UPDATE users SET failedAttempts = 0, lockedUntil = 0 WHERE id = :id", { id : arguments.row.id } )
+			return true
+		}
+		if ( rowById( arguments.row.id ).lockedUntil > now ) {
+			audit( "system", "user.lock", arguments.row.username, "#static.MAX_FAILURES# wrong passwords" )
+		}
+		return false
+	}
+
+	/**
+	 * Changes an account in a way that could leave nobody in charge. The check and the change are one statement, so two at
+	 * once cannot take away the last two admins.
+	 *
+	 * @row The account's row
+	 * @change What to set
+	 * @params The values of `change`
+	 */
+	private void function unlessLastAdmin( required struct row, required string change, struct params = {} ) {
+		var done = variables.store.exec(
+			"UPDATE users SET #arguments.change#, updatedAt = :now WHERE id = :id AND ( NOT ( #static.WORKING_ADMIN# ) OR ( SELECT COUNT(*) FROM users other WHERE other.id <> :id AND other.isAdmin = 1 AND other.isActive = 1 AND other.passwordHash LIKE '$2a$%' ) > 0 )",
+			{ id : arguments.row.id, now : rightNow() }.append( arguments.params )
+		)
+		if ( !( done.updateCount ?: 0 ) ) {
+			throw( type = "BxAgents.LastAdmin", message = "[#arguments.row.username#] is the last admin. Make someone else an admin first." )
+		}
+	}
+
+	/**
+	 * @id The account
+	 * @hash The new bcrypt hash
+	 * @mustChange True when it has to be changed at the next sign-in
+	 *
+	 * @return The new stamp
+	 */
+	private string function storePassword( required string id, required string hash, required boolean mustChange ) {
+		var stamp = newStamp()
+		variables.store.exec(
+			"UPDATE users SET passwordHash = :hash, mustChange = :mustChange, stamp = :stamp, failedAttempts = 0, lockedUntil = 0, passwordChangedAt = :now, updatedAt = :now WHERE id = :id",
+			{ id : arguments.id, hash : arguments.hash, mustChange : arguments.mustChange ? 1 : 0, stamp : stamp, now : rightNow() }
+		)
+		return stamp
+	}
+
+	/**
+	 * @secret { password } or { passwordHash }
+	 *
+	 * @return The bcrypt hash to store
+	 */
+	private string function hashFrom( required struct secret ) {
+		if ( len( arguments.secret.passwordHash ?: "" ) ) {
+			return Passwords::normalizeHash( arguments.secret.passwordHash )
+		}
+		return Passwords::hashOf( arguments.secret.password ?: "" )
+	}
+
+	/**
+	 * @username As typed
+	 *
+	 * @return The row of that account
+	 */
+	private struct function named( required string username ) {
+		var name = lCase( trim( arguments.username ) )
+		var found = variables.store.rows( "SELECT #static.COLUMNS# FROM users WHERE username = :name", { name : name } )
+		if ( !found.len() ) {
+			throw( type = "BxAgents.NoSuchAccount", message = "There is no account named [#name#]." )
+		}
+		return found[ 1 ]
+	}
+
+	/**
+	 * @id An account's id
+	 *
+	 * @return Its row, or an empty struct
+	 */
+	private struct function rowById( required string id ) {
+		var found = variables.store.rows( "SELECT #static.COLUMNS# FROM users WHERE id = :id", { id : arguments.id } )
+		return found.len() ? found[ 1 ] : {}
+	}
+
+	/**
+	 * @username As typed
+	 *
+	 * @return The name to store
+	 */
+	private string function checkedName( required string username ) {
+		var name = lCase( trim( arguments.username ) )
+		if ( !static.isUsername( name ) ) {
+			throw( type = "BxAgents.InvalidUsername", message = "A username is 1 to 64 letters, digits, dots, dashes, underscores or @, starting with a letter or digit." )
+		}
+		return name
+	}
+
+	/**
+	 * @displayName As typed
+	 *
+	 * @return The display name to store
+	 */
+	private string function checkedDisplayName( required string displayName ) {
+		var shown = trim( arguments.displayName )
+		if ( len( shown ) > 100 || reFind( "[[:cntrl:]]", shown ) ) {
+			throw( type = "BxAgents.InvalidAccount", message = "A display name is one line of at most 100 characters." )
+		}
+		return shown
+	}
+
+	/**
+	 * @id The account whose runs have to stop. A run that cannot be stopped must not keep the account from being disabled
+	 */
+	private void function stop( required string id ) {
+		try {
+			variables.stopRuns( arguments.id )
+		} catch ( any e ) {
+			writeLog( text = "The runs of a disabled account could not be stopped: " & left( e.message, 200 ), type = "warning", file = "webui-auth" )
+		}
+	}
+
+	/**
+	 * @row A users row
+	 *
+	 * @return { id, username, displayName, admin, active, locked, mustChange, canSignIn, lastSignInAt, createdAt }, never the hash or the stamp
+	 */
+	private struct function shape( required struct row ) {
+		return {
+			"id"           : arguments.row.id,
+			"username"     : arguments.row.username,
+			"displayName"  : arguments.row.displayName ?: "",
+			"admin"        : ( arguments.row.isAdmin ?: 0 ) == 1,
+			"active"       : ( arguments.row.isActive ?: 0 ) == 1,
+			"locked"       : ( arguments.row.lockedUntil ?: 0 ) > variables.clock(),
+			"mustChange"   : ( arguments.row.mustChange ?: 0 ) == 1,
+			// false for an account from before bcrypt: it needs a new password
+			"canSignIn"    : Passwords::isHash( arguments.row.passwordHash ?: "" ),
+			"lastSignInAt" : stamped( arguments.row.lastSignInAt ?: "" ),
+			"createdAt"    : stamped( arguments.row.createdAt ?: "" )
+		}
+	}
+
+	/**
+	 * Writes an audit line.
+	 *
+	 * @actor Who; blank means the app itself
+	 * @action What was done
+	 * @username To which account
+	 * @reason A short note, never a password
+	 */
+	private void function audit( required string actor, required string action, required string username, string reason = "" ) {
+		new "models.guard.AuditLog@bxagents"( variables.store ).record( len( arguments.actor ) ? arguments.actor : "system", arguments.action, arguments.username, "", "ok", arguments.reason )
+	}
+
+	/**
+	 * @return A new random stamp
+	 */
+	private string function newStamp() {
+		return lCase( hash( generateSecretKey( "AES", 256 ), "SHA-256" ) )
+	}
+
+	/**
+	 * @value A date, or nothing
+	 *
+	 * @return It as ISO 8601 text, or an empty string
+	 */
+	private string function stamped( any value ) {
+		return isDate( arguments.value ?: "" ) ? dateTimeFormat( arguments.value, "yyyy-MM-dd'T'HH:mm:ss" ) : ""
+	}
+
+	/**
+	 * @return Now, as a query parameter
+	 */
+	private struct function rightNow() {
+		return { value : now(), cfsqltype : "timestamp" }
+	}
+
+	/**
+	 * @value Epoch milliseconds
+	 *
+	 * @return It as a query parameter
+	 */
+	private struct function big( required numeric value ) {
+		return { value : arguments.value, cfsqltype : "bigint" }
 	}
 
 }

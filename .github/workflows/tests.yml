@@ -142,7 +142,7 @@ jobs:
       # against a generated app and drives it over real HTTP - including the web
       # UI's own routes against a real SQLite store (see WebUiRuntimeSpec.bx).
       # Nothing else proves the app actually boots, that WireBox resolves
-      # ChatDb/qb, or that bx-sqlite's driver is real.
+      # qb, or that bx-sqlite's driver is real.
       - name: Run ColdBox Integration Suite (real boot + real SQLite)
         # Bounded explicitly: this step boots a real server and drives it over
         # HTTP, so a hang here would otherwise sit on the job's 6h default.
@@ -163,19 +163,15 @@ jobs:
           cat tests/.coldbox-app/.build/miniserver.json 2>/dev/null || true
           echo "=== config/Coldbox.bx ==="
           cat tests/.coldbox-app/.build/app/config/Coldbox.bx 2>/dev/null || true
-          echo "=== models/ChatDb.bx ==="
-          cat tests/.coldbox-app/.build/app/models/ChatDb.bx 2>/dev/null || true
           # Where the TestBox runner page got to before it stopped. The
           # orchestrator prints this too, but it only reaches that branch if it
           # got far enough - this copy survives any failure mode.
-          echo "=== models/UserSeeder.bx ==="
-          cat tests/.coldbox-app/.build/app/models/UserSeeder.bx 2>/dev/null || echo "(not generated)"
-          echo "=== Wiring.bx startup statements (does the seed call appear?) ==="
-          grep -n "UserSeeder\|aiToolRegistry" tests/.coldbox-app/.build/app/bxagents/Wiring.bx 2>/dev/null || echo "(none)"
+          echo "=== Wiring.bx startup statements (does the first admin appear?) ==="
+          grep -n "FirstAdmin\|aiToolRegistry" tests/.coldbox-app/.build/app/bxagents/Wiring.bx 2>/dev/null || echo "(none)"
           echo "=== users table contents ==="
           if command -v sqlite3 >/dev/null 2>&1; then
             sqlite3 tests/.coldbox-app/.build/app/data/e2e-chat.db \
-              ".mode line" "select * from users;" 2>/dev/null || echo "(could not read users table)"
+              ".mode line" "select username, isActive, isAdmin, mustChange from users;" 2>/dev/null || echo "(could not read users table)"
           else
             echo "(sqlite3 not on PATH)"
           fi

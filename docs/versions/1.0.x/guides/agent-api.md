@@ -138,13 +138,13 @@ println( made.token );        // shown once; the server keeps only a fingerprint
 agentClient.revokeToken( "ci" );
 ```
 
-The same list, create and revoke are on the **Tokens** tab of the [web app](../conventions/web-ui.md)'s Access page (`<path>/access/tokens`, shown to admins on a server that allows it). A `chat` token gets `403`. Leave `manageTokens` off and the routes do not exist.
+The same list, create and revoke are on the **Access** page of the [web app](../conventions/web-ui.md#access). A `chat` token gets `403`. These are service tokens, which belong to nobody. With accounts, people make their own under `/account/tokens`, an admin sees and revokes them here (`{ name, owner }`), and that works with `manageTokens` off too. With neither, the routes do not exist.
 
 ## Every route
 
 Every path is under `/__bxagents` (or your `agentApi.path`). The table was written from the one list in `ApiContract.bx` that the build makes the routes and the OpenAPI document from; the document a running server hands out at `GET /openapi` is the authority, and it also has the request and answer shapes. **Admin** routes answer `403` to a caller who is not an admin; **Open** routes need no token even on a closed API.
 
-There are 91 routes (100 verb and path pairs); the token routes are there only with `manageTokens: true`.
+`python3 tools/docs-counts.py` counts them: 115 at the time of writing. The token routes are there only with `manageTokens: true` or with [accounts](../conventions/web-ui.md#accounts) on the web page.
 
 ### Turns
 
@@ -172,7 +172,8 @@ There are 91 routes (100 verb and path pairs); the token routes are there only w
 | `POST /guard/reset` | Admin | Goes back to `Agent.yml`. |
 | `GET /guard/review` | Admin | What the guard held or blocked in the last 30 days, with what it judged. |
 | `POST /guard/review/mark` | Admin | `{ id, correct }`: whether the guard was right. |
-| `GET /audit` | Admin | The newest 200 audit lines. |
+| `GET /audit` | Admin | The newest 200 audit lines. `days` and `actor` filter them; `actors` lists everyone with a line. |
+| `POST /guard/samples/delete` | Admin | Deletes a guard test sample: `{ id }`. |
 | `GET /router` | Admin | The router's settings and the profiles it can pick. |
 | `POST /router` | Admin | Saves `{ enabled, from, minConfidence, descriptions }`, which then wins over `Agent.yml`. |
 | `POST /router/reset` | Admin | Goes back to `Agent.yml`. |
@@ -259,8 +260,22 @@ There are 91 routes (100 verb and path pairs); the token routes are there only w
 
 | Route | Who | Does |
 |---|---|---|
-| `POST /users/admin` | Admin | Makes an account an admin, or takes that away. |
-| `GET /users` | Admin | The sign-in accounts and whether each is an admin. |
+| `GET /users` | Admin | The accounts: username, name, role, status and last sign-in, never a password. |
+| `POST /users/add` | Admin | Makes an account from a password or a bcrypt hash. The person picks their own when they first sign in. |
+| `POST /users/update` | Admin | Changes the name shown, or whether it is an admin. |
+| `POST /users/status` | Admin | Disables an account, which ends its sessions and runs, or enables it again. |
+| `POST /users/password` | Admin | Sets a new password, which the person replaces at the next sign-in. |
+| `POST /users/unlock` | Admin | Lets an account try again after too many wrong passwords. |
+| `POST /users/delete` | Admin | Deletes an account and everything that is its own. |
+| `GET /account` | Person | The account of whoever is signed in. |
+| `POST /account/update` | Person | Changes the name shown. |
+| `POST /account/password` | Person | Changes the password and ends the other sessions. |
+| `GET /account/tokens` | Person | Their tokens, never a secret. |
+| `POST /account/tokens` | Person | Makes a token that acts as them, for 90 days unless it says otherwise. |
+| `POST /account/tokens/revoke` | Person | Stops one of their tokens. |
+| `POST /account/tokens/revoke-all` | Person | Stops all of them. |
+
+**Person** is somebody signed in to the web page. A token gets `403` there, so a leaked one cannot change a password or make another token.
 
 ### Preferences
 

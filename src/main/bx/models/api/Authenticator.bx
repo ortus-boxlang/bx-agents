@@ -1,6 +1,6 @@
 /**
- * Decides who a request is, from what it carries: the shared secret (`agentApi.tokenEnvVar`) or a token made by
- * `bxAgents token create` (`agentApi.tokens`). It knows nothing of HTTP beyond the header values it is given,
+ * Decides who a request is, from what it carries: the shared secret (`agentApi.tokenEnvVar`), a service token
+ * (`agentApi.tokens`), or, when the web page has accounts, a sign-in or a personal token of one of them. It knows nothing of HTTP beyond the header values it is given,
  * so the route middleware, a spec and a gateway can all use it.
  *
  * A caller that proves nothing is not let in: a missing, wrong, expired or revoked token answers null.
@@ -12,8 +12,8 @@ class {
 
 	/**
 	 * @tokenEnvVar The NAME of the environment variable that holds the shared secret; blank for none
-	 * @tokens True when issued tokens are accepted
-	 * @accounts True when the web page's own sign-in (cbSecurity, from `users`) is accepted too
+	 * @tokens True when service tokens are accepted
+	 * @accounts True when the web page has accounts: their sign-in and their personal tokens are accepted
 	 * @tokenService A TokenService; the app's shared chat database when omitted
 	 */
 	function init( string tokenEnvVar = "", boolean tokens = false, boolean accounts = false, any tokenService ) {
@@ -42,10 +42,13 @@ class {
 				return new Caller( id = "admin", scope = "admin", source = surface )
 			}
 		}
-		if ( variables.tokens ) {
+		if ( variables.tokens || variables.accounts ) {
 			var who = issuedTokens().authenticate( given )
-			if ( !who.isEmpty() ) {
-				return new Caller( id = who.name, scope = who.scope, source = surface )
+			if ( !who.isEmpty() && len( who.owner ) && variables.accounts ) {
+				return Caller::fromAccount( who.owner, who.ownerName, who.scope, "token" ).via( surface )
+			}
+			if ( !who.isEmpty() && !len( who.owner ) && variables.tokens ) {
+				return Caller::fromToken( who.name, who.scope ).via( surface )
 			}
 		}
 		return nullValue()
@@ -79,6 +82,10 @@ class {
 		if ( viaCookie && !listFindNoCase( "GET,HEAD,OPTIONS", arguments.event.getHTTPMethod() ) && !len( arguments.headers[ "x-bxagents-csrf" ] ?: "" ) ) {
 			return refuse( arguments.event, Outcome::failed( "csrf", "A page that is signed in must send the x-bxagents-csrf header with a request that changes something" ) )
 		}
+		// a password somebody else set is good for picking a new one, on the page for it, and for nothing else
+		if ( viaCookie && mustChange( arguments.event ) ) {
+			return refuse( arguments.event, Outcome::failed( "password_change_required", "Pick a new password first" ) )
+		}
 		arguments.event.setPrivateValue( "bxagentsCaller", found )
 		return false
 	}
@@ -97,6 +104,18 @@ class {
 	}
 
 	/**
+	 * @event The ColdBox request context of a signed-in page
+	 *
+	 * @return True while the account has to pick a new password
+	 */
+	private boolean function mustChange( required any event ) {
+		return arguments.event.getController().getWireBox().getInstance( "cbSecurity@cbSecurity" ).getUser().mustChange() == true
+	}
+
+	/**
+	 * @event The ColdBox request context
+	 * @headers The request's headers
+	 *
 	 * @return The Caller of a page that is signed in with an account, or null
 	 */
 	private any function signedIn( required any event, required struct headers ) {
@@ -104,7 +123,7 @@ class {
 			var security = arguments.event.getController().getWireBox().getInstance( "cbSecurity@cbSecurity" )
 			if ( security.isLoggedIn() ) {
 				var account = security.getUser()
-				return Caller::fromAccount( account.getId(), "", isAdminAccount( account ) ? "admin" : "chat" ).via( sourceOf( arguments.headers, "web" ) )
+				return Caller::fromAccount( account.getId(), account.getUsername(), isAdminAccount( account ) ? "admin" : "chat" ).via( sourceOf( arguments.headers, "web" ) )
 			}
 		} catch ( any e ) {
 			// no accounts in this app: not signed in
@@ -114,6 +133,9 @@ class {
 
 	/**
 	 * Answers the refusal as JSON with the status its code means and stops the action.
+	 *
+	 * @event The ColdBox request context
+	 * @refusal The Outcome to answer with
 	 *
 	 * @return True, always: the request was refused
 	 */
@@ -133,13 +155,20 @@ class {
 
 	/**
 	 * The surface a client says it is (x-bxagents-source), a plain lower case name; the default when it says none.
+	 *
+	 * @headers The request's headers
+	 * @fallback The surface when it says none
+	 *
+	 * @return The surface's name
 	 */
 	string function sourceOf( required struct headers, string fallback = "api" ) {
 		var said = lCase( arguments.headers[ "x-bxagents-source" ] ?: "" )
 		return reFind( "^[a-z0-9][a-z0-9_-]{0,31}$", said ) ? said : arguments.fallback
 	}
 
-	// the app's default datasource is the shared chat database
+	/**
+	 * @return The TokenService, on the app's default datasource, which is the shared chat database
+	 */
 	private any function issuedTokens() {
 		if ( isNull( variables.tokenService ) ) {
 			variables.tokenService = new "models.store.TokenService@bxagents"( new "models.store.ChatStore@bxagents"( "" ) )

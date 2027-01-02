@@ -1,0 +1,24 @@
+<!--- The form of the Users page's dialog: a new user, their name and role, or a new password. Inside usersPage. --->
+<bx:output>
+<form class="stack" autocomplete="off" @submit.prevent="save()">
+	<label class="field" x-show="kind === 'add'"><span>Username</span>
+		<input type="text" id="userName" maxlength="64" autocapitalize="none" spellcheck="false" :required="kind === 'add'" x-model="form.username">
+	</label>
+	<label class="field" x-show="kind !== 'password'"><span>Name to show</span>
+		<input type="text" id="userDisplayName" maxlength="120" x-model="form.displayName">
+	</label>
+	<div x-show="kind !== 'edit'">
+		<label class="field"><span>Password</span>
+			<input type="text" id="userPassword" autocomplete="off" spellcheck="false" minlength="12" :required="kind !== 'edit'" x-model="form.password">
+		</label>
+		<p class="pg-note">At least 12 characters. Give it to them yourself: they pick their own when they next sign in.</p>
+		<div class="pg-actions"><button type="button" class="btn" @click="suggestPassword()">#view( view = "_components/ui/icon", module = "bxagentsui", args = { name : "sparkle" } )# Make one</button></div>
+	</div>
+	<div x-show="kind !== 'password'">#view( view = "_components/ui/switch", module = "bxagentsui", args = { label : "Admin", model : "form.admin" } )#</div>
+	<p class="pg-error" role="alert" x-show="problem" x-text="problem"></p>
+	<div class="pg-actions">
+		<button type="submit" class="btn primary" id="saveUser" :disabled="saving" x-text="kind === 'add' ? 'Add' : 'Save'"></button>
+		<button type="button" class="btn" @click="formOpen = false">Cancel</button>
+	</div>
+</form>
+</bx:output>

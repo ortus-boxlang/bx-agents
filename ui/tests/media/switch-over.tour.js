@@ -19,7 +19,7 @@ export default async function tour( page, shot ) {
 	await pause( 600 );
 	await shot( "sign-in-form-at-chat-login" );
 	await page.locator( "input[name=username]" ).pressSequentially( "ada", { delay: 60 } );
-	await page.locator( "input[name=password]" ).pressSequentially( "demo-pass", { delay: 60 } );
+	await page.locator( "input[name=password]" ).pressSequentially( "demo-password", { delay: 60 } );
 	await Promise.all( [
 		page.waitForURL( /\/chat\/$/ ),
 		page.keyboard.press( "Enter" )

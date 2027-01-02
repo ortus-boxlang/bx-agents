@@ -137,13 +137,13 @@ class extends="testbox.system.BaseSpec" {
 					expect( result.errors.filter( e => e.findNoCase( "only a 'webui' entry can offer" ) ) ).toHaveLength( 1 );
 				} );
 
-				it( "refuses web UI entries that offer different lists, since they share one handler", function() {
+				it( "refuses a second web page, since an app serves one", function() {
 					var result = profiledProject( "", {
 						one : '{ exposes : "webui", path : "/one", profiles : [ "fast" ] }',
 						two : '{ exposes : "webui", path : "/two", profiles : [ "slow" ] }'
 					} );
 
-					expect( result.errors.filter( e => e.findNoCase( "offer different 'profiles'" ) ) ).toHaveLength( 1 );
+					expect( result.errors.filter( e => e.findNoCase( "has 2 web pages" ) ) ).toHaveLength( 1 );
 				} );
 
 				it( "refuses a web UI entry while the agent API is off: the page is a client of it", function() {
@@ -815,24 +815,21 @@ class extends="testbox.system.BaseSpec" {
 				expect( result.errors.toList( " " ) ).toInclude( "walks outside the app" );
 			} );
 
-			it( "rejects a webui users block that would leak or misconfigure credentials", function() {
-				var result = validateFixture( "../gateways-webui-bad-users" );
-				expect( result.errors.len() ).toBeGT( 0 );
+			it( "rejects a sign-in that would leak a password or never work", function() {
+				var joined = validateFixture( "../gateways-webui-bad-accounts" ).errors.toList( " " );
 
-				var joined = result.errors.toList( " " );
-				// A committed password is rejected outright rather than ignored -
-				// silently dropping it leaves someone believing they set one
-				expect( joined ).toInclude( "never commit a password" );
-				// No password source at all
-				expect( joined ).toInclude( "needs either a 'passwordEnvVar'" );
-				// Both sources set
-				expect( joined ).toInclude( "pick one" );
-				// Same username twice would race at seed time
-				expect( joined ).toInclude( "more than once" );
-				// A bcrypt-style hash is not this project's format
-				expect( joined ).toInclude( "not in this project's format" );
-				// admin is a flag, not a word
-				expect( joined ).toInclude( "'admin' that is not true or false" );
+				expect( joined ).toInclude( "'users', which is gone" );
+				expect( joined ).toInclude( "'seedAdmin' but no accounts" );
+				// a committed password is refused, not ignored
+				expect( joined ).toInclude( "never commit one" );
+				expect( joined ).toInclude( "unknown key [admin]" );
+				expect( joined ).toInclude( "needs a 'username'" );
+				expect( joined ).toInclude( ", not both" );
+				expect( joined ).toInclude( "not a bcrypt hash" );
+			} );
+
+			it( "accepts a page with accounts and a first admin", function() {
+				expect( validateFixture( "../gateways-webui-accounts" ).errors ).toBeEmpty();
 			} );
 
 			it( "returns no errors for a fully valid project", function() {

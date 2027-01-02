@@ -32,11 +32,11 @@ class extends="testbox.system.BaseSpec" {
 
 				expect( result.written ).toBeTrue();
 				expect( result.path ).toBe( dir & "/handlers/AgentApi.bx" );
-				for ( var action in [ "appSettings", "resetAppSettings", "invoke", "stream", "batch", "info", "health", "events", "cancel", "steer", "pending", "resume", "tools", "about", "notes", "sessions", "history", "clear", "compact", "updateNote", "removeNote", "vault", "updateVault", "removeVault", "profiles", "commands", "command", "renameSession", "forkSession", "deleteSession", "export", "whoami", "preferences", "setPreference", "deletePreference", "tokens", "revokeToken", "openapi", "ping", "context", "status", "slots", "volumes", "skills", "logs", "logsStream", "gateways", "data", "users", "setUserAdmin", "decisions", "askDecision", "deleteGuardSample" ] ) {
+				for ( var action in [ "appSettings", "resetAppSettings", "invoke", "stream", "batch", "info", "health", "events", "cancel", "steer", "pending", "resume", "tools", "about", "notes", "sessions", "history", "clear", "compact", "updateNote", "removeNote", "vault", "updateVault", "removeVault", "profiles", "commands", "command", "renameSession", "forkSession", "deleteSession", "export", "whoami", "preferences", "setPreference", "deletePreference", "tokens", "revokeToken", "openapi", "ping", "context", "status", "slots", "volumes", "skills", "logs", "logsStream", "gateways", "data", "users", "addUser", "updateUser", "setUserStatus", "setUserPassword", "unlockUser", "deleteUser", "account", "updateAccount", "changePassword", "accountTokens", "revokeAccountToken", "revokeAccountTokens", "decisions", "askDecision", "deleteGuardSample" ] ) {
 					expect( source ).toInclude( "function #action#( event, rc, prc )" );
 				}
 				// every action starts by checking the token (a preHandler cannot stop the action)
-				expect( source.reMatch( "if \( refused\( event \) \)" ) ).toHaveLength( 83 );
+				expect( source.reMatch( "if \( refused\( event \) \)" ) ).toHaveLength( 79 );
 				expect( source ).notToInclude( "function preHandler(" );
 				// the work is the service's: the handler holds no copy of the turn, picture or conversation logic
 				expect( source ).toInclude( "models.api.AgentService@bxagents" );
@@ -86,7 +86,7 @@ class extends="testbox.system.BaseSpec" {
 
 				expect( off ).notToInclude( "__MANAGE_TOKENS__" );
 				expect( off ).toInclude( '"false" == "true"' );
-				expect( on ).toInclude( '"true" == "true"' );
+				expect( on ).toInclude( 'return "true" == "true"' );
 			} );
 
 			it( "writes down where the API is served, for serve and the terminal to read", function() {

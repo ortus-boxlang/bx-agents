@@ -20,7 +20,7 @@ export default async function globalSetup( config ) {
 		const page = await browser.newPage();
 		await page.goto( baseURL );
 		await page.fill( "input[name=username]", user );
-		await page.fill( "input[name=password]", "demo-pass" );
+		await page.fill( "input[name=password]", "demo-password" );
 		await Promise.all( [
 			page.waitForNavigation(),
 			page.click( "button[type=submit]" )

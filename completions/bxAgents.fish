@@ -21,6 +21,7 @@ for cmd in bxAgents bxagents
     # verbs
     complete -c $cmd -n __bxagents_needs_verb -a 'add' -d 'Add a tool, skill, gateway, or other component'
     complete -c $cmd -n __bxagents_needs_verb -a 'backup' -d 'Back up the agent\'s database, files, and skills'
+    complete -c $cmd -n __bxagents_needs_verb -a 'bcrypt' -d 'Hash a password with bcrypt'
     complete -c $cmd -n __bxagents_needs_verb -a 'build' -d 'Build the application'
     complete -c $cmd -n __bxagents_needs_verb -a 'chat' -d 'Chat with an agent in your terminal'
     complete -c $cmd -n __bxagents_needs_verb -a 'clean' -d 'Remove build and distribution output'
@@ -32,7 +33,6 @@ for cmd in bxAgents bxagents
     complete -c $cmd -n __bxagents_needs_verb -a 'doctor' -d 'Check your environment and project'
     complete -c $cmd -n __bxagents_needs_verb -a 'embed' -d 'Manage the agent as an embed on other websites'
     complete -c $cmd -n __bxagents_needs_verb -a 'extensions' -d 'Install and manage CLI and chat extensions'
-    complete -c $cmd -n __bxagents_needs_verb -a 'hash-password' -d 'Hash a password for web sign-in'
     complete -c $cmd -n __bxagents_needs_verb -a 'inspect' -d 'Explore the agent\'s tools and configuration'
     complete -c $cmd -n __bxagents_needs_verb -a 'invoke' -d 'Send one message and print the reply'
     complete -c $cmd -n __bxagents_needs_verb -a 'logs' -d 'Read, follow, or browse agent logs'
@@ -49,11 +49,12 @@ for cmd in bxAgents bxagents
     complete -c $cmd -n __bxagents_needs_verb -a 'stats' -d 'View model calls and token usage'
     complete -c $cmd -n __bxagents_needs_verb -a 'test' -d 'Run project tests'
     complete -c $cmd -n __bxagents_needs_verb -a 'token' -d 'Manage API access tokens'
-    complete -c $cmd -n __bxagents_needs_verb -a 'users' -d 'Manage web users and admin roles'
+    complete -c $cmd -n __bxagents_needs_verb -a 'users' -d 'Manage the accounts of the web page'
     complete -c $cmd -n __bxagents_needs_verb -a 'vault' -d 'Manage sealed runtime secrets'
     complete -c $cmd -n __bxagents_needs_verb -a 'help' -d 'Show the usage and the list of verbs'
 
     # flags and values of each verb
+    complete -c $cmd -n '__bxagents_using_verb add' -l admin -x
     complete -c $cmd -n '__bxagents_using_verb add' -l agent -x
     complete -c $cmd -n '__bxagents_using_verb add' -l api-key-env -x
     complete -c $cmd -n '__bxagents_using_verb add' -l args -x
@@ -99,7 +100,6 @@ for cmd in bxAgents bxagents
     complete -c $cmd -n '__bxagents_using_verb add' -l type -x
     complete -c $cmd -n '__bxagents_using_verb add' -l url -x
     complete -c $cmd -n '__bxagents_using_verb add' -l user -x
-    complete -c $cmd -n '__bxagents_using_verb add' -l users -x
     complete -c $cmd -n '__bxagents_using_verb add' -l version -x
     complete -c $cmd -n '__bxagents_using_verb add' -l voice -x
     complete -c $cmd -n '__bxagents_using_verb add' -l when -x
@@ -108,6 +108,7 @@ for cmd in bxAgents bxagents
     complete -c $cmd -n '__bxagents_using_verb backup' -l projectRoot -x -a '(__fish_complete_directories)'
     complete -c $cmd -n '__bxagents_using_verb backup' -l to -x
     complete -c $cmd -n '__bxagents_using_verb backup' -a '(__fish_complete_directories)'
+    complete -c $cmd -n '__bxagents_using_verb bcrypt' -l projectRoot -x -a '(__fish_complete_directories)'
     complete -c $cmd -n '__bxagents_using_verb build' -l environment -x
     complete -c $cmd -n '__bxagents_using_verb build' -l generatorVersion -x
     complete -c $cmd -n '__bxagents_using_verb build' -l projectRoot -x -a '(__fish_complete_directories)'
@@ -184,8 +185,6 @@ for cmd in bxAgents bxagents
     complete -c $cmd -n '__bxagents_using_verb extensions' -l projectRoot -x -a '(__fish_complete_directories)'
     complete -c $cmd -n '__bxagents_using_verb extensions' -l system
     complete -c $cmd -n '__bxagents_using_verb extensions' -l yes
-    complete -c $cmd -n '__bxagents_using_verb hash-password' -l password -x
-    complete -c $cmd -n '__bxagents_using_verb hash-password' -l projectRoot -x -a '(__fish_complete_directories)'
     complete -c $cmd -n '__bxagents_using_verb inspect' -l ascii
     complete -c $cmd -n '__bxagents_using_verb inspect' -l environment -x
     complete -c $cmd -n '__bxagents_using_verb inspect' -l json
@@ -244,7 +243,7 @@ for cmd in bxAgents bxagents
     complete -c $cmd -n '__bxagents_using_verb new' -l template -x -a 'minimal webui-chat slack-bot telegram-bot github-bot mcp-server scheduled multi-agent'
     complete -c $cmd -n '__bxagents_using_verb new' -l timeout -x
     complete -c $cmd -n '__bxagents_using_verb new' -l user -x
-    complete -c $cmd -n '__bxagents_using_verb new' -l web-auth -x -a 'open key'
+    complete -c $cmd -n '__bxagents_using_verb new' -l web-auth -x -a 'open key accounts'
     complete -c $cmd -n '__bxagents_using_verb new' -l widgets -x
     complete -c $cmd -n '__bxagents_using_verb new' -l widgets-bottom -x
     complete -c $cmd -n '__bxagents_using_verb new' -l with -x -a 'time fetch search browse files media'
@@ -308,9 +307,11 @@ for cmd in bxAgents bxagents
     complete -c $cmd -n '__bxagents_using_verb token' -l name -x
     complete -c $cmd -n '__bxagents_using_verb token' -l projectRoot -x -a '(__fish_complete_directories)'
     complete -c $cmd -n '__bxagents_using_verb token' -l scope -x -a 'chat admin'
+    complete -c $cmd -n '__bxagents_using_verb token' -l user -x
+    complete -c $cmd -n '__bxagents_using_verb users' -l displayName -x
     complete -c $cmd -n '__bxagents_using_verb users' -l name -x
+    complete -c $cmd -n '__bxagents_using_verb users' -l passwordHash -x
     complete -c $cmd -n '__bxagents_using_verb users' -l projectRoot -x -a '(__fish_complete_directories)'
-    complete -c $cmd -n '__bxagents_using_verb users' -a '(__fish_complete_directories)'
     complete -c $cmd -n '__bxagents_using_verb vault' -l description -x
     complete -c $cmd -n '__bxagents_using_verb vault' -l hosts -x
     complete -c $cmd -n '__bxagents_using_verb vault' -l limit -x
@@ -319,5 +320,5 @@ for cmd in bxAgents bxagents
     complete -c $cmd -n '__bxagents_using_verb vault' -l scope -x
     complete -c $cmd -n '__bxagents_using_verb vault' -l user -x
     complete -c $cmd -n '__bxagents_using_verb vault' -a '(__fish_complete_directories)'
-    complete -c $cmd -n '__bxagents_using_verb help' -a 'add backup build chat clean connect connectors data decide deploy doctor embed extensions hash-password inspect invoke logs models new notes package restore routines serve sessions settings skills stats test token users vault help'
+    complete -c $cmd -n '__bxagents_using_verb help' -a 'add backup bcrypt build chat clean connect connectors data decide deploy doctor embed extensions inspect invoke logs models new notes package restore routines serve sessions settings skills stats test token users vault help'
 end

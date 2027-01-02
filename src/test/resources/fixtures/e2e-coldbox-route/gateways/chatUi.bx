@@ -1,19 +1,21 @@
 /**
- * A real webui exposure, so the ColdBox integration boot exercises the
- * generated ChatUi handler, models/ChatDb.bx and its SQLite store for real -
- * over HTTP, against a genuinely booted app - rather than only asserting on
- * generated source text.
+ * A real web page with accounts, so the integration boot runs the whole sign-in for real: the database and its migrations, the
+ * first admin, cbauth resolved through WireBox and the login gate, over HTTP against a booted app.
  *
- * No apiKeyEnvVar on purpose: the gate has its own dedicated specs, and
- * requiring a key here would only add a header to every assertion below.
+ * The password is given as a bcrypt hash so CI needs no secret. It is "e2e-password-1" and is no real credential for anything.
  */
 class {
 
+	/**
+	 * @return The web page's settings
+	 */
 	function configure() {
 		return {
 			exposes : "webui",
 			path    : "/chat",
 			title   : "E2E Chat",
+			accounts  : true,
+			seedAdmin : { username : "e2e", passwordHash : "$2a$12$mz8OSAafiawNLj9QD3e4ne4thJ3l/wPSXURFYY76dOmDt5szDxz3m", displayName : "E2E Admin" },
 			database: {
 				datasource: "bxagentse2e",
 				path      : "./data/e2e-chat.db"

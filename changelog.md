@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **New: accounts in the web app.** `accounts : true` on a `webui` entry gives each person a username and a password. Admins get a **Users** page to add, edit, disable, unlock and delete people and set a new password, and `bxAgents users` does the same in the terminal. Deleting somebody removes everything that is theirs; old backups still have it.
+- **New: the first admin** comes from `seedAdmin` on the entry, `bxAgents users add --admin`, or a setup page with a one-time code that the server prints.
+- **New: My profile.** Everyone can change their name and password and make tokens that act as them (90 days, never more than their owner). `bxAgents token create --user=ada` makes one too. Access now lists every token with whose it is.
+- **Changed: passwords use bcrypt** (the bundled `bx-password-encrypt`), need 12 characters, and lock the account for 15 minutes after five wrong ones. `bxAgents bcrypt` replaces `hash-password` and asks for the password, hidden.
+- **Breaking: `users : [ ... ]` on a `webui` entry is gone**, and the build says what to write instead. `POST /users/admin` and `bxAgents users admin|member` are replaced by `/users/update` and `users update --admin`. Old PBKDF2 hashes do not work: set those passwords again.
 - **Fixed: `routines` and `connect` read your own `Agent.yml`.** `routines.enabled: true` or an MCP server set only in `~/.bxagents` was ignored by `bxAgents routines`, `bxAgents connect` and the terminal chat's `/connect`.
 - **Fixed: the chat page no longer scrolls sideways** once a conversation has started on a narrow window.
 - **Fixed: Audit and Decisions > Review name an account by its username** instead of its id.

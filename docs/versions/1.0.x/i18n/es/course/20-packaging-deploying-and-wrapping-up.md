@@ -117,7 +117,7 @@ lo que usaron las llamadas al modelo cuando `usage: true` está definido.
 ## Todos los verbos, en un solo sitio
 
 A lo largo de este curso has usado `new`, `build`, `test`, `chat`, `invoke`, `serve`,
-`package`, `deploy`, `inspect`, `clean` y `hash-password`. El resto, todos en la
+`package`, `deploy`, `inspect`, `clean` y `bcrypt`. El resto, todos en la
 [Referencia de la CLI](../cli-reference.md):
 
 - `add` añade una pieza a un proyecto que ya existe: una tool, skill, subagente, gateway,

@@ -41,7 +41,7 @@ It is a full-screen UI in the teal of the BxAgents logo. Arrow keys (or `j`/`k`)
 | Memory | In memory, or saved to disk | `memory` and `checkpointer` |
 | MCP servers | GitHub, Stripe, Notion, Atlassian, Cloudflare, Supabase, Git | [`mcpServers`](../conventions/mcp.md#consuming-remote-servers) entries and token stubs |
 | Channels | Web chat, HTTP API, Telegram, Slack, Discord, WhatsApp, Teams, SMS, GitHub, Email, Signal | A `gateways/*.bx` file and the stubs it needs |
-| Web access | Open, a shared key, or named users with passwords | `apiKeyEnvVar` or `users` on the web chat entry |
+| Web access | Open, a shared key, or accounts with a first admin | `apiKeyEnvVar`, or `accounts` and `seedAdmin`, on the web chat entry |
 | Guard | Flag or block suspicious input, or turn the guard off | A [`security`](../conventions/agent-yaml.md#settings) block |
 | Look and feel | The terminal chat's prompt style (bars, bars-hints, rule, box or panel), then the widgets for the top bar and for the bottom (agent, profile, model, folder, user, clock, machine, git, date, session, elapsed, `ctx` for the context size) | A [`tui:`](../conventions/agent-yaml.md#settings) block, written only when you change something |
 | Deploy | Docker, DigitalOcean, SSH, SFTP, FTP, a local folder, or later | `deploy/<target>.json` |
@@ -78,7 +78,7 @@ The wizard never asks you to type a secret that it stores.
 
 - **API keys and tokens** go in `.env` as empty stubs, each under a comment saying where to get it. The files that use them hold only the variable's **name**.
 - A **web access key** is generated for you (a random 64-character value) and written to `.env`, because it protects something you are about to run.
-- A **web chat password** is hashed with the same PBKDF2 hasher as `bxAgents hash-password`; only the hash reaches `gateways/webui.bx`, and it is safe to commit.
+- The **first admin's password** is hashed with bcrypt, as `bxAgents bcrypt` does; only the hash reaches `gateways/webui.bx`, and it is safe to commit.
 
 `.env` is in the `.gitignore` the project is created with.
 
@@ -138,7 +138,7 @@ bxAgents new support-bot --name=support-bot --model=claude --with=time,fetch,sea
 | `--mcp` | MCP server ids (a list) |
 | `--connectors` | `all`, `none`, `only:a,b` or `exclude:a,b` |
 | `--channels` | `web`, `api`, or channel ids (a list) |
-| `--web-auth` | `open` or `key`. Users need passwords, so they come from the wizard or from `gateways/webui.bx` |
+| `--web-auth` | `open`, `key` or `accounts`. With `accounts` and no wizard, the first admin is made with `bxAgents users add --admin` or on the setup page |
 | `--guard` | `off`, `flag` or `block` |
 | `--prompt` | `bars`, `bars-hints`, `rule`, `box` or `panel` |
 | `--widgets`, `--widgets-bottom` | Widget names for the top bar and for the bottom (a list), or `none` |

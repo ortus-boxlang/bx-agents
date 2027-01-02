@@ -1,0 +1,51 @@
+/**
+ * The turns that are going on in this server, by the thread bx-ai knows them by, so an account's can all be stopped when it is
+ * disabled or deleted. Nothing else lists them: bx-ai can stop a run only when it is told which.
+ */
+import bxModules.bxagents.models.api.TurnRunner;
+
+class {
+
+	static {
+		going = createObject( "java", "java.util.concurrent.ConcurrentHashMap" ).init()
+	}
+
+	/**
+	 * Runs a turn, and knows of it until it ends.
+	 *
+	 * @agentThread The thread, as TurnRunner::scope() made it
+	 * @agent The agent it runs on
+	 * @work The turn
+	 *
+	 * @return What the turn answered
+	 */
+	static any function during( required string agentThread, required any agent, required function work ) {
+		static.going.put( arguments.agentThread, arguments.agent )
+		try {
+			return arguments.work()
+		} finally {
+			static.going.remove( arguments.agentThread )
+		}
+	}
+
+	/**
+	 * Stops a caller's turns, each at its next step.
+	 *
+	 * @callerId Whose
+	 * @reason Why, kept with each run
+	 *
+	 * @return How many were told to stop
+	 */
+	static numeric function stop( required string callerId, string reason = "The account was turned off." ) {
+		var theirs = TurnRunner::scope( arguments.callerId, "" )
+		var count = 0
+		for ( var agentThread in static.going.keySet().toArray() ) {
+			var agent = static.going.get( agentThread )
+			if ( agentThread.startsWith( theirs ) && !isNull( agent ) && agent.cancelRun( agentThread, arguments.reason ) ) {
+				count++
+			}
+		}
+		return count
+	}
+
+}

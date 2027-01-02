@@ -11,7 +11,7 @@ tags: [getting-started, setup]
 BxAgents is a BoxLang module. It needs two things on the machine that runs it:
 
 1. A [BoxLang](https://www.boxlang.io) runtime.
-2. BxAgents itself. It bundles everything else it needs: `bx-ai`, `bx-sqlite`, `bx-ftp`, `bx-mail`, `bx-yaml` and `bx-markdown` as nested BoxLang modules, plus ColdBox, `qb`, `cbsecurity`, `cbauth` and `cbmailservices` for the apps it generates. There is nothing else to install.
+2. BxAgents itself. It bundles everything else it needs: `bx-ai`, `bx-sqlite`, `bx-ftp`, `bx-mail`, `bx-yaml`, `bx-markdown` and `bx-password-encrypt` as nested BoxLang modules, plus ColdBox, `qb`, `cbsecurity`, `cbauth` and `cbmailservices` for the apps it generates. There is nothing else to install.
 
 !!! info
     BxAgents needs BoxLang **1.18.0 or later**, which supports the nested modules it bundles.
@@ -39,7 +39,7 @@ bxAgents --version
 bxAgents --help
 ```
 
-`--help` lists all 29 verbs (`new`, `add`, `build`, `test`, `serve`, `chat`, `invoke`, `package`, `deploy`, `inspect`, `clean`, `hash-password`, `token`, `users`, `notes`, `vault`, `connect`, `connectors`, `sessions`, `routines`, `stats`, `models`, `doctor`, `skills`, `extensions`, `data`, `logs`, `backup`, `restore`) with a one-line summary of each.
+`--help` lists all 32 verbs (`new`, `add`, `build`, `test`, `serve`, `chat`, `invoke`, `package`, `deploy`, `inspect`, `clean`, `bcrypt`, `token`, `embed`, `users`, `notes`, `vault`, `connect`, `connectors`, `sessions`, `routines`, `decide`, `stats`, `models`, `settings`, `doctor`, `skills`, `extensions`, `data`, `logs`, `backup`, `restore`) with a one-line summary of each.
 :::
 :::
 
@@ -71,7 +71,7 @@ The module zip carries its own dependencies, pinned to the stable releases it wa
 
 | Where | What | Used for |
 |---|---|---|
-| `modules/` (nested BoxLang modules) | `bx-ai` 3.8.0-snapshot, `bx-sqlite` 1.3.0, `bx-ftp` 1.9.0, `bx-mail` 1.4.15, `bx-yaml` 1.1.0, `bx-markdown` 1.1.0 | The agent runtime, the web UI's SQLite store, the `ftp`/`sftp` deploy targets, the email gateway, `Agent.yml`, the HTML of an exported conversation |
+| `modules/` (nested BoxLang modules) | `bx-ai` 3.8.0-snapshot, `bx-sqlite` 1.3.0, `bx-ftp` 1.9.0, `bx-mail` 1.4.15, `bx-yaml` 1.1.0, `bx-markdown` 1.1.0, `bx-password-encrypt` 1.1.0 | The agent runtime, the web UI's SQLite store, the `ftp`/`sftp` deploy targets, the email gateway, `Agent.yml`, the HTML of an exported conversation |
 | `lib/` (ColdBox runtime) | ColdBox, `qb`, `cbsecurity`, `cbauth`, `cbmailservices` | Copied into every app `build` generates |
 
 `serve` points the served app at the same bundled modules. The versions above are the ones pinned in the repository's `gradle.properties` for this release.

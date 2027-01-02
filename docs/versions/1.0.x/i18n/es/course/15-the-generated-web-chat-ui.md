@@ -94,20 +94,21 @@ y escriben las **mismas** conversaciones, preferencias y memoria del agente. Est
 experiencia de desarrollo local sin ceremonias, no una postura de despliegue.
 
 !!! warning
-    Una UI abierta no tiene privacidad entre visitantes. Declara `users` si la página es
+    Una UI abierta no tiene privacidad entre visitantes. Usa `accounts : true` si la página es
     accesible para más gente que quienes deberían ver los transcripts.
 
 ```javascript
-users : [
-    { username: "ada", passwordEnvVar: "ACME_ADA_PASSWORD", displayName: "Ada Lovelace" }
-]
+accounts  : true,
+seedAdmin : { username: "ada", passwordEnvVar: "ACME_ADA_PASSWORD", displayName: "Ada Lovelace" }
 ```
 
-Una cuenta nombra la **variable de entorno** que contiene su contraseña, o lleva un valor ya
-hasheado - una clave `password` literal es un error de build, no un aviso. Genera un hash con:
+Las cuentas están en la base de datos del agente; aquí solo va el primer admin. Se nombra la
+**variable de entorno** que contiene su contraseña, o un hash bcrypt - una clave `password` literal
+es un error de build, no un aviso. Crea un hash, y añade al resto de personas, con:
 
 ```bash
-bxAgents hash-password --password="<tu-contraseña>"
+bxAgents bcrypt
+bxAgents users add --name=bo
 ```
 
 ## Personalizar la marca
@@ -140,7 +141,7 @@ llamada a `/__bxagents` debe llevar una cabecera `x-bxagents-token` que coincida
 de la app en sí **no** están protegidas deliberadamente, ya que la navegación normal de una página
 en el navegador no puede enviar una cabecera personalizada: la página pide el secreto en un
 diálogo **Password** que se abre solo cuando el servidor responde `401`, y con el botón de la
-llave de la cabecera. Para varias personas, usa tokens emitidos o lista `users`
+llave de la cabecera. Para varias personas, usa tokens emitidos o `accounts : true`
 ([Exponer tu agente por HTTP y MCP](13-exposing-http-and-mcp.md) cubre tokens, `allowedIPs` y `rateLimit`).
 
 ## Pruébalo

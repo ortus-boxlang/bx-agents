@@ -1,0 +1,172 @@
+/**
+ * How the first admin comes to be, while no admin can sign in: the `seedAdmin` of the web page's gateway, or the page
+ * `<path>/setup.html` with a code that only whoever runs the server can read, because it is printed in its terminal.
+ *
+ * The code is random, kept in memory as a fingerprint, good for half an hour and used once. Opening the page after that prints
+ * a new one. Once there is an admin there is no code, and the page is gone.
+ */
+import bxModules.bxagents.models.logs.Logger;
+
+class {
+
+	static {
+		LIFE_MS     = 30 * 60 * 1000
+		// no letters or digits that look alike
+		ALPHABET    = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+		fingerprint = ""
+		expiresAt   = 0
+	}
+
+	/**
+	 * @accounts An AccountService
+	 * @print A function that shows a line to whoever runs the server; the terminal when left out
+	 * @clock A function that returns now in epoch milliseconds; the system clock when left out
+	 */
+	function init( required any accounts, any print, any clock ) {
+		variables.accounts = arguments.accounts
+		// not println(): in a request that writes to the answer
+		variables.print = isNull( arguments.print ) ? ( line ) => createObject( "java", "java.lang.System" ).out.println( line ) : arguments.print
+		variables.clock = isNull( arguments.clock ) ? () => createObject( "java", "java.lang.System" ).currentTimeMillis() : arguments.clock
+		return this
+	}
+
+	/**
+	 * At start-up: makes the configured admin when there is none, and otherwise says how to set one up. Never throws: a page
+	 * nobody can sign in to yet is better than an app that does not start.
+	 *
+	 * @seedAdmin { username, passwordEnvVar or passwordHash, displayName? }, or empty
+	 * @path The web page's path
+	 */
+	void function prepare( struct seedAdmin = {}, string path = "" ) {
+		try {
+			// what runs wrote after their account was deleted
+			variables.accounts.sweep()
+			if ( variables.accounts.hasAdmin() ) {
+				return
+			}
+			if ( !arguments.seedAdmin.isEmpty() && seed( arguments.seedAdmin ) ) {
+				return
+			}
+			offer( arguments.path )
+		} catch ( any e ) {
+			variables.print( "The first admin of the web page could not be made: " & e.message )
+			Logger::log( "api", "error", "The first admin of the web page could not be made: " & e.message )
+		}
+	}
+
+	/**
+	 * Prints a setup code, unless the last one still works.
+	 *
+	 * @path The web page's path
+	 */
+	void function offer( string path = "" ) {
+		lock name="bxagents-setup-code" type="exclusive" timeout="10" {
+			if ( len( static.fingerprint ) && variables.clock() < static.expiresAt ) {
+				return
+			}
+			var code = newCode()
+			static.fingerprint = fingerprintOf( code )
+			static.expiresAt = variables.clock() + static.LIFE_MS
+		}
+		variables.print( "" )
+		variables.print( "  The web page has no admin yet. Open #arguments.path#/setup.html and use this code (30 minutes):" )
+		variables.print( "" )
+		variables.print( "      " & code )
+		variables.print( "" )
+	}
+
+	/**
+	 * Makes the first admin for whoever has the code.
+	 *
+	 * @code As typed
+	 * @username The admin's username
+	 * @password Their password
+	 * @displayName What to call them
+	 *
+	 * @return An empty string when it was made, else why not: code, taken, or the message of what is wrong with the rest
+	 */
+	string function setup( required string code, required string username, required string password, string displayName = "" ) {
+		lock name="bxagents-setup-code" type="exclusive" timeout="30" {
+			if ( variables.accounts.hasAdmin() ) {
+				return "taken"
+			}
+			var given = fingerprintOf( arguments.code )
+			if ( !len( static.fingerprint ) || variables.clock() >= static.expiresAt || !createObject( "java", "java.security.MessageDigest" ).isEqual( given.getBytes( "UTF-8" ), static.fingerprint.getBytes( "UTF-8" ) ) ) {
+				return "code"
+			}
+			try {
+				if ( !variables.accounts.firstAdmin( arguments.username, { password : arguments.password }, arguments.displayName, false, "setup" ) ) {
+					return "taken"
+				}
+			} catch ( any e ) {
+				if ( !e.type.startsWith( "BxAgents.Invalid" ) ) {
+					rethrow
+				}
+				// the code is still good: they only have to type the rest again
+				return e.type == "BxAgents.InvalidPassword" ? "password" : "username"
+			}
+			forgetCode()
+			return ""
+		}
+	}
+
+	/**
+	 * Forgets the code, so the next page that needs one prints a new one.
+	 */
+	static void function forgetCode() {
+		static.fingerprint = ""
+		static.expiresAt = 0
+	}
+
+	// ----------------------------------------------------------------------------------
+
+	/**
+	 * @seedAdmin { username, passwordEnvVar or passwordHash, displayName? }
+	 *
+	 * @return True when there is an admin now
+	 */
+	private boolean function seed( required struct seedAdmin ) {
+		var secret = { passwordHash : arguments.seedAdmin.passwordHash ?: "" }
+		if ( !len( secret.passwordHash ) ) {
+			secret = { password : getSystemSetting( arguments.seedAdmin.passwordEnvVar, "" ) }
+			if ( !len( secret.password ) ) {
+				// an account with an empty or made-up password would be worse than none
+				variables.print( "  The admin [#arguments.seedAdmin.username#] was not made: #arguments.seedAdmin.passwordEnvVar# is not set." )
+				return false
+			}
+		}
+		try {
+			variables.accounts.firstAdmin( arguments.seedAdmin.username, secret, arguments.seedAdmin.displayName ?: "" )
+			return true
+		} catch ( any e ) {
+			variables.print( "  The admin [#arguments.seedAdmin.username#] was not made: #e.message#" )
+			return false
+		}
+	}
+
+	/**
+	 * @return A new code such as K7QM-2XHD-9FTR
+	 */
+	private string function newCode() {
+		var random = createObject( "java", "java.security.SecureRandom" ).init()
+		var groups = []
+		for ( var g = 1; g <= 3; g++ ) {
+			var group = ""
+			for ( var i = 1; i <= 4; i++ ) {
+				group &= mid( static.ALPHABET, random.nextInt( javacast( "int", len( static.ALPHABET ) ) ) + 1, 1 )
+			}
+			groups.append( group )
+		}
+		return groups.toList( "-" )
+	}
+
+	/**
+	 * @code A code, with or without the dashes, in any case
+	 *
+	 * @return Its SHA-256
+	 */
+	private string function fingerprintOf( required string code ) {
+		return hash( uCase( reReplace( arguments.code, "[^A-Za-z0-9]", "", "all" ) ), "SHA-256" )
+	}
+
+}

@@ -741,35 +741,41 @@ class extends="testbox.system.BaseSpec" {
 					expect( result.message ).toInclude( "Anyone who can reach the app" );
 				} );
 
-				it( "takes web users only as name:hash from hash-password, never a password flag", function() {
+				it( "takes the first admin only as name:hash from bcrypt, never a password flag", function() {
 					var root = newTempProject( "yaml-minimal" );
-					var hash = new bxagents.models.cli.HashPassword().run( { password : "correct horse" } ).message;
+					var hash = bxagents.models.accounts.Passwords::hashOf( "correct horse battery" );
 
-					addGateway( root, { auth : "users", users : "ada:" & hash }, [ "gateway", "web" ] );
+					addGateway( root, { auth : "accounts", admin : "ada:" & hash }, [ "gateway", "web" ] );
 					var source = fileRead( root & "/gateways/web.bx" );
 
+					expect( source ).toInclude( "accounts" );
 					expect( source ).toInclude( 'username : "ada"' );
 					expect( source ).toInclude( hash );
-					expect( source ).notToInclude( "correct horse" );
 					expect( function() {
-						addGateway( root, { auth : "users", users : "bob:plaintext", name : "web2", path : "/w2" }, [ "gateway", "web" ] );
+						addGateway( root, { auth : "accounts", admin : "bob:plaintext", name : "web2", path : "/w2" }, [ "gateway", "web" ] );
 					} ).toThrow( "BxAgents.InvalidAnswer" );
-					expect( function() {
-						addGateway( root, { auth : "users", name : "web3", path : "/w3" }, [ "gateway", "web" ] );
-					} ).toThrow( "BxAgents.MissingAnswer" );
 				} );
 
-				it( "asks for users at a terminal, hides the passwords and stores only a hash", function() {
+				it( "leaves the admin to the page when none is given", function() {
 					var root = newTempProject( "yaml-minimal" );
-					var prompter = new bxagents.models.wizard.prompters.ScriptedPrompter( [ "web", "/chat", "users", "ada", "pw1", "pw1", "Ada L", false, "create" ] );
+
+					addGateway( root, { auth : "accounts" }, [ "gateway", "web" ] );
+
+					expect( fileRead( root & "/gateways/web.bx" ) ).toInclude( "accounts" );
+					expect( fileRead( root & "/gateways/web.bx" ) ).notToInclude( "seedAdmin" );
+				} );
+
+				it( "asks for the admin at a terminal, hides the password and stores only a hash", function() {
+					var root = newTempProject( "yaml-minimal" );
+					var prompter = new bxagents.models.wizard.prompters.ScriptedPrompter( [ "web", "/chat", "accounts", "ada", "a long password", "a long password", "Ada L", "create" ] );
 
 					addVerb.run( { projectRoot : root, _positionals : [ "gateway", "web" ], _prompter : prompter, _interactive : true } );
 					var source = fileRead( root & "/gateways/web.bx" );
 
 					expect( prompter.remaining() ).toBe( 0 );
 					expect( source ).toInclude( 'displayName : "Ada L"' );
-					expect( source ).toInclude( "pbkdf2$" );
-					expect( source ).notToInclude( "pw1" );
+					expect( source ).toInclude( "$2a$12$" );
+					expect( source ).notToInclude( "a long password" );
 				} );
 
 				it( "adds the HTTP API", function() {

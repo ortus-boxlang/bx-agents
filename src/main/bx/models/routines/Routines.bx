@@ -310,11 +310,12 @@ class {
 	/**
 	 * @limit How many at most
 	 *
-	 * @return The rows of routines that are enabled, idle and due, the longest overdue first
+	 * @return The rows of routines that are enabled, idle and due, the longest overdue first. Those of a disabled account wait
+	 *         until it is enabled again
 	 */
 	array function due( numeric limit = 10 ) {
 		return variables.store.rows(
-			"SELECT * FROM routines WHERE enabled = 1 AND status = 'idle' AND nextRunAt <= :now ORDER BY nextRunAt LIMIT #int( arguments.limit )#",
+			"SELECT * FROM routines WHERE enabled = 1 AND status = 'idle' AND nextRunAt <= :now AND ownerId NOT IN ( SELECT id FROM users WHERE isActive = 0 ) ORDER BY nextRunAt LIMIT #int( arguments.limit )#",
 			{ now : big( variables.clock() ) }
 		)
 	}

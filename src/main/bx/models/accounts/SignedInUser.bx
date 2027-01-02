@@ -1,0 +1,45 @@
+/**
+ * The person signed in to the web page, as cbauth wants one: getId() is its whole contract. The rest is for the pages and for
+ * the agent API.
+ */
+class {
+
+	/**
+	 * @account An account as AccountService gives it
+	 */
+	function init( required struct account ) {
+		variables.account = arguments.account
+		return this
+	}
+
+	/** @return The account's id, which is what conversations, notes and runs belong to */
+	string function getId() {
+		return variables.account.id
+	}
+
+	/** @return The username */
+	string function getUsername() {
+		return variables.account.username
+	}
+
+	/** @return What to call the person: the display name, or the username. Never the id */
+	string function getLabel() {
+		return len( variables.account.displayName ) ? variables.account.displayName : variables.account.username
+	}
+
+	/** @return True for an admin */
+	boolean function isAdmin() {
+		return variables.account.admin
+	}
+
+	/** @return True while they have to pick a new password before anything else */
+	boolean function mustChange() {
+		return variables.account.mustChange
+	}
+
+	/** @return True: nobody is never an object here */
+	boolean function isLoaded() {
+		return true
+	}
+
+}

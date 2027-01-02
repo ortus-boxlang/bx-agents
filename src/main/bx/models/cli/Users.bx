@@ -1,49 +1,168 @@
 /**
- * `users` CLI verb - the sign-in accounts of the web page, as the project's shared chat database keeps them, and who
- * among them is an admin.
+ * `users` CLI verb - the accounts of the web page, in the project's chat database.
  *
  *   bxAgents users list [--json]
- *   bxAgents users admin --name=ada      make an account an admin
- *   bxAgents users member --name=ada     make an admin a regular account again
+ *   bxAgents users add --name=ada [--admin] [--displayName="Ada L"] [--passwordHash=...]
+ *   bxAgents users update --name=ada [--displayName=...] [--admin | --admin=false]
+ *   bxAgents users password --name=ada [--passwordHash=...]
+ *   bxAgents users enable | disable | unlock --name=ada
+ *   bxAgents users delete --name=ada [--yes]
  *
- * The roster itself (who exists, their passwords) comes from the `users` of the web gateway, at every boot. This verb
- * only changes the admin flag, which the database keeps from then on. The last admin cannot be demoted.
+ * It works on the database directly, so run it where that is: in the project, or on the server. A server that is running sees
+ * the change at its next request. A password is asked for, hidden, or given as a bcrypt hash; never as a flag.
  */
 class extends="BaseVerb" {
 
 	/**
 	 * What this verb is: read by the dispatcher, the help, the completions and the reference page.
+	 *
+	 * @return The verb's definition
 	 */
 	struct function meta() {
 		return {
 			name : "users",
 			group : "SECURITY & ACCESS",
 			position : 1,
-			description : "Manage web users and admin roles",
+			description : "Manage the accounts of the web page",
 			usage : "<action> [options]",
-			actions : [ { name : "list" }, { name : "admin" }, { name : "member" } ],
-			options : [
-				{ name : "name", display : "--name=<name>", description : "User whose role to change.", takesValue : true },
-				{ name : "json", description : "Print users as JSON." }
+			actions : [
+				{ name : "list" }, { name : "add" }, { name : "update" }, { name : "password" }, { name : "enable" },
+				{ name : "disable" }, { name : "unlock" }, { name : "delete" }
 			],
-			examples : [ "users list", "users admin --name=ada" ],
+			options : [
+				{ name : "name", display : "--name=<username>", description : "The account. Letters, digits, dots, dashes, underscores or @.", takesValue : true },
+				{ name : "displayName", display : "--displayName=<text>", description : "What to call the person. Use with add or update.", takesValue : true },
+				{ name : "admin", description : "Make the account an admin. Use --admin=false with update to take that away." },
+				{ name : "passwordHash", display : "--passwordHash=<bcrypt>", description : "A hash from bxAgents bcrypt, instead of typing the password. Use with add or password.", takesValue : true },
+				{ name : "yes", description : "Delete without asking." },
+				{ name : "json", description : "Print the accounts as JSON." }
+			],
+			examples : [ "users list", "users add --name=ada --admin", "users password --name=ada", "users delete --name=bo" ],
 			subcommand : true,
-			actionExample : "users admin --name=ada"
+			actionExample : "users add --name=ada --admin",
+			note : "A password is asked for, hidden. Except for the first admin, the person has to pick their own when they next sign in."
 		}
 	}
 
+	/**
+	 * Lists the accounts.
+	 *
+	 * @return { exitCode, message }
+	 */
 	function handleList() {
 		var rows = accounts().list()
 		return asJson( rows, () => listText( rows ) )
 	}
 
-	function handleAdmin() {
-		return changeRole( true )
+	/**
+	 * Makes an account. The first admin keeps the password that was typed: whoever sets up a server types their own.
+	 *
+	 * @return { exitCode, message }
+	 */
+	function handleAdd() {
+		var name = nameOf( "add" )
+		var kept = accounts()
+		return attempted( () => {
+			var admin = flagOf( "admin" )
+			var first = admin && !kept.hasAdmin()
+			var made = kept.add( name, secretFor( "Password for #name#" ), toString( option( "displayName" ) ), admin, !first, "cli" )
+			return done( "Made #made.admin ? 'the admin' : 'the account'# [#made.username#].#made.mustChange ? ' They pick their own password when they first sign in.' : ''#" )
+		} )
 	}
 
-	function handleMember() {
-		return changeRole( false )
+	/**
+	 * Changes the name shown for an account, or whether it is an admin.
+	 *
+	 * @return { exitCode, message }
+	 */
+	function handleUpdate() {
+		var name = nameOf( "update" )
+		var changes = {}
+		if ( hasOption( "displayName" ) ) {
+			changes[ "displayName" ] = toString( option( "displayName" ) )
+		}
+		if ( hasOption( "admin" ) ) {
+			changes[ "admin" ] = flagOf( "admin" )
+		}
+		if ( changes.isEmpty() ) {
+			return fail( "Nothing to change. Use --displayName=<text>, --admin or --admin=false." )
+		}
+		return attempted( () => {
+			var now = accounts().update( name, changes, "cli" )
+			return done( "[#now.username#] is #now.admin ? 'an admin' : 'a member'##len( now.displayName ) ? ', shown as ' & now.displayName : ''#." )
+		} )
 	}
+
+	/**
+	 * Sets a new password.
+	 *
+	 * @return { exitCode, message }
+	 */
+	function handlePassword() {
+		var name = nameOf( "password" )
+		return attempted( () => {
+			// a name that does not exist is said before a password is typed for it
+			accounts().get( name )
+			var now = accounts().setPassword( name, secretFor( "New password for #name#" ), true, "cli" )
+			return done( "[#now.username#] has a new password and is signed out everywhere. They pick their own when they next sign in." )
+		} )
+	}
+
+	/**
+	 * Lets a disabled account sign in again.
+	 *
+	 * @return { exitCode, message }
+	 */
+	function handleEnable() {
+		var name = nameOf( "enable" )
+		return attempted( () => done( "[#accounts().setActive( name, true, 'cli' ).username#] can sign in again." ) )
+	}
+
+	/**
+	 * Stops an account from signing in, and signs it out.
+	 *
+	 * @return { exitCode, message }
+	 */
+	function handleDisable() {
+		var name = nameOf( "disable" )
+		return attempted( () => done( "[#accounts().setActive( name, false, 'cli' ).username#] is disabled and signed out. Its tokens and routines wait until it is enabled. An answer a running server is already working on finishes." ) )
+	}
+
+	/**
+	 * Ends the wait after too many wrong passwords.
+	 *
+	 * @return { exitCode, message }
+	 */
+	function handleUnlock() {
+		var name = nameOf( "unlock" )
+		return attempted( () => done( "[#accounts().unlock( name, 'cli' ).username#] can try again." ) )
+	}
+
+	/**
+	 * Deletes an account and everything that is its own, after asking unless --yes is given.
+	 *
+	 * @return { exitCode, message }
+	 */
+	function handleDelete() {
+		var name = nameOf( "delete" )
+		return attempted( () => {
+			var account = accounts().get( name )
+			if ( !isOptionSet( "yes" ) ) {
+				var prompter = openPrompter( "users" )
+				var sure = prompter.confirm( "Delete #account.username# and everything that is theirs?", "Conversations, notes, routines, secrets, tokens and their lines in the audit log. It cannot be undone. Backups made before still have it.", false )
+				prompter.close()
+				if ( !sure ) {
+					return fail( "Nothing deleted." )
+				}
+			}
+			var home = bxModules.bxagents.models.data.DataHome::forProject( projectRoot() )
+			var store = chatStore()
+			var gone = new "models.store.AccountService@bxagents"( store ).delete( name, "cli", new "models.accounts.AccountPurge@bxagents"( store = store, home = home ) )
+			return lines( [ "Deleted [#gone.username#] and everything that was theirs." ].append( gone.warnings, true ) )
+		} )
+	}
+
+	// ----------------------------------------------------------------------------------
 
 	/**
 	 * @return The accounts of this project
@@ -52,28 +171,69 @@ class extends="BaseVerb" {
 		return new "models.store.AccountService@bxagents"( chatStore() )
 	}
 
-	private string function listText( required array rows ) {
-		if ( !arguments.rows.len() ) {
-			return "No accounts yet. They come from the `users` of the web gateway when the app starts."
-		}
-		var report = [ padRight( "USERNAME", 24 ) & padRight( "ROLE", 8 ) & padRight( "STATUS", 10 ) & "NAME" ]
-		for ( var row in arguments.rows ) {
-			report.append( padRight( row.username, 24 ) & padRight( row.admin ? "admin" : "member", 8 ) & padRight( row.active ? "active" : "inactive", 10 ) & row.displayName )
-		}
-		return report.toList( char( 10 ) )
+	/**
+	 * @action The action that needs it
+	 *
+	 * @return The username that was typed
+	 */
+	private string function nameOf( required string action ) {
+		return requiredOption( "name", "BxAgents.MissingAccountName", "`users #arguments.action#` requires --name=<the username>" )
 	}
 
-	private struct function changeRole( required boolean admin ) {
-		var name = requiredOption( "name", "BxAgents.MissingAccountName", "`users #arguments.admin ? 'admin' : 'member'#` requires --name=<the username>" )
-		try {
-			accounts().setAdmin( name, arguments.admin )
-		} catch ( any e ) {
-			if ( e.type == "BxAgents.NoSuchAccount" || e.type == "BxAgents.LastAdmin" ) {
-				return fail( e.message )
-			}
-			rethrow
+	/**
+	 * @name A flag that is on when typed alone
+	 *
+	 * @return Whether it is on
+	 */
+	private boolean function flagOf( required string name ) {
+		var value = toString( option( arguments.name, false ) )
+		if ( !reFindNoCase( "^(true|false)$", value ) ) {
+			throw( type = "BxAgents.InvalidAccount", message = "--#arguments.name# is on by itself, or =true or =false. Got [#value#]." )
 		}
-		return done( "[#name#] is now #arguments.admin ? 'an admin' : 'a member'#." )
+		return value == "true"
+	}
+
+	/**
+	 * @title What to ask for
+	 *
+	 * @return { passwordHash } from the flag, else { password } as typed
+	 */
+	private struct function secretFor( required string title ) {
+		var hash = trim( toString( option( "passwordHash" ) ) )
+		return len( hash ) ? { passwordHash : hash } : { password : askPassword( arguments.title ) }
+	}
+
+	/**
+	 * @work What to do
+	 *
+	 * @return Its result, or a failed one with the reason when the account or what was typed is the problem
+	 */
+	private struct function attempted( required function work ) {
+		try {
+			return arguments.work()
+		} catch ( any e ) {
+			if ( !reFindNoCase( "^BxAgents\.(NoSuchAccount|AccountExists|LastAdmin|Invalid(Username|Account|Password|PasswordHash)|NoTerminal)$", e.type ) ) {
+				rethrow
+			}
+			return fail( e.message )
+		}
+	}
+
+	/**
+	 * @rows The accounts
+	 *
+	 * @return Them as a table
+	 */
+	private string function listText( required array rows ) {
+		if ( !arguments.rows.len() ) {
+			return "No accounts yet. Make the first admin with `bxAgents users add --name=ada --admin`."
+		}
+		var report = [ padRight( "USERNAME", 24 ) & padRight( "ROLE", 8 ) & padRight( "STATUS", 15 ) & padRight( "LAST SIGN-IN", 18 ) & "NAME" ]
+		for ( var row in arguments.rows ) {
+			var status = !row.active ? "disabled" : ( row.locked ? "locked" : ( row.mustChange ? "new password" : "active" ) )
+			report.append( padRight( row.username, 24 ) & padRight( row.admin ? "admin" : "member", 8 ) & padRight( status, 15 ) & padRight( len( row.lastSignInAt ) ? left( row.lastSignInAt.replace( "T", " " ), 16 ) : "never", 18 ) & row.displayName )
+		}
+		return report.toList( char( 10 ) )
 	}
 
 }

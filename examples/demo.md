@@ -265,7 +265,7 @@ A rehearsal leaves data behind. The conversations and notes of an agent live in 
 
 **Expect.** Every menu entry opens (all thirteen pages were requested over HTTP and answered, but the page contents were not looked at in a browser). Replies stream as they are written. The approval card shows the action and Approve and Reject.
 
-**Be straight with the room.** Open access (`--auth=open`) is for your own machine: anyone who can reach the port shares one workspace. For a team you declare `users` on the gateway, or a shared key (`apiKeyEnvVar`), see [`webui-agent`](webui-agent).
+**Be straight with the room.** Open access (`--auth=open`) is for your own machine: anyone who can reach the port shares one workspace. For a team you set `accounts : true` on the gateway, or a shared key (`apiKeyEnvVar`), see [`webui-agent`](webui-agent).
 
 **If something goes wrong.** If `Address already in use` appears and the server exits, something holds 8080; run `bxAgents serve --port=8083` and use that port in the browser. The page loads but the chat shows an error: the model is not answering, run `bxAgents models test` in the other tab. The model never calls `note_remember` or `skill_save`: say "this one needs a sturdier model", type `/remember I prefer short answers` in the terminal chat (the notes screen), or move on to the next step.
 

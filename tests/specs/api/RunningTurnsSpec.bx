@@ -1,0 +1,31 @@
+import bxModules.bxagents.models.api.RunningTurns;
+import bxModules.bxagents.models.api.TurnRunner;
+
+class extends="testbox.system.BaseSpec" {
+
+	function run() {
+		describe( "api.RunningTurns", function() {
+
+			it( "stops the turns of one caller while they run, and no one else's", function() {
+				var stopped = [];
+				var agent = { cancelRun : ( thread, reason ) => { stopped.append( arguments.thread ); return true; } };
+				var mine = TurnRunner::scope( "ada", "t1" );
+				// an id that starts the same is another person
+				var other = TurnRunner::scope( "ada2", "t1" );
+
+				var answer = RunningTurns::during( mine, agent, () => RunningTurns::during( other, agent, () => RunningTurns::stop( "ada" ) ) );
+
+				expect( answer ).toBe( 1 );
+				expect( stopped ).toBe( [ mine ] );
+				expect( RunningTurns::stop( "ada" ) ).toBe( 0, "a turn that ended is forgotten" );
+			} );
+
+			it( "forgets a turn that failed", function() {
+				expect( () => RunningTurns::during( TurnRunner::scope( "bo", "t" ), { cancelRun : () => true }, () => { throw( message = "no" ); } ) ).toThrow();
+				expect( RunningTurns::stop( "bo" ) ).toBe( 0 );
+			} );
+
+		} );
+	}
+
+}

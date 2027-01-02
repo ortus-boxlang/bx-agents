@@ -142,12 +142,13 @@ class extends="testbox.system.BaseSpec" {
 				expect( content ).toInclude( 'var gate = [ "AllowedIPs@cbsecurity", auth ]' );
 			} );
 
-			it( "adds the token routes only when agentApi.manageTokens is on, behind the gate", function() {
+			it( "adds the token routes when agentApi.manageTokens is on or the page has accounts, behind the gate", function() {
 				var discovery = discoverer.discover( fixtures & "/valid-minimal" );
 				var withoutThem = fileRead( generator.generate( discovery, newAppDir(), false, false, false, false, false, { tokens : true } ).router );
 				var withThem = fileRead( generator.generate( discovery, newAppDir(), false, false, false, false, false, { tokens : true, manageTokens : true } ).router );
 
-				expect( withoutThem ).notToInclude( "/tokens" );
+				expect( withoutThem ).notToInclude( "AgentApi.tokens" );
+				expect( fileRead( generator.generate( discovery, newAppDir(), false, false, false, false, false, { webAccounts : true } ).router ) ).toInclude( "AgentApi.tokens" );
 				expect( withThem ).toInclude( 'post( "/__bxagents/tokens/revoke" ).middleware( gate ).meta( gateMeta ).toHandler( "AgentApi.revokeToken" )' );
 				expect( withThem ).toInclude( 'route( "/__bxagents/tokens" ).middleware( gate ).meta( gateMeta ).toHandler( "AgentApi.tokens" )' );
 			} );
@@ -435,7 +436,7 @@ class extends="testbox.system.BaseSpec" {
 				expect( content ).notToInclude( "auth" );
 			} );
 
-			it( "closes the API behind the page's sign-in when the web UI lists users, and tells the gate to accept it", function() {
+			it( "closes the API behind the page's sign-in when the web page has accounts, and tells the gate to accept it", function() {
 				var discovery = discoverer.discover( fixtures & "/valid-minimal" );
 				var content = fileRead( generator.generate( discovery, newAppDir(), false, false, false, false, false, { webAccounts : true } ).router );
 

@@ -41,8 +41,8 @@ Un interceptor sin ningún `@scope` toma por defecto `agent` - la opción más e
 ya que el ámbito `runtime` tiene efectos más allá de una sola aplicación. Un valor de `@scope`
 que no sea `agent` ni `runtime` hace fallar el build con un error claro.
 
-Ya has visto un interceptor **generado** sin haber escrito ninguno tú - cuando listas
-`users` en el chat web ([La UI web de chat generada](15-the-generated-web-chat-ui.md)), su compuerta de inicio de
+Ya has visto un interceptor **generado** sin haber escrito ninguno tú - cuando pones
+`accounts : true` en el chat web ([La UI web de chat generada](15-the-generated-web-chat-ui.md)), su compuerta de inicio de
 sesión se registra exactamente así, solo que escrita por BxAgents en vez de por ti.
 
 ## `extensions/` - añadir al chat y al agente servido

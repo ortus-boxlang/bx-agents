@@ -16,6 +16,7 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { addPeople } from "./people.mjs";
 
 const here = path.dirname( fileURLToPath( import.meta.url ) );
 const ui = path.resolve( here, ".." );
@@ -172,4 +173,5 @@ process.on( "SIGINT", stop );
 process.on( "SIGTERM", stop );
 
 await waitFor( "http://127.0.0.1:" + agentPort + "/chat/", 180 );
-console.log( "[stack] ready: http://127.0.0.1:" + agentPort + "/chat  (ada or bob, password demo-pass)" );
+await addPeople( "http://127.0.0.1:" + agentPort + "/chat", [ { username: "bob", displayName: "Bob Member" } ] );
+console.log( "[stack] ready: http://127.0.0.1:" + agentPort + "/chat  (ada or bob, password demo-password)" );

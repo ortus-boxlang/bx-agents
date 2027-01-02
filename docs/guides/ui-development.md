@@ -53,7 +53,7 @@ npm run dev        # the dev agent, its model and the Vite dev server
 npm run stack      # the dev agent and its model only, with the build of the scripts and styles (run `npm run build` first)
 ```
 
-The app is at http://127.0.0.1:8780/chat. Sign in as `ada` (an admin) or `bob` (a member), password `demo-pass`.
+The app is at http://127.0.0.1:8780/chat. Sign in as `ada` (an admin) or `bob` (a member), password `demo-password`.
 
 In `npm run dev` a change to a view or a layout shows on reload, and a change to the Sass or a script reloads the page by itself. A change to a handler, a model or `ModuleConfig.bx` needs the stack restarted (Ctrl+C, then `npm run dev` again). `npm run dev -- --no-build` starts without building the agent again.
 

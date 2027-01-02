@@ -1,14 +1,34 @@
+import bxagents.models.accounts.Passwords;
+import bxagents.models.store.AccountService;
+import bxagents.models.store.ChatStore;
+
+/**
+ * The accounts of the web page: their rules, their passwords and signing in.
+ */
 class extends="testbox.system.BaseSpec" {
 
+	/**
+	 * bcrypt is slow on purpose, so the hashes every spec starts from are made once.
+	 */
+	function beforeAll() {
+		variables.PASSWORD = "correct horse battery";
+		variables.HASH = Passwords::hashOf( PASSWORD );
+	}
+
+	/**
+	 * The specs.
+	 */
 	function run() {
 		describe( "store.AccountService", function() {
 
 			beforeEach( function() {
 				variables.dir = createTempDirectory( prefix = "bxagents-accounts-" );
-				variables.store = bxagents.models.store.ChatStore::forFile( dir & "/chat.db" );
-				variables.accounts = new bxagents.models.store.AccountService( store );
-				addAccount( "ada", true );
-				addAccount( "grace", false );
+				variables.store = ChatStore::forFile( dir & "/chat.db" );
+				variables.clockNow = 1000000000000;
+				variables.stopped = [];
+				variables.accounts = new AccountService( store, () => clockNow, ( id ) => stopped.append( id ) );
+				accounts.add( "ada", { passwordHash : HASH }, "Ada", true, false );
+				accounts.add( "grace", { passwordHash : HASH }, "Grace", false, false );
 			} );
 
 			afterEach( function() {
@@ -17,52 +37,228 @@ class extends="testbox.system.BaseSpec" {
 				}
 			} );
 
-			function addAccount( required string name, required boolean admin, boolean active = true ) {
-				store.exec(
-					"INSERT INTO users ( id, username, passwordHash, displayName, isActive, isAdmin ) VALUES ( :id, :name, 'x', :shown, :active, :admin )",
-					{ id : createUUID(), name : arguments.name, shown : ucFirst( arguments.name ), active : arguments.active ? 1 : 0, admin : arguments.admin ? 1 : 0 }
-				);
-			}
+			describe( "managing", function() {
 
-			it( "lists accounts by username with the admin flag and never a password hash", function() {
-				var listed = accounts.list();
+				it( "lists accounts by username and never a password hash or a stamp", function() {
+					var listed = accounts.list();
 
-				expect( listed.map( a => a.username ) ).toBe( [ "ada", "grace" ] );
-				expect( listed[ 1 ].admin ).toBeTrue();
-				expect( listed[ 2 ].admin ).toBeFalse();
-				expect( jsonSerialize( listed ) ).notToInclude( "passwordHash" );
+					expect( listed.map( a => a.username ) ).toBe( [ "ada", "grace" ] );
+					expect( listed[ 1 ].admin ).toBeTrue();
+					expect( listed[ 2 ].admin ).toBeFalse();
+					expect( jsonSerialize( listed ) ).notToInclude( "$2a$" );
+					expect( jsonSerialize( listed ) ).notToInclude( "stamp" );
+				} );
+
+				it( "treats a username as one account however it is typed", function() {
+					expect( accounts.get( " ADA " ).username ).toBe( "ada" );
+					expect( () => accounts.add( "Ada", { passwordHash : HASH } ) ).toThrow( "BxAgents.AccountExists" );
+					expect( accounts.add( "Linus", { passwordHash : HASH } ).username ).toBe( "linus" );
+				} );
+
+				it( "refuses a bad username, a bad password and a hash that is not bcrypt", function() {
+					expect( () => accounts.add( "has space", { passwordHash : HASH } ) ).toThrow( "BxAgents.InvalidUsername" );
+					expect( () => accounts.add( "x", { password : "short" } ) ).toThrow( "BxAgents.InvalidPassword" );
+					expect( () => accounts.add( "x", {} ) ).toThrow( "BxAgents.InvalidPassword" );
+					expect( () => accounts.add( "x", { passwordHash : "pbkdf2$1$a$b" } ) ).toThrow( "BxAgents.InvalidPasswordHash" );
+				} );
+
+				it( "changes the display name and the role", function() {
+					var now = accounts.update( "grace", { displayName : "Grace H", admin : true } );
+
+					expect( now.displayName ).toBe( "Grace H" );
+					expect( now.admin ).toBeTrue();
+					expect( accounts.update( "grace", { admin : false } ).displayName ).toBe( "Grace H" );
+				} );
+
+				it( "always keeps an admin who can sign in", function() {
+					// neither a disabled admin nor one with an old password counts
+					accounts.add( "off", { passwordHash : HASH }, "", true );
+					accounts.setActive( "off", false );
+					store.exec( "INSERT INTO users ( id, username, passwordHash, isActive, isAdmin ) VALUES ( 'old', 'old', 'pbkdf2$1$a$b', 1, 1 )" );
+
+					expect( accounts.adminCount() ).toBe( 1 );
+					expect( () => accounts.update( "ada", { admin : false } ) ).toThrow( "BxAgents.LastAdmin" );
+					expect( () => accounts.setActive( "ada", false ) ).toThrow( "BxAgents.LastAdmin" );
+					expect( () => accounts.delete( "ada" ) ).toThrow( "BxAgents.LastAdmin" );
+					expect( accounts.get( "ada" ).active ).toBeTrue();
+
+					accounts.update( "grace", { admin : true } );
+					expect( accounts.update( "ada", { admin : false } ).admin ).toBeFalse();
+				} );
+
+				it( "keeps an admin when two are demoted at the same moment", function() {
+					accounts.update( "grace", { admin : true } );
+					var tries = [ "ada", "grace" ].map( name => runAsync( () => {
+						try {
+							new bxagents.models.store.AccountService( store ).update( name, { admin : false } );
+							return "done";
+						} catch ( any e ) {
+							return e.type;
+						}
+					} ) );
+
+					expect( tries.map( t => t.get() ).sort( "text" ) ).toBe( [ "BxAgents.LastAdmin", "done" ] );
+					expect( accounts.adminCount() ).toBe( 1 );
+				} );
+
+				it( "stops the runs of an account it disables", function() {
+					accounts.setActive( "grace", false );
+
+					expect( stopped ).toBe( [ accounts.get( "grace" ).id ] );
+				} );
+
+				it( "says when there is no such account", function() {
+					expect( () => accounts.get( "nobody" ) ).toThrow( "BxAgents.NoSuchAccount" );
+				} );
+
+				it( "writes down who did what, never a password", function() {
+					accounts.add( "linus", { password : "a brand new password" }, "", false, true, "boss" );
+					accounts.setPassword( "linus", { password : "another new password" }, true, "boss" );
+
+					var lines = store.rows( "SELECT actor, action, target FROM audit WHERE target = 'linus' ORDER BY id" );
+					expect( lines.map( l => l.actor & " " & l.action ) ).toBe( [ "boss user.add", "boss user.password" ] );
+					expect( jsonSerialize( store.rows( "SELECT * FROM audit" ) ) ).notToInclude( "new password" );
+				} );
+
 			} );
 
-			it( "makes an account an admin and takes that away again", function() {
-				accounts.setAdmin( "grace", true );
-				expect( accounts.adminCount() ).toBe( 2 );
+			describe( "signing in", function() {
 
-				accounts.setAdmin( "grace", false );
-				expect( accounts.adminCount() ).toBe( 1 );
+				it( "lets the right password in, whatever the case of the name", function() {
+					var who = accounts.signIn( "ADA", PASSWORD );
+
+					expect( who.username ).toBe( "ada" );
+					expect( len( who.stamp ) ).toBe( 64 );
+					expect( accounts.get( "ada" ).lastSignInAt ).notToBe( "" );
+				} );
+
+				it( "refuses a wrong password, an unknown name, a disabled account and an old hash the same way", function() {
+					accounts.setActive( "grace", false );
+					store.exec( "INSERT INTO users ( id, username, passwordHash, isActive ) VALUES ( 'old', 'old', 'pbkdf2$1$a$b', 1 )" );
+
+					expect( accounts.signIn( "ada", "not the password" ) ).toBeEmpty();
+					expect( accounts.signIn( "nobody", PASSWORD ) ).toBeEmpty();
+					expect( accounts.signIn( "grace", PASSWORD ) ).toBeEmpty();
+					expect( accounts.signIn( "old", PASSWORD ) ).toBeEmpty();
+				} );
+
+				it( "takes as long for a name that does not exist", function() {
+					accounts.signIn( "warm", "up" );
+					var known = getTickCount();
+					accounts.signIn( "ada", "not the password" );
+					known = getTickCount() - known;
+					var unknown = getTickCount();
+					accounts.signIn( "nobody", "not the password" );
+					unknown = getTickCount() - unknown;
+
+					// both do one bcrypt check, hundreds of milliseconds against a few for the rest
+					expect( unknown ).toBeGT( known / 3 );
+				} );
+
+				it( "locks after five wrong passwords, for fifteen minutes", function() {
+					for ( var i = 1; i <= 5; i++ ) {
+						accounts.signIn( "ada", "not the password" );
+					}
+
+					expect( accounts.get( "ada" ).locked ).toBeTrue();
+					expect( accounts.signIn( "ada", PASSWORD ) ).toBeEmpty();
+					variables.clockNow += 15 * 60 * 1000 + 1;
+					expect( accounts.signIn( "ada", PASSWORD ).username ).toBe( "ada" );
+				} );
+
+				it( "starts counting again after the right password", function() {
+					for ( var i = 1; i <= 4; i++ ) {
+						accounts.signIn( "ada", "not the password" );
+					}
+					accounts.signIn( "ada", PASSWORD );
+					for ( var i = 1; i <= 4; i++ ) {
+						accounts.signIn( "ada", "not the password" );
+					}
+
+					expect( accounts.get( "ada" ).locked ).toBeFalse();
+				} );
+
+				it( "can be unlocked by an admin", function() {
+					for ( var i = 1; i <= 5; i++ ) {
+						accounts.signIn( "ada", "not the password" );
+					}
+					accounts.unlock( "ada", "boss" );
+
+					expect( accounts.signIn( "ada", PASSWORD ).username ).toBe( "ada" );
+				} );
+
+				it( "stops an address that fails too often, and only that one", function() {
+					for ( var i = 1; i <= 30; i++ ) {
+						accounts.noteFailure( "203.0.113.9" );
+					}
+
+					expect( accounts.signIn( "ada", PASSWORD, "203.0.113.9" ) ).toBeEmpty();
+					expect( accounts.signIn( "ada", PASSWORD, "203.0.113.10" ).username ).toBe( "ada" );
+					variables.clockNow += 15 * 60 * 1000 + 1;
+					expect( accounts.signIn( "ada", PASSWORD, "203.0.113.9" ).username ).toBe( "ada" );
+				} );
+
 			} );
 
-			it( "refuses to demote the last admin", function() {
-				expect( () => accounts.setAdmin( "ada", false ) ).toThrow( "BxAgents.LastAdmin" );
-				expect( accounts.adminCount() ).toBe( 1 );
+			describe( "sessions", function() {
+
+				it( "end when the password changes or the account is disabled, and stay ended", function() {
+					var ada = accounts.signIn( "ada", PASSWORD );
+					expect( accounts.ofSession( ada.id, ada.stamp ).username ).toBe( "ada" );
+
+					accounts.setPassword( "ada", { passwordHash : HASH } );
+					expect( accounts.ofSession( ada.id, ada.stamp ) ).toBeEmpty();
+					expect( accounts.ofSession( ada.id, "" ) ).toBeEmpty();
+
+					var grace = accounts.signIn( "grace", PASSWORD );
+					accounts.setActive( "grace", false );
+					accounts.setActive( "grace", true );
+					expect( accounts.ofSession( grace.id, grace.stamp ) ).toBeEmpty();
+				} );
+
+				it( "go on for the person who changes their own password", function() {
+					var ada = accounts.signIn( "ada", PASSWORD );
+					accounts.setPassword( "ada", { passwordHash : HASH }, true );
+					expect( accounts.get( "ada" ).mustChange ).toBeTrue();
+
+					var stamp = accounts.changeOwnPassword( ada.id, PASSWORD, "something else entirely" ).stamp;
+
+					expect( accounts.ofSession( ada.id, stamp ).mustChange ).toBeFalse();
+					expect( accounts.signIn( "ada", "something else entirely" ).username ).toBe( "ada" );
+				} );
+
+				it( "need the current password, and a new one that is not the same", function() {
+					var ada = accounts.get( "ada" ).id;
+
+					expect( () => accounts.changeOwnPassword( ada, "not the password", "something else entirely" ) ).toThrow( "BxAgents.WrongPassword" );
+					expect( () => accounts.changeOwnPassword( ada, PASSWORD, PASSWORD ) ).toThrow( "BxAgents.InvalidPassword" );
+					expect( () => accounts.changeOwnPassword( ada, PASSWORD, "short" ) ).toThrow( "BxAgents.InvalidPassword" );
+				} );
+
 			} );
 
-			it( "does not count a deactivated admin as an admin", function() {
-				addAccount( "old", true, false );
+			describe( "the first admin", function() {
 
-				expect( accounts.adminCount() ).toBe( 1 );
-				expect( () => accounts.setAdmin( "old", true ) ).toThrow( "BxAgents.NoSuchAccount" );
-			} );
+				it( "is made once, and never again while there is one", function() {
+					var fresh = new AccountService( ChatStore::forFile( dir & "/fresh.db" ) );
 
-			it( "says when there is no such account", function() {
-				expect( () => accounts.setAdmin( "nobody", true ) ).toThrow( "BxAgents.NoSuchAccount" );
-			} );
+					expect( fresh.firstAdmin( "Root", { passwordHash : HASH } ) ).toBeTrue();
+					expect( fresh.firstAdmin( "other", { passwordHash : HASH } ) ).toBeFalse();
+					expect( fresh.list().map( a => a.username ) ).toBe( [ "root" ] );
+					expect( fresh.list()[ 1 ].admin ).toBeTrue();
+				} );
 
-			it( "migrates an older database: accounts that were there are not admins", function() {
-				var old = createTempDirectory( prefix = "bxagents-accounts-old-" );
-				var older = bxagents.models.store.ChatStore::forFile( old & "/chat.db" );
-				older.migrate();
-				expect( new bxagents.models.store.AccountService( older ).list() ).toBeEmpty();
-				directoryDelete( old, true );
+				it( "takes over an account from before bcrypt", function() {
+					var before = ChatStore::forFile( dir & "/before.db" );
+					before.exec( "INSERT INTO users ( id, username, passwordHash, isActive, isAdmin ) VALUES ( 'old', 'root', 'pbkdf2$1$a$b', 1, 1 )" );
+					var fresh = new AccountService( before );
+
+					expect( fresh.hasAdmin() ).toBeFalse();
+					expect( fresh.firstAdmin( "root", { passwordHash : HASH } ) ).toBeTrue();
+					expect( fresh.get( "root" ).id ).toBe( "old" );
+					expect( fresh.signIn( "root", PASSWORD ).username ).toBe( "root" );
+				} );
+
 			} );
 
 		} );

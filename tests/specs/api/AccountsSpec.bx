@@ -6,12 +6,12 @@ class extends="testbox.system.BaseSpec" {
 			beforeEach( function() {
 				variables.dir = createTempDirectory( prefix = "bxagents-accounts-api-" );
 				variables.store = bxagents.models.store.ChatStore::forFile( dir & "/chat.db" );
-				for ( var row in [ [ "ada", 1 ], [ "grace", 0 ] ] ) {
-					store.exec( "INSERT INTO users ( id, username, passwordHash, isActive, isAdmin ) VALUES ( :id, :name, 'x', 1, :admin )", { id : createUUID(), name : row[ 1 ], admin : row[ 2 ] } );
-				}
+				variables.people = new bxagents.models.store.AccountService( store );
+				variables.ada = people.add( username = "ada", secret = { password : "a long password" }, admin = true, mustChange = false );
+				variables.grace = people.add( username = "grace", secret = { password : "a long password" }, mustChange = false );
 				variables.service = new bxagents.models.api.AgentService( new FakeAgent(), store );
-				variables.admin = new bxagents.models.api.Caller( id = "ada", scope = "admin", source = "web" );
-				variables.user = new bxagents.models.api.Caller( id = "grace", source = "web" );
+				variables.admin = bxagents.models.api.Caller::fromAccount( ada.id, "ada", "admin" );
+				variables.user = bxagents.models.api.Caller::fromAccount( grace.id, "grace" );
 			} );
 
 			afterEach( function() {
@@ -20,29 +20,84 @@ class extends="testbox.system.BaseSpec" {
 				}
 			} );
 
-			it( "lists the accounts for an admin", function() {
+			it( "lists the accounts for an admin, without a hash", function() {
 				var listed = service.accounts().list( admin ).data().users;
 
 				expect( listed.map( a => a.username ) ).toBe( [ "ada", "grace" ] );
 				expect( listed[ 1 ].admin ).toBeTrue();
+				expect( jsonSerialize( listed ) ).notToInclude( "$2a$" );
 			} );
 
-			it( "refuses anyone who is not an admin, both to list and to change", function() {
-				expect( service.accounts().list( user ).code() ).toBe( "forbidden" );
-				expect( service.accounts().setAdmin( user, "grace", true ).code() ).toBe( "forbidden" );
+			it( "refuses anyone who is not an admin, for everything", function() {
+				var kept = service.accounts();
+
+				expect( kept.list( user ).code() ).toBe( "forbidden" );
+				expect( kept.add( user, { username : "eve", password : "a long password" } ).code() ).toBe( "forbidden" );
+				expect( kept.update( user, { username : "grace", admin : true } ).code() ).toBe( "forbidden" );
+				expect( kept.setActive( user, { username : "ada", active : false } ).code() ).toBe( "forbidden" );
+				expect( kept.setPassword( user, { username : "ada", password : "another password" } ).code() ).toBe( "forbidden" );
+				expect( kept.unlock( user, { username : "ada" } ).code() ).toBe( "forbidden" );
+				expect( kept.delete( user, { username : "ada" } ).code() ).toBe( "forbidden" );
+				expect( people.list() ).toHaveLength( 2 );
 			} );
 
-			it( "lets an admin make another account an admin", function() {
-				var done = service.accounts().setAdmin( admin, "grace", true );
+			it( "adds, changes, disables and deletes an account", function() {
+				var kept = service.accounts();
+				var made = kept.add( admin, { username : "Bo", password : "a long password", displayName : "Bo Park" } ).data().user;
+				expect( made.username ).toBe( "bo" );
+				// somebody else knows that password, so it is good for one sign-in
+				expect( made.mustChange ).toBeTrue();
 
-				expect( done.succeeded() ).toBeTrue();
-				expect( done.data() ).toBe( { username : "grace", admin : true } );
+				expect( kept.update( admin, { username : "bo", admin : true } ).data().user.admin ).toBeTrue();
+				expect( kept.update( admin, { username : "bo", displayName : "B" } ).data().user.admin ).toBeTrue( "what is not sent stays" );
+				expect( kept.setActive( admin, { username : "bo", active : false } ).data().user.active ).toBeFalse();
+				expect( kept.setActive( admin, { username : "bo", active : true } ).data().user.active ).toBeTrue();
+				expect( kept.setPassword( admin, { username : "grace", password : "another password" } ).data().user.mustChange ).toBeTrue();
+
+				expect( kept.delete( admin, { username : "bo" } ).data().username ).toBe( "bo" );
+				expect( people.list() ).toHaveLength( 2 );
 			} );
 
-			it( "answers conflict for the last admin, not_found for a stranger, bad_request for no name", function() {
-				expect( service.accounts().setAdmin( admin, "ada", false ).code() ).toBe( "conflict" );
-				expect( service.accounts().setAdmin( admin, "nobody", true ).code() ).toBe( "not_found" );
-				expect( service.accounts().setAdmin( admin, " ", true ).code() ).toBe( "bad_request" );
+			it( "says what is wrong with what was sent", function() {
+				var kept = service.accounts();
+
+				expect( kept.add( admin, { username : "grace", password : "a long password" } ).code() ).toBe( "conflict" );
+				expect( kept.add( admin, { username : "eve", password : "short" } ).code() ).toBe( "bad_request" );
+				expect( kept.add( admin, { username : "eve", passwordHash : "nope" } ).code() ).toBe( "bad_request" );
+				expect( kept.add( admin, { username : "eve", password : "a long password", admin : "yes" } ).code() ).toBe( "bad_request" );
+				expect( kept.add( admin, { username : [], password : "a long password" } ).code() ).toBe( "bad_request" );
+				expect( kept.update( admin, { username : "nobody", admin : true } ).code() ).toBe( "not_found" );
+				expect( kept.update( admin, { username : "ada", admin : false } ).code() ).toBe( "conflict", "the last admin stays one" );
+				expect( kept.setActive( admin, { username : "grace" } ).code() ).toBe( "bad_request" );
+			} );
+
+			it( "does not let an admin disable, delete or reset themselves", function() {
+				var kept = service.accounts();
+				people.update( "grace", { admin : true } );
+
+				expect( kept.setActive( admin, { username : "ada", active : false } ).code() ).toBe( "bad_request" );
+				expect( kept.delete( admin, { username : "ADA" } ).code() ).toBe( "bad_request" );
+				expect( kept.setPassword( admin, { username : "ada", password : "another password" } ).reason() ).toInclude( "profile" );
+				expect( people.get( "ada" ).active ).toBeTrue();
+			} );
+
+			it( "lets a person change their own name and password, and refuses a token of theirs", function() {
+				var kept = service.accounts();
+				expect( kept.updateOwn( user, { displayName : "Grace H", admin : true } ).data().user.displayName ).toBe( "Grace H" );
+				expect( kept.own( user ).data().user.admin ).toBeFalse( "nobody makes themselves an admin" );
+				expect( kept.changeOwnPassword( user, { current : "wrong", next : "another password" } ).code() ).toBe( "bad_request" );
+				expect( len( kept.changeOwnPassword( user, { current : "a long password", next : "another password" } ).data().stamp ) ).toBeGT( 10 );
+
+				var token = bxagents.models.api.Caller::fromAccount( grace.id, "grace", "chat", "token" );
+				expect( kept.own( token ).code() ).toBe( "forbidden" );
+				expect( kept.updateOwn( token, { displayName : "x" } ).code() ).toBe( "forbidden" );
+				expect( kept.changeOwnPassword( token, { current : "another password", next : "yet another one" } ).code() ).toBe( "forbidden" );
+				// neither does the shared secret, which is an admin and nobody
+				expect( kept.own( new bxagents.models.api.Caller( id = "admin", scope = "admin" ) ).code() ).toBe( "forbidden" );
+			} );
+
+			it( "has none when the page has no accounts", function() {
+				expect( isNull( new bxagents.models.api.AgentService( new FakeAgent(), store, nullValue(), { accounts : false } ).accounts() ) ).toBeTrue();
 			} );
 
 			it( "has no accounts to manage when the app keeps no database", function() {
@@ -54,10 +109,10 @@ class extends="testbox.system.BaseSpec" {
 				it( "marks the admin routes in the contract", function() {
 					var needs = ( action ) => bxagents.models.api.ApiContract::needsAdmin( action );
 
-					for ( var action in [ "tokens", "revokeToken", "data", "users", "setUserAdmin" ] ) {
+					for ( var action in [ "tokens", "revokeToken", "data", "users", "addUser", "updateUser", "setUserStatus", "setUserPassword", "unlockUser", "deleteUser" ] ) {
 						expect( needs( action ) ).toBeTrue( action & " should be admin only" );
 					}
-					for ( var action in [ "stream", "sessions", "volumes", "notes", "whoami", "commands" ] ) {
+					for ( var action in [ "stream", "sessions", "volumes", "notes", "whoami", "commands", "account", "changePassword", "accountTokens" ] ) {
 						expect( needs( action ) ).toBeFalse( action & " is for any caller" );
 					}
 				} );

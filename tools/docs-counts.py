@@ -7,7 +7,7 @@ commands" or "82 routes" can be checked again after the code moves.
 
 Every count comes from files in this repository, with no build and no runtime needed:
 
-  verbs            a class per verb in models/cli (UserConfig is a helper, not a verb)
+  verbs            a class per verb in models/cli (UserConfig and BaseVerb are not verbs)
   slash commands   the classes in models/chat/commands/builtin (SwitchReport is a helper) plus the two
                    commands the extension system adds (/extensions and /reload, in models/extensions)
   api routes       ApiContract::route( ... ) entries; the two token routes are in the manageTokens block
@@ -62,7 +62,7 @@ def count():
     lessons = re.findall(r"^\s+- course/[\w-]+", (ROOT / "docs" / "data" / "courses.yaml").read_text(), re.M)
 
     return {
-        "verbs": len(classes(BX / "models" / "cli", skip=("UserConfig",))),
+        "verbs": len(classes(BX / "models" / "cli", skip=("UserConfig", "BaseVerb"))),
         "slash commands": len(classes(BX / "models" / "chat" / "commands" / "builtin", skip=("SwitchReport",)))
         + len([p for p in ("ExtensionsCommand.bx", "ReloadCommand.bx") if (BX / "models" / "extensions" / p).exists()]),
         "api routes": total,

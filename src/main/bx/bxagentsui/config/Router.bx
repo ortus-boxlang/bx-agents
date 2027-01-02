@@ -7,10 +7,13 @@ class {
 	 * Declares the routes, the catch-all last so every other route wins.
 	 */
 	function configure() {
-		// what the generated app answers under the same path (see Forward): sign in, sign out, extension files
+		// what is not a page (see Forward): signing in and out, the first admin, a new password, extension files
 		// /login.html reaches here as /login (ColdBox reads the extension as the format): GET is the form, POST its target
-		route( "/login" ).withAction( { GET : "form", POST : "login" } ).toHandler( "Forward" )
-		route( "/logout" ).to( "Forward.logout" )
+		route( "/login" ).withAction( { GET : "loginForm", POST : "login" } ).toHandler( "Forward" )
+		route( "/setup" ).withAction( { GET : "setupForm", POST : "setup" } ).toHandler( "Forward" )
+		route( "/password" ).withAction( { GET : "passwordForm", POST : "password" } ).toHandler( "Forward" )
+		// a GET only shows the form: signing out with a link would let any site do it
+		route( "/logout" ).withAction( { GET : "loginForm", POST : "logout" } ).toHandler( "Forward" )
 		get( "/ext/:extension/:file-regex:(.+)" ).to( "Forward.extension" )
 		route( "/" ).to( "Main.index" )
 		// every partial and magic on one page, in a dev build only (see Main.kit)
@@ -28,8 +31,9 @@ class {
 		route( "/logs/:area-regex:(agent|gateways|routines|heartbeat|api)" ).to( "Logs.index" )
 		route( "/logs" ).to( "Logs.index" )
 		route( "/data" ).to( "Data.index" )
-		route( "/access/:tab-regex:(tokens|people)" ).to( "Access.index" )
 		route( "/access" ).to( "Access.index" )
+		route( "/users" ).to( "Users.index" )
+		route( "/profile" ).to( "Profile.index" )
 		route( "/registry/:tab-regex:(tools|skills|volumes)" ).to( "Registry.index" )
 		route( "/registry" ).to( "Registry.index" )
 		route( "/vault" ).to( "Vault.index" )

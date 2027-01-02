@@ -292,10 +292,13 @@ class extends="testbox.system.BaseSpec" {
 
 				it( "offers token management only to an admin, on a server that allows it", function() {
 					var root = new bxagents.models.api.Caller( id = "root", scope = "admin" );
-					var allowing = new bxagents.models.api.AgentService( agent = agent, store = store, options = { manageTokens : true } );
+					var allowing = new bxagents.models.api.AgentService( agent = agent, store = store, options = { manageTokens : true, accounts : false } );
+					var refusing = new bxagents.models.api.AgentService( agent = agent, store = store, options = { accounts : false } );
 
-					expect( service.about( root ).data().capabilities.tokens ).toBeFalse();
-					expect( isNull( service.tokens() ) ).toBeTrue();
+					expect( refusing.about( root ).data().capabilities.tokens ).toBeFalse();
+					expect( isNull( refusing.tokens() ) ).toBeTrue();
+					// with accounts an admin sees everyone's
+					expect( service.about( root ).data().capabilities.tokens ).toBeTrue();
 					expect( allowing.about( root ).data().capabilities.tokens ).toBeTrue();
 					expect( allowing.about( ada ).data().capabilities.tokens ).toBeFalse();
 					expect( isNull( allowing.tokens() ) ).toBeFalse();

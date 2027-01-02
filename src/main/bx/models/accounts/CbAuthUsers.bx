@@ -1,0 +1,57 @@
+/**
+ * What cbauth asks about users (its IUserService), answered from the accounts. The app's generated `UserService` extends this.
+ *
+ * The session holds the account's id, which cbauth puts there, and the account's stamp, which the sign-in page puts there.
+ * Every request looks both up again, so a disabled account or a new password ends its sessions at the next click.
+ */
+class {
+
+	static {
+		// where the session keeps the stamp
+		STAMP_KEY = "bxagentsStamp"
+	}
+
+	/**
+	 * @username As typed
+	 * @password As typed
+	 *
+	 * @return True when somebody can sign in with these
+	 */
+	boolean function isValidCredentials( required username, required password ) {
+		var account = accounts().signIn( arguments.username, arguments.password )
+		if ( account.isEmpty() ) {
+			return false
+		}
+		// cbauth's own authenticate() signs in right after this, so the session has to know the stamp
+		session[ static.STAMP_KEY ] = account.stamp
+		return true
+	}
+
+	/**
+	 * @username The account
+	 *
+	 * @return The SignedInUser
+	 */
+	any function retrieveUserByUsername( required username ) {
+		return new "models.accounts.SignedInUser@bxagents"( accounts().get( arguments.username ) )
+	}
+
+	/**
+	 * @id The id the session holds
+	 *
+	 * @return The SignedInUser. Throws when the session is no longer good; cbauth then forgets the sign-in
+	 */
+	any function retrieveUserById( required id ) {
+		var account = accounts().ofSession( arguments.id, session[ static.STAMP_KEY ] ?: "" )
+		if ( account.isEmpty() ) {
+			throw( type = "BxAgents.SessionEnded", message = "This sign-in has ended." )
+		}
+		return new "models.accounts.SignedInUser@bxagents"( account )
+	}
+
+	/** @return The AccountService on the app's own database */
+	private any function accounts() {
+		return new "models.store.AccountService@bxagents"( new "models.store.ChatStore@bxagents"( "" ) )
+	}
+
+}

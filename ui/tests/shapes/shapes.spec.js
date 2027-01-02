@@ -80,6 +80,8 @@ for ( const name of [
 			expect( ( await request.get( shape.origin + shape.base + "/nope" ) ).status() ).toBe( 404 );
 			expect( ( await request.get( shape.origin + shape.base + "/a/b/c" ) ).status() ).toBe( 404 );
 			expect( ( await request.get( shape.origin + shape.base + "/login.html" ) ).status() ).toBe( 404 );
+			expect( ( await request.get( shape.origin + shape.base + "/users" ) ).status() ).toBe( 404 );
+			expect( ( await request.get( shape.origin + shape.base + "/profile" ) ).status() ).toBe( 404 );
 		} );
 
 		test( "serves the files of the project's extensions under its path, and the chat draws their slot", async( { page, request } ) => {

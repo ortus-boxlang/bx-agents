@@ -40,8 +40,8 @@ An interceptor with no `@scope` at all defaults to `agent` - the narrower, safer
 choice, since `runtime` scope has effects beyond one app. An `@scope` value that isn't
 `agent` or `runtime` fails the build with a clear error.
 
-You've already seen a **generated** interceptor without writing one yourself - when you list
-`users` on the web chat ([The Web App](15-the-generated-web-chat-ui.md)), its sign-in gate is
+You've already seen a **generated** interceptor without writing one yourself - when you set
+`accounts : true` on the web chat ([The Web App](15-the-generated-web-chat-ui.md)), its sign-in gate is
 registered exactly this way, just written by BxAgents instead of by you.
 
 ## `extensions/` - add to the chat and the served agent

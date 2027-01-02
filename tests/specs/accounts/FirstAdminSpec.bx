@@ -1,0 +1,86 @@
+import bxModules.bxagents.models.accounts.FirstAdmin;
+
+class extends="testbox.system.BaseSpec" {
+
+	function run() {
+		describe( "accounts.FirstAdmin", function() {
+
+			beforeEach( function() {
+				FirstAdmin::forgetCode();
+				variables.dir = createTempDirectory( prefix = "bxagents-first-admin-" );
+				variables.accounts = new bxagents.models.store.AccountService( bxagents.models.store.ChatStore::forFile( dir & "/chat.db" ) );
+				variables.time = { now : 1000000000000 };
+				variables.printed = [];
+				variables.first = new bxModules.bxagents.models.accounts.FirstAdmin( accounts, ( line ) => printed.append( line ), () => time.now );
+			} );
+
+			afterEach( function() {
+				FirstAdmin::forgetCode();
+				directoryDelete( dir, true );
+			} );
+
+			/** @return The code that was printed last */
+			function codeShown() {
+				return printed.filter( ( line ) => reFind( "^\s+[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$", line ) > 0 ).last().trim();
+			}
+
+			it( "makes the configured admin from a bcrypt hash, once", function() {
+				var hash = bxagents.models.accounts.Passwords::hashOf( "a long password" );
+				first.prepare( { username : "Ada", passwordHash : hash }, "/chat" );
+
+				expect( printed ).toBeEmpty();
+				expect( accounts.get( "ada" ).admin ).toBeTrue();
+				expect( accounts.signIn( "ada", "a long password" ) ).notToBeEmpty();
+
+				// a second start changes nothing, whatever the config says by then
+				accounts.setPassword( "ada", { password : "another password" }, false );
+				first.prepare( { username : "ada", passwordHash : hash }, "/chat" );
+				expect( accounts.signIn( "ada", "another password" ) ).notToBeEmpty();
+			} );
+
+			it( "falls back to a setup code when the variable is not set, and never stops the app", function() {
+				first.prepare( { username : "ada", passwordEnvVar : "BXAGENTS_SPEC_UNSET_VARIABLE" }, "/chat" );
+
+				expect( accounts.list() ).toBeEmpty();
+				expect( printed.toList( " " ) ).toInclude( "BXAGENTS_SPEC_UNSET_VARIABLE is not set" );
+				expect( printed.toList( " " ) ).toInclude( "/chat/setup.html" );
+				expect( len( codeShown() ) ).toBe( 14 );
+
+				var broken = new bxModules.bxagents.models.accounts.FirstAdmin( { sweep : () => { throw( message = "no database" ) } }, ( line ) => printed.append( line ) );
+				broken.prepare();
+				expect( printed.last() ).toInclude( "no database" );
+			} );
+
+			it( "takes the code in any case and without its dashes, once", function() {
+				first.offer( "/chat" );
+				var code = codeShown();
+
+				expect( first.setup( "AAAA-AAAA-AAAA", "ada", "a long password" ) ).toBe( "code" );
+				expect( first.setup( "", "ada", "a long password" ) ).toBe( "code" );
+				// what is wrong with the rest does not use the code up
+				expect( first.setup( code, "ada", "short" ) ).toBe( "password" );
+				expect( first.setup( code, "not a name", "a long password" ) ).toBe( "username" );
+				expect( first.setup( lCase( replace( code, "-", "", "all" ) ), "ada", "a long password", "Ada" ) ).toBe( "" );
+
+				var ada = accounts.get( "ada" );
+				expect( ada.admin ).toBeTrue();
+				expect( ada.mustChange ).toBeFalse();
+				expect( first.setup( code, "eve", "a long password" ) ).toBe( "taken" );
+			} );
+
+			it( "keeps one code for half an hour and prints another after that", function() {
+				first.offer( "/chat" );
+				var code = codeShown();
+				first.offer( "/chat" );
+				expect( codeShown() ).toBe( code );
+
+				time.now += 30 * 60 * 1000;
+				expect( first.setup( code, "ada", "a long password" ) ).toBe( "code" );
+				first.offer( "/chat" );
+				expect( codeShown() ).notToBe( code );
+			} );
+
+		} );
+	}
+
+}

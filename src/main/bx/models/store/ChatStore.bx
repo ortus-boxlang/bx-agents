@@ -285,6 +285,32 @@ class {
 					"CREATE TABLE IF NOT EXISTS guard_counts ( day VARCHAR(10) NOT NULL, action VARCHAR(16) NOT NULL, shadow INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL DEFAULT 0, PRIMARY KEY ( day, action, shadow ) )",
 					"CREATE TABLE IF NOT EXISTS guard_samples ( id VARCHAR(64) NOT NULL PRIMARY KEY, at DATETIME NOT NULL, stage VARCHAR(16) NOT NULL, toolName VARCHAR(255) NOT NULL DEFAULT '', content TEXT NOT NULL, expected VARCHAR(16) NOT NULL, markedBy VARCHAR(255) NOT NULL DEFAULT '' )"
 				]
+			},
+			{
+				// accounts that people manage (see models/accounts). `stamp` changes when every session of the account has to end;
+				// lockedUntil and the sign-in failures are epoch milliseconds. A token can belong to an account (owner is its id, blank
+				// for a service token), and its name only has to be new for that owner, so the table is made again without the old
+				// UNIQUE. oauth_records says whose each record is, so a deleted account's sign-ins can be found. deleted_accounts
+				// holds the ids of accounts removed lately, for what a run that was still going wrote afterwards (see AccountPurge).
+				version    : 22,
+				statements : [
+					"ALTER TABLE users ADD COLUMN mustChange INTEGER NOT NULL DEFAULT 0",
+					"ALTER TABLE users ADD COLUMN failedAttempts INTEGER NOT NULL DEFAULT 0",
+					"ALTER TABLE users ADD COLUMN lockedUntil INTEGER NOT NULL DEFAULT 0",
+					"ALTER TABLE users ADD COLUMN stamp VARCHAR(64) NOT NULL DEFAULT ''",
+					"ALTER TABLE users ADD COLUMN lastSignInAt DATETIME",
+					"ALTER TABLE users ADD COLUMN passwordChangedAt DATETIME",
+					"UPDATE OR IGNORE users SET username = LOWER( username )",
+					"CREATE TABLE IF NOT EXISTS sign_in_failures ( id INTEGER PRIMARY KEY AUTOINCREMENT, address VARCHAR(64) NOT NULL, at INTEGER NOT NULL )",
+					"CREATE INDEX IF NOT EXISTS idx_sign_in_failures ON sign_in_failures ( address, at )",
+					"CREATE TABLE IF NOT EXISTS deleted_accounts ( id VARCHAR(64) NOT NULL PRIMARY KEY, at INTEGER NOT NULL )",
+					"CREATE TABLE tokens_by_owner ( id VARCHAR(64) NOT NULL PRIMARY KEY, owner VARCHAR(64) NOT NULL DEFAULT '', name VARCHAR(64) NOT NULL, tokenHash VARCHAR(128) NOT NULL, scope VARCHAR(16) NOT NULL DEFAULT 'chat', createdAt DATETIME, lastUsedAt DATETIME, expiresAt DATETIME, revokedAt DATETIME, UNIQUE ( owner, name ) )",
+					"INSERT INTO tokens_by_owner ( id, name, tokenHash, scope, createdAt, lastUsedAt, expiresAt, revokedAt ) SELECT id, name, tokenHash, scope, createdAt, lastUsedAt, expiresAt, revokedAt FROM tokens",
+					"DROP TABLE tokens",
+					"ALTER TABLE tokens_by_owner RENAME TO tokens",
+					"CREATE INDEX IF NOT EXISTS idx_tokens_hash ON tokens ( tokenHash )",
+					"ALTER TABLE oauth_records ADD COLUMN owner VARCHAR(255) NOT NULL DEFAULT ''"
+				]
 			}
 		]
 	}

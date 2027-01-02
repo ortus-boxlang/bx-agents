@@ -106,7 +106,7 @@ class extends="BaseVerb" {
 		var name = requiredOption( "name", "BxAgents.MissingVaultOption", "`vault remove` needs --name=<SECRET_NAME>" )
 		var target = targetOf()
 		if ( !isOptionSet( "yes" ) ) {
-			var prompter = openPrompter()
+			var prompter = openPrompter( "vault" )
 			var sure = prompter.confirm( "Remove the #target.scope# secret #name#?", "Anything that uses it will stop working.", false )
 			prompter.close()
 			if ( !sure ) {
@@ -171,14 +171,6 @@ class extends="BaseVerb" {
 		return new "models.vault.VaultWiring@bxagents"().service( file )
 	}
 
-	/**
-	 * The terminal, or the prompter a test hands in.
-	 */
-	private any function openPrompter() {
-		var given = option( "prompter", "" )
-		return isObject( given ) ? given : new "models.wizard.prompters.PrompterFactory@bxagents"().create( variables.options, "vault" )
-	}
-
 	private string function listText( required array rows ) {
 		if ( !arguments.rows.len() ) {
 			return "No secrets yet. Add one with `bxAgents vault add --name=GMAIL_TOKEN`."
@@ -224,7 +216,7 @@ class extends="BaseVerb" {
 			}
 			return text
 		}
-		var prompter = openPrompter()
+		var prompter = openPrompter( "vault" )
 		var typed = prompter.text( arguments.title, "It is hidden as you type and is never shown again.", "", true, "A secret needs a value." )
 		prompter.close()
 		return typed

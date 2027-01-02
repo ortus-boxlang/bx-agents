@@ -30,7 +30,7 @@ Es una interfaz de pantalla completa en el verde azulado del logo de BxAgents. L
 | Memoria | En memoria o guardada en disco | `memory` y `checkpointer` |
 | Servidores MCP | GitHub, Stripe, Notion, Atlassian, Cloudflare, Supabase, Git | Entradas [`mcpServers`](../conventions/mcp.md#consumir-servidores-remotos) y marcadores de token |
 | Canales | Chat web, API HTTP, Telegram, Slack, Discord, WhatsApp, Teams, SMS, GitHub, Email, Signal | Un archivo `gateways/*.bx` y los marcadores que necesita |
-| Acceso web | Abierto, una clave compartida o usuarios con contraseña | `apiKeyEnvVar` o `users` en la entrada del chat web |
+| Acceso web | Abierto, una clave compartida o cuentas con un primer admin | `apiKeyEnvVar`, o `accounts` y `seedAdmin`, en la entrada del chat web |
 | Protección | Marcar, bloquear o ignorar entradas sospechosas | Un bloque [`security`](../conventions/agent-yaml.md#ajustes) |
 | Despliegue | Docker, DigitalOcean, SSH, SFTP, FTP, una carpeta local, o más tarde | `deploy/<destino>.json` |
 | Revisión | Un resumen de cada respuesta y el comando de una línea que la repite. Elige **Create the project**, **Start over** o **Cancel** | Nada hasta que crees |
@@ -58,7 +58,7 @@ El asistente nunca te pide escribir un secreto que luego guarde.
 
 - **Claves de API y tokens** van en `.env` como marcadores vacíos, cada uno bajo un comentario que dice dónde obtenerlo. Los archivos que los usan contienen solo el **nombre** de la variable.
 - Una **clave de acceso web** se genera por ti (un valor aleatorio de 64 caracteres) y se escribe en `.env`, porque protege algo que estás por ejecutar.
-- Una **contraseña del chat web** se convierte en hash con el mismo PBKDF2 que `bxAgents hash-password`; solo el hash llega a `gateways/webui.bx` y es seguro versionarlo.
+- La **contraseña del primer admin** se convierte en hash con bcrypt, como hace `bxAgents bcrypt`; solo el hash llega a `gateways/webui.bx` y es seguro versionarlo.
 
 `.env` está en el `.gitignore` con el que se crea el proyecto.
 
@@ -107,7 +107,7 @@ bxAgents new support-bot --name=support-bot --model=claude --with=time,fetch,sea
 | `--memory` | `cache` o `file` |
 | `--mcp` | ids de servidores MCP (una lista) |
 | `--channels` | `web`, `api`, o ids de canales (una lista) |
-| `--web-auth` | `open` o `key`. Los usuarios necesitan contraseñas, así que salen del asistente o de `gateways/webui.bx` |
+| `--web-auth` | `open`, `key` o `accounts`. Con `accounts` y sin asistente, el primer admin se crea con `bxAgents users add --admin` o en la página de configuración |
 | `--guard` | `off`, `flag` o `block` |
 | `--deploy` | `docker`, `digitalocean`, `ssh`, `sftp`, `ftp`, `local`, con `--registry=ghcr:owner/name` (o `dockerhub:`, `docr:`), `--app`, `--region`, `--host`, `--user`, `--remote-path`, `--destination` según el destino |
 

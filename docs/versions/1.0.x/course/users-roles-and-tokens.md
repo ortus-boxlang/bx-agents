@@ -21,41 +21,40 @@ CI) send an access **token**.
 
 | | Open (so far) | With accounts and tokens |
 |---|---|---|
-| Who the caller is | `local`, always | The signed-in account, or the token's name |
+| Who the caller is | `local`, always | The signed-in account, or `token:` and the token's name |
 | Conversations and notes | One shared set | Each person's own |
 | The agent API | Anyone who can reach the port | A sign-in cookie or an `x-bxagents-token` header, else `401` |
 | Admin pages and routes | Everyone | Admins only (`403` to the rest) |
 
 There are two roles. A **member** talks to the agent and sees only their own conversations, notes and preferences. An
-**admin** can also do what the operator of the app does: see everyone's conversations, manage access tokens, change
+**admin** can also do what the operator of the app does: add and remove people, see everyone's conversations, manage access tokens, change
 the agent's own notes and the secrets, see where the agent keeps its data. The terminal on the server and an admin
 token are admins too.
 
 ## 1. Two accounts
 
-Accounts are written in the web gateway. A password is never written in the file: an account names the *environment
-variable* that holds it (or carries an already-hashed value; `bxAgents hash-password` makes one). Replace the gateway
-file from [The Web App](15-the-generated-web-chat-ui.md) with this one:
+`accounts : true` in the web gateway turns them on. The accounts themselves are in the agent's database, where the web
+app and the terminal both manage them. Only the **first admin** is named here, so there is somebody to let in: `seedAdmin`
+is used at start-up while there is no admin, and never again. Its password is not in the file either, only the name of the
+*environment variable* that holds it (or a bcrypt hash, which `bxAgents bcrypt` makes). Replace the gateway file from [The Web App](15-the-generated-web-chat-ui.md) with this one:
 
 ```javascript title="acme-support/gateways/web.bx"
 class {
 
 	function configure() {
 		return {
-			exposes : "webui",
-			path    : "/chat",
-			users   : [
-				{ username : "ada", passwordEnvVar : "ACME_ADA_PASSWORD", displayName : "Ada Lovelace", admin : true },
-				{ username : "bo",  passwordEnvVar : "ACME_BO_PASSWORD",  displayName : "Bo Park" }
-			]
+			exposes   : "webui",
+			path      : "/chat",
+			accounts  : true,
+			seedAdmin : { username : "ada", passwordEnvVar : "ACME_ADA_PASSWORD", displayName : "Ada Lovelace" }
 		};
 	}
 
 }
 ```
 
-An account whose variable is not set is skipped, with a warning in the `webui-auth` log: it fails closed on purpose,
-because an account with an empty password would be far worse than none.
+Without a `seedAdmin`, or when its variable is not set, nobody is made. The page then asks for a setup code that the
+server prints in its terminal, so only whoever runs it can make the first admin.
 
 ## 2. Tokens for programs
 
@@ -71,8 +70,8 @@ agentApi:
   manageTokens: true
 ```
 
-Rebuild and serve it (Terminal 3), after stopping the old server. The two `export` lines give the accounts their
-passwords for this run only; use your own words for a real deployment:
+Rebuild and serve it (Terminal 3), after stopping the old server. The `export` line gives the
+first admin a password (at least 12 characters); use your own for a real deployment:
 
 ```bash title="Terminal 2"
 cd ~/bxagents-course/acme-support
@@ -86,27 +85,31 @@ Build succeeded: <anything>/acme-support/.build/app
 <!-- course: background name=serve ready-url=http://127.0.0.1:8791/chat/login.html -->
 ```bash title="Terminal 3"
 cd ~/bxagents-course/acme-support
-export ACME_ADA_PASSWORD=ada-demo-pw ACME_BO_PASSWORD=bo-demo-pw
+export ACME_ADA_PASSWORD=ada-demo-password
 bxAgents serve --port=8791
 ```
 
-The agent API has stopped being open. A call with no credentials is refused, and the accounts exist:
+The agent API has stopped being open, and a call with no credentials is refused. Ada exists. Add Bo, as a member. You
+would leave `--passwordHash` out and type a password, hidden; the hash here (of `bo-demo-password`) saves the typing:
 
 ```bash title="Terminal 2"
 B=http://127.0.0.1:8791/__bxagents
 curl -s -o /dev/null -w '%{http_code}\n' $B/whoami
+bxAgents users add --name=bo --displayName="Bo Park" --passwordHash='$2a$12$3sTs9/OZvVjs6UDlwVTG3u3OZuPnSVeB8s5g0tAvhVuM7fEbhJYQi'
 bxAgents users list
 ```
 
 ```text title="You see"
 401
-USERNAME<anything>ROLE<anything>STATUS<anything>NAME
+...
+USERNAME<anything>ROLE<anything>STATUS<anything>LAST SIGN-IN<anything>NAME
 ada<anything>admin<anything>active<anything>Ada Lovelace
-bo<anything>member<anything>active<anything>Bo Park
+bo<anything>member<anything>new password<anything>Bo Park
 ```
 
-`admin: true` in the file made `ada` an admin when her account was created. After that the database keeps the flag,
-and `bxAgents users admin --name=bo` or `users member --name=bo` changes it (the last admin cannot be demoted).
+`new password` means Bo has to pick a password of their own at the first sign-in, because somebody else knows this one.
+The running server needed no restart. `bxAgents users update --name=bo --admin` would make Bo an admin, and the last admin
+can never be demoted, disabled or deleted.
 
 Now make a token. It is printed **once**, and only a hash is stored:
 
@@ -140,8 +143,8 @@ echo
 ```
 
 ```text title="You see"
-{<anything>"scope":"admin"<anything>"id":"desk"<anything>}
-{<anything>"scope":"chat"<anything>"id":"phone"<anything>}
+{<anything>"scope":"admin"<anything>"id":"token:desk"<anything>}
+{<anything>"scope":"chat"<anything>"id":"token:phone"<anything>}
 403 200
 ```
 
@@ -178,37 +181,41 @@ bxAgents chat --connect=http://127.0.0.1:8791 --token=<the token>
 
 ## 3. Sign in as a person
 
-Open `http://127.0.0.1:8791/chat` in a browser. You are sent to the sign-in form. Sign in as `bo` with `bo-demo-pw`:
-the chat works, the menu has the Main group only, and an address under the Admin group answers `403`. Sign out (the
-header) and sign in as `ada`: the **Admin** group appears, and the **Access** page lists the tokens you made (a
-**Tokens** tab, because `manageTokens` is on) and the accounts (**People**).
+Open `http://127.0.0.1:8791/chat` in a browser. You are sent to the sign-in form. Sign in as `bo` with `bo-demo-password`:
+the page asks for a new password first. Then the chat works, the menu has the Main group only, and an address under the
+Admin group answers `403`. Sign out (the header) and sign in as `ada` with `ada-demo-password`: the **Admin** group
+appears. **Users** is where people are added, disabled and deleted, and **Access** lists the tokens you made.
 
-![Sign in with the accounts declared in users](../assets/webui/login.png)
+![The sign-in form](../assets/webui/login.png)
 
-![The Access page: the token list and the form that makes a token](../assets/webui/webui-access.png)
+![The Users page: each person with their role, status and last sign-in](../assets/webui/webui-users.png)
+
+Your name in the header opens **My profile**: your password, and tokens that act as **you**. They need no setting, end
+after 90 days and never outrank you, so Bo can use the terminal chat from a laptop and find the same conversations there.
 
 A conversation `bo` starts is invisible to `ada`'s own list (an admin can switch to **Everyone**), and `bo`'s notes are
 `bo`'s. A run that stops for an [approval](approvals.md) belongs to whoever started it: `ada` cannot approve `bo`'s
-pending routine from her own session.
+pending routine from their own session.
 
 ## What to remember
 
-- **Passwords are never in the file**, only the name of a variable or a hash. A password in a command line stays in
-  your shell history, which is why `bxAgents hash-password --password=...` is for throwaway passwords or a hash you
-  paste once.
-- **Accounts close the API too.** With `users`, `/__bxagents` needs the sign-in cookie or a token, whatever `agentApi`
+- **Passwords are never in the file**, only the name of a variable or a bcrypt hash. They are not in a command line
+  either, where your shell history would keep them: `users add`, `users password` and `bcrypt` ask for them, hidden.
+- **Accounts close the API too.** With `accounts : true`, `/__bxagents` needs the sign-in cookie or a token, whatever `agentApi`
   says. The rest of the course therefore sends a token when it calls the API.
 - **Tokens are secrets.** Shown once, kept as a hash, revocable, optionally expiring. `agentApi.tokenEnvVar` adds one
   shared secret that acts as an admin, for a deployment you manage through an environment variable.
-- **It is a fixed roster.** No self-registration, no password reset and no roles beyond admin and member; for your
-  own identity system see [the web app reference](../conventions/web-ui.md#what-this-is-not).
+- **An admin lets people in.** No self-registration and no reset by email: an admin sets a new password, and the person
+  replaces it. [What this is not](../conventions/web-ui.md#what-this-is-not) has the rest.
+- **Deleting is for good.** The person's conversations, notes, routines, secrets and tokens go with the account. Backups
+  made before still have them.
 
 ## Checkpoint
 
-`gateways/web.bx` has the two accounts and `Agent.yml` ends with the `agentApi` block. The tokens are in your data
-home. `kit/resume.sh users-roles-and-tokens` restores the project files; rebuild after.
+`gateways/web.bx` has `accounts : true` with Ada as the first admin, and `Agent.yml` ends with the `agentApi` block. The accounts and tokens are in
+your data home. `kit/resume.sh users-roles-and-tokens` restores the project files; rebuild after.
 
-Full reference: [Users and sign-in](../conventions/web-ui.md#users-and-sign-in), [access tokens](../conventions/agent-bx.md#access-tokens-for-a-deployed-agent)
-and [`token`](../cli-reference.md#token), [`users`](../cli-reference.md#users) and [`hash-password`](../cli-reference.md#hash-password).
+Full reference: [Accounts](../conventions/web-ui.md#accounts), [access tokens](../conventions/agent-bx.md#access-tokens-for-a-deployed-agent)
+and [`token`](../cli-reference.md#token), [`users`](../cli-reference.md#users) and [`bcrypt`](../cli-reference.md#bcrypt).
 
 Next: [Secrets the Agent May Use](the-vault.md)

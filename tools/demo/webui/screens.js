@@ -27,7 +27,7 @@ const sleep = ms => new Promise( r => setTimeout( r, ms ) );
 	const signIn = await browser.newPage();
 	await signIn.goto( app + "/login" );
 	await signIn.fill( "input[name=username]", "ada" );
-	await signIn.fill( "input[name=password]", "demo-pass" );
+	await signIn.fill( "input[name=password]", "demo-password" );
 	await Promise.all( [ signIn.waitForNavigation(), signIn.click( "button[type=submit]" ) ] );
 	const state = await signIn.context().storageState();
 	const api = ( route, body ) => signIn.evaluate( async ( [ route, body ] ) => {
@@ -325,13 +325,18 @@ const sleep = ms => new Promise( r => setTimeout( r, ms ) );
 		},
 		async "webui/webui-access"() {
 			const p = await open();
-			await goto( p, "/access/tokens" );
+			await goto( p, "/access" );
 			await save( p, "webui/webui-access" );
 		},
-		async "webui/webui-access-people"() {
+		async "webui/webui-users"() {
 			const p = await open();
-			await goto( p, "/access/people" );
-			await save( p, "webui/webui-access-people" );
+			await goto( p, "/users" );
+			await save( p, "webui/webui-users" );
+		},
+		async "webui/webui-profile"() {
+			const p = await open();
+			await goto( p, "/profile" );
+			await save( p, "webui/webui-profile" );
 		},
 		async "webui/webui-data"() {
 			const p = await open();

@@ -84,7 +84,7 @@ class {
 	private function service() {
 		// once per request: the probe for the shared database is a query
 		if ( !request.keyExists( "bxagentsService" ) ) {
-			request[ "bxagentsService" ] = new "models.api.AgentService@bxagents"( agent(), sharedStore(), offered(), { manageTokens : manageTokens(), embeds : embedsOn(), data : appData(), connections : connectionService(), gateways : gatewayInfo(), routines : jsonDeserialize( "__ROUTINES__" ), connectors : jsonDeserialize( "__CONNECTORS__" ), apiPath : apiPath(), served : accessMode() != "open" } )
+			request[ "bxagentsService" ] = new "models.api.AgentService@bxagents"( agent(), sharedStore(), offered(), { manageTokens : manageTokens(), accounts : "__ACCOUNTS__" == "true", embeds : embedsOn(), data : appData(), connections : connectionService(), gateways : gatewayInfo(), routines : jsonDeserialize( "__ROUTINES__" ), connectors : jsonDeserialize( "__CONNECTORS__" ), apiPath : apiPath(), served : accessMode() != "open" } )
 		}
 		return request.bxagentsService
 	}
@@ -1156,37 +1156,188 @@ class {
 	}
 
 	/**
-	 * The sign-in accounts and whether each is an admin, as { users : [ { username, displayName, admin, active } ] }. Admin only.
+	 * The accounts of the web page. Admin only.
+	 *
+	 * @event The request context
+	 * @rc The request collection
+	 * @prc The private request collection
 	 */
 	function users( event, rc, prc ) {
-		if ( refused( event ) ) {
-			return
-		}
-		var accounts = service().accounts()
-		answer( event, isNull( accounts ) ? failed( "not_found", "This server keeps no accounts" ) : accounts.list( callerOf( event ) ) )
+		accountAction( event, ( kept, who ) => kept.list( who ) )
 	}
 
 	/**
-	 * Makes an account an admin or takes that away. Admin only.
+	 * Makes an account. Admin only. Body: { username, password or passwordHash, displayName?, admin? }
 	 *
-	 * Body: { username, admin }
+	 * @event The request context
+	 * @rc The request collection
+	 * @prc The private request collection
 	 */
-	function setUserAdmin( event, rc, prc ) {
-		if ( refused( event ) ) {
+	function addUser( event, rc, prc ) {
+		accountAction( event, ( kept, who ) => kept.add( who, bodyOf( event ) ) )
+	}
+
+	/**
+	 * Changes an account. Admin only. Body: { username, displayName?, admin? }
+	 *
+	 * @event The request context
+	 * @rc The request collection
+	 * @prc The private request collection
+	 */
+	function updateUser( event, rc, prc ) {
+		accountAction( event, ( kept, who ) => kept.update( who, bodyOf( event ) ) )
+	}
+
+	/**
+	 * Disables or enables an account. Admin only. Body: { username, active }
+	 *
+	 * @event The request context
+	 * @rc The request collection
+	 * @prc The private request collection
+	 */
+	function setUserStatus( event, rc, prc ) {
+		accountAction( event, ( kept, who ) => kept.setActive( who, bodyOf( event ) ) )
+	}
+
+	/**
+	 * Sets a password the person has to replace. Admin only. Body: { username, password or passwordHash }
+	 *
+	 * @event The request context
+	 * @rc The request collection
+	 * @prc The private request collection
+	 */
+	function setUserPassword( event, rc, prc ) {
+		accountAction( event, ( kept, who ) => kept.setPassword( who, bodyOf( event ) ) )
+	}
+
+	/**
+	 * Ends the wait after too many wrong passwords. Admin only. Body: { username }
+	 *
+	 * @event The request context
+	 * @rc The request collection
+	 * @prc The private request collection
+	 */
+	function unlockUser( event, rc, prc ) {
+		accountAction( event, ( kept, who ) => kept.unlock( who, bodyOf( event ) ) )
+	}
+
+	/**
+	 * Deletes an account and everything that is its own. Admin only. Body: { username }
+	 *
+	 * @event The request context
+	 * @rc The request collection
+	 * @prc The private request collection
+	 */
+	function deleteUser( event, rc, prc ) {
+		accountAction( event, ( kept, who ) => kept.delete( who, bodyOf( event ) ) )
+	}
+
+	/**
+	 * The account of the person who is signed in.
+	 *
+	 * @event The request context
+	 * @rc The request collection
+	 * @prc The private request collection
+	 */
+	function account( event, rc, prc ) {
+		accountAction( event, ( kept, who ) => kept.own( who ) )
+	}
+
+	/**
+	 * Changes the name shown for the person who is signed in. Body: { displayName }
+	 *
+	 * @event The request context
+	 * @rc The request collection
+	 * @prc The private request collection
+	 */
+	function updateAccount( event, rc, prc ) {
+		accountAction( event, ( kept, who ) => kept.updateOwn( who, bodyOf( event ) ) )
+	}
+
+	/**
+	 * Changes the password of the person who is signed in. Body: { current, next }
+	 *
+	 * @event The request context
+	 * @rc The request collection
+	 * @prc The private request collection
+	 */
+	function changePassword( event, rc, prc ) {
+		accountAction( event, ( kept, who ) => {
+			var changed = kept.changeOwnPassword( who, bodyOf( event ) )
+			if ( !changed.succeeded() ) {
+				return changed
+			}
+			// the new password ended every session of theirs; this one goes on
+			new "models.accounts.WebSignIn@bxagents"( event ).keepSession( changed.data().stamp )
+			return new "models.api.Outcome@bxagents"( ok = true, data = { "changed" : true } )
+		} )
+	}
+
+	/**
+	 * The tokens of the person who is signed in: GET lists them, POST makes one. Body of POST: { name, scope?, expires? }
+	 *
+	 * @event The request context
+	 * @rc The request collection
+	 * @prc The private request collection
+	 */
+	function accountTokens( event, rc, prc ) {
+		tokenAction( event, ( kept, who ) => {
+			if ( event.getHTTPMethod() != "POST" ) {
+				return kept.listOwn( who )
+			}
+			var body = bodyOf( event )
+			return kept.createOwn( who, toString( body.name ?: "" ), toString( body.scope ?: "chat" ), toString( body.expires ?: "" ) )
+		} )
+	}
+
+	/**
+	 * Stops a token of the person who is signed in. Body: { name }
+	 *
+	 * @event The request context
+	 * @rc The request collection
+	 * @prc The private request collection
+	 */
+	function revokeAccountToken( event, rc, prc ) {
+		tokenAction( event, ( kept, who ) => kept.revokeOwn( who, toString( bodyOf( event ).name ?: "" ) ) )
+	}
+
+	/**
+	 * Stops every token of the person who is signed in.
+	 *
+	 * @event The request context
+	 * @rc The request collection
+	 * @prc The private request collection
+	 */
+	function revokeAccountTokens( event, rc, prc ) {
+		tokenAction( event, ( kept, who ) => kept.revokeAllOwn( who ) )
+	}
+
+	/**
+	 * Runs one action on the accounts, or answers that there are none.
+	 *
+	 * @event The request context
+	 * @call A function( accounts, caller ) that answers an Outcome
+	 */
+	private void function accountAction( required any event, required function call ) {
+		if ( refused( arguments.event ) ) {
 			return
 		}
-		var accounts = service().accounts()
-		if ( isNull( accounts ) ) {
-			answer( event, failed( "not_found", "This server keeps no accounts" ) )
+		var kept = service().accounts()
+		answer( arguments.event, isNull( kept ) ? failed( "not_found", "This server keeps no accounts" ) : arguments.call( kept, callerOf( arguments.event ) ) )
+	}
+
+	/**
+	 * Runs one action on the access tokens, or answers that the server does not manage them here.
+	 *
+	 * @event The request context
+	 * @call A function( tokens, caller ) that answers an Outcome
+	 */
+	private void function tokenAction( required any event, required function call ) {
+		if ( refused( arguments.event ) ) {
 			return
 		}
-		var body = event.getHTTPContent( json : true )
-		var admin = isStruct( body ) ? ( body.admin ?: "" ) : ""
-		if ( !isBoolean( admin ) ) {
-			answer( event, failed( "bad_request", "admin must be true or false" ) )
-			return
-		}
-		answer( event, accounts.setAdmin( callerOf( event ), isStruct( body ) ? toString( body.username ?: "" ) : "", admin ) )
+		var kept = service().tokens()
+		answer( arguments.event, isNull( kept ) ? failed( "not_found", "This server does not manage tokens over the API" ) : arguments.call( kept, callerOf( arguments.event ) ) )
 	}
 
 	/**
@@ -1604,41 +1755,33 @@ class {
 	}
 
 	/**
-	 * Access tokens, for an admin, when the server's config allows it (agentApi.manageTokens): GET lists them (never a
-	 * secret), POST makes one and answers with its secret, this once.
+	 * Every access token, for an admin: GET lists them (never a secret), POST makes a service token where the server's config
+	 * allows it (agentApi.manageTokens) and answers with its secret, this once. Body of POST: { name, scope?, expires? }
 	 *
-	 * Body of POST: { name, scope?, expires? }
+	 * @event The request context
+	 * @rc The request collection
+	 * @prc The private request collection
 	 */
 	function tokens( event, rc, prc ) {
-		if ( refused( event ) ) {
-			return
-		}
-		var kept = service().tokens()
-		if ( isNull( kept ) ) {
-			answer( event, failed( "not_found", "This server does not manage tokens over the API" ) )
-			return
-		}
-		if ( event.getHTTPMethod() == "POST" ) {
-			var body = event.getHTTPContent( json : true )
-			answer( event, kept.create( callerOf( event ), body.name ?: "", body.scope ?: "chat", body.expires ?: "" ) )
-			return
-		}
-		answer( event, kept.list( callerOf( event ) ) )
+		tokenAction( event, ( kept, who ) => {
+			if ( event.getHTTPMethod() != "POST" ) {
+				return kept.list( who )
+			}
+			var body = bodyOf( event )
+			return kept.create( who, toString( body.name ?: "" ), toString( body.scope ?: "chat" ), toString( body.expires ?: "" ) )
+		} )
 	}
 
 	/**
-	 * Stops a token working. Body: { name }
+	 * Stops a token working. Body: { name, owner? }, the username of whose it is
+	 *
+	 * @event The request context
+	 * @rc The request collection
+	 * @prc The private request collection
 	 */
 	function revokeToken( event, rc, prc ) {
-		if ( refused( event ) ) {
-			return
-		}
-		var kept = service().tokens()
-		if ( isNull( kept ) ) {
-			answer( event, failed( "not_found", "This server does not manage tokens over the API" ) )
-			return
-		}
-		answer( event, kept.revoke( callerOf( event ), event.getHTTPContent( json : true ).name ?: "" ) )
+		var body = bodyOf( event )
+		tokenAction( event, ( kept, who ) => kept.revoke( who, toString( body.name ?: "" ), toString( body.owner ?: "" ) ) )
 	}
 
 	/**

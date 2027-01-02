@@ -54,7 +54,7 @@ Agent notes (acme-support): 0 of 2200 characters, 0 notes
 ```
 
 `local` is who you are on your own machine: the terminal and an open server both call the person `local`. Once
-there are tokens or accounts ([Who Is Allowed](users-roles-and-tokens.md)), the person is the token's name or the
+there are tokens or accounts ([Who Is Allowed](users-roles-and-tokens.md)), the person is `token:` and the token's name, or the
 account.
 
 ## 2. Add notes yourself

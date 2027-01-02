@@ -28,7 +28,7 @@ const topics = [
 	const browser = await chromium.launch();
 	const p = await ( await browser.newContext() ).newPage();
 	await p.goto( base + "/chat/login" );
-	await p.fill( "input[name=username]", "ada" ); await p.fill( "input[name=password]", "demo-pass" );
+	await p.fill( "input[name=username]", "ada" ); await p.fill( "input[name=password]", "demo-password" );
 	await Promise.all( [ p.waitForNavigation().catch( () => {} ), p.click( "button[type=submit]" ) ] );
 	await p.waitForTimeout( 1500 );
 	const api = ( path, body ) => p.evaluate( async ( [ path, body ] ) => {

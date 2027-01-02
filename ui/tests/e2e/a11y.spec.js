@@ -21,6 +21,7 @@ const PAGES = [
 	"embeds",
 	"embeds/new",
 	"logs",
+	"users",
 	"access",
 	"data"
 ];
@@ -32,7 +33,8 @@ const MEMBER_PAGES = [
 	"connectors",
 	"memory",
 	"vault",
-	"settings"
+	"settings",
+	"profile"
 ];
 const TAGS = [
 	"wcag2a",

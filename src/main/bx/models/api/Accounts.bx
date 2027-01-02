@@ -1,6 +1,9 @@
 /**
- * The sign-in accounts, over the API: who they are and whether each is an admin, for an admin caller. An admin may
- * change the flag of any account; the last admin cannot be demoted.
+ * The accounts of the web page, over the API. An admin lists them, adds them, changes them, sets a new password, unlocks,
+ * disables and deletes them; a person who is signed in changes their own name and password.
+ *
+ * An admin never learns a password: the one they set has to be replaced at the next sign-in. Nobody can disable, delete or
+ * reset themselves here, where a slip would lock them out, and the last admin stays one.
  *
  * Every answer is an Outcome.
  */
@@ -8,57 +11,280 @@ import bxModules.bxagents.models.api.Outcome;
 
 class {
 
+	static {
+		// what an AccountService throws, and the code of the answer
+		CODES = {
+			"BxAgents.NoSuchAccount"       : "not_found",
+			"BxAgents.AccountExists"       : "conflict",
+			"BxAgents.LastAdmin"           : "conflict",
+			"BxAgents.InvalidUsername"     : "bad_request",
+			"BxAgents.InvalidAccount"      : "bad_request",
+			"BxAgents.InvalidPassword"     : "bad_request",
+			"BxAgents.InvalidPasswordHash" : "bad_request",
+			"BxAgents.WrongPassword"       : "bad_request"
+		}
+	}
+
 	/**
 	 * @service An AccountService
+	 * @purge An AccountPurge that knows the running agent's memories and the data home; without one only the database is cleaned
 	 */
-	function init( required any service ) {
+	function init( required any service, any purge ) {
 		variables.service = arguments.service
+		variables.purge = arguments.purge ?: nullValue()
 		return this
 	}
 
+	// ----------------------------------------------------------------------------------
+	// For an admin
+	// ----------------------------------------------------------------------------------
+
 	/**
 	 * @caller The Caller; it must be an admin
 	 *
-	 * @return An Outcome: { users : [ { username, displayName, admin, active } ] }
+	 * @return An Outcome: { users : [ account ] }, each { id, username, displayName, admin, active, locked, mustChange, canSignIn, lastSignInAt, createdAt }
 	 */
 	any function list( required any caller ) {
-		var refused = adminOnly( arguments.caller )
-		return isNull( refused ) ? Outcome::done( { "users" : variables.service.list() } ) : refused
+		return asAdmin( arguments.caller, () => { "users" : variables.service.list() } )
 	}
 
 	/**
 	 * @caller The Caller; it must be an admin
-	 * @username The account
-	 * @admin True to make it an admin, false to take that away
+	 * @user { username, password or passwordHash, displayName?, admin? }
 	 *
-	 * @return An Outcome: { username, admin }, or bad_request, not_found, conflict (the last admin) or forbidden
+	 * @return An Outcome: { user }
 	 */
-	any function setAdmin( required any caller, required string username, required boolean admin ) {
-		var refused = adminOnly( arguments.caller )
-		if ( !isNull( refused ) ) {
-			return refused
-		}
-		if ( !len( trim( arguments.username ) ) ) {
-			return Outcome::failed( "bad_request", "username is required" )
-		}
+	any function add( required any caller, required struct user ) {
+		var wanted = arguments.user
+		var who = arguments.caller
+		return asAdmin( who, () => { "user" : variables.service.add(
+			username    = text( wanted, "username" ),
+			secret      = secretOf( wanted ),
+			displayName = text( wanted, "displayName" ),
+			admin       = yes( wanted, "admin" ),
+			actor       = who.id()
+		) } )
+	}
+
+	/**
+	 * @caller The Caller; it must be an admin
+	 * @user { username, displayName?, admin? }: what is not sent stays
+	 *
+	 * @return An Outcome: { user }
+	 */
+	any function update( required any caller, required struct user ) {
+		var wanted = arguments.user
+		var who = arguments.caller
+		return asAdmin( who, () => {
+			var changes = {}
+			if ( wanted.keyExists( "displayName" ) ) {
+				changes[ "displayName" ] = text( wanted, "displayName" )
+			}
+			if ( wanted.keyExists( "admin" ) ) {
+				changes[ "admin" ] = yes( wanted, "admin" )
+			}
+			return { "user" : variables.service.update( text( wanted, "username" ), changes, who.id() ) }
+		} )
+	}
+
+	/**
+	 * @caller The Caller; it must be an admin
+	 * @user { username, active }
+	 *
+	 * @return An Outcome: { user }
+	 */
+	any function setActive( required any caller, required struct user ) {
+		var wanted = arguments.user
+		var who = arguments.caller
+		return asAdmin( who, () => {
+			if ( !wanted.keyExists( "active" ) ) {
+				throw( type = "BxAgents.InvalidAccount", message = "active is required, true or false" )
+			}
+			var active = yes( wanted, "active" )
+			if ( !active ) {
+				notYourself( who, wanted, "disable" )
+			}
+			return { "user" : variables.service.setActive( text( wanted, "username" ), active, who.id() ) }
+		} )
+	}
+
+	/**
+	 * Sets a new password, which the person has to replace when they next sign in.
+	 *
+	 * @caller The Caller; it must be an admin
+	 * @user { username, password or passwordHash }
+	 *
+	 * @return An Outcome: { user }
+	 */
+	any function setPassword( required any caller, required struct user ) {
+		var wanted = arguments.user
+		var who = arguments.caller
+		return asAdmin( who, () => {
+			notYourself( who, wanted, "reset" )
+			return { "user" : variables.service.setPassword( text( wanted, "username" ), secretOf( wanted ), true, who.id() ) }
+		} )
+	}
+
+	/**
+	 * @caller The Caller; it must be an admin
+	 * @user { username }
+	 *
+	 * @return An Outcome: { user }
+	 */
+	any function unlock( required any caller, required struct user ) {
+		var wanted = arguments.user
+		var who = arguments.caller
+		return asAdmin( who, () => { "user" : variables.service.unlock( text( wanted, "username" ), who.id() ) } )
+	}
+
+	/**
+	 * Deletes an account and everything that is its own.
+	 *
+	 * @caller The Caller; it must be an admin
+	 * @user { username }
+	 *
+	 * @return An Outcome: { username, removed : { table : how many }, warnings }
+	 */
+	any function delete( required any caller, required struct user ) {
+		var wanted = arguments.user
+		var who = arguments.caller
+		return asAdmin( who, () => {
+			notYourself( who, wanted, "delete" )
+			return variables.service.delete( text( wanted, "username" ), who.id(), variables.purge )
+		} )
+	}
+
+	// ----------------------------------------------------------------------------------
+	// For the person themselves
+	// ----------------------------------------------------------------------------------
+
+	/**
+	 * @caller The Caller; it must be signed in to the web page
+	 *
+	 * @return An Outcome: { user }
+	 */
+	any function own( required any caller ) {
+		var who = arguments.caller
+		return asPerson( who, () => { "user" : variables.service.activeById( who.id() ) } )
+	}
+
+	/**
+	 * @caller The Caller; it must be signed in to the web page
+	 * @user { displayName }
+	 *
+	 * @return An Outcome: { user }
+	 */
+	any function updateOwn( required any caller, required struct user ) {
+		var wanted = arguments.user
+		var who = arguments.caller
+		return asPerson( who, () => {
+			var account = variables.service.activeById( who.id() )
+			return { "user" : variables.service.update( account.username, { "displayName" : text( wanted, "displayName" ) }, who.id() ) }
+		} )
+	}
+
+	/**
+	 * Changes the caller's password, which ends their other sessions.
+	 *
+	 * @caller The Caller; it must be signed in to the web page
+	 * @user { current, next }
+	 *
+	 * @return An Outcome: { stamp }, what this session has to hold from now on. It is not for the client
+	 */
+	any function changeOwnPassword( required any caller, required struct user ) {
+		var wanted = arguments.user
+		var who = arguments.caller
+		return asPerson( who, () => variables.service.changeOwnPassword( who.id(), text( wanted, "current" ), text( wanted, "next" ) ) )
+	}
+
+	// ----------------------------------------------------------------------------------
+
+	/**
+	 * @caller The Caller
+	 * @work What to do for an admin; its answer becomes the Outcome's data
+	 *
+	 * @return An Outcome; forbidden for anyone who is not an admin
+	 */
+	private any function asAdmin( required any caller, required function work ) {
+		return arguments.caller.isAdmin() ? answered( arguments.work ) : Outcome::failed( "forbidden", "Only an admin may manage accounts" )
+	}
+
+	/**
+	 * @caller The Caller
+	 * @work What to do for a person who is signed in; its answer becomes the Outcome's data
+	 *
+	 * @return An Outcome; forbidden for a token, whoever owns it
+	 */
+	private any function asPerson( required any caller, required function work ) {
+		return arguments.caller.isSignedIn() ? answered( arguments.work ) : Outcome::failed( "forbidden", "Sign in to the web page to manage your own account. A token cannot" )
+	}
+
+	/**
+	 * @work What to do
+	 *
+	 * @return An Outcome with what it answered, or why it could not
+	 */
+	private any function answered( required function work ) {
 		try {
-			return Outcome::done( variables.service.setAdmin( arguments.username, arguments.admin ) )
+			return Outcome::done( arguments.work() )
 		} catch ( any e ) {
-			if ( e.type == "BxAgents.NoSuchAccount" ) {
-				return Outcome::failed( "not_found", e.message )
+			if ( !static.CODES.keyExists( e.type ) ) {
+				rethrow
 			}
-			if ( e.type == "BxAgents.LastAdmin" ) {
-				return Outcome::failed( "conflict", e.message )
-			}
-			rethrow
+			return Outcome::failed( static.CODES[ e.type ], e.message )
 		}
 	}
 
 	/**
-	 * @return A forbidden Outcome for anyone who is not an admin, else null
+	 * @caller The admin
+	 * @user { username }
+	 * @what disable, reset or delete
 	 */
-	private any function adminOnly( required any caller ) {
-		return arguments.caller.isAdmin() ? nullValue() : Outcome::failed( "forbidden", "Only an admin may manage accounts" )
+	private void function notYourself( required any caller, required struct user, required string what ) {
+		if ( variables.service.get( text( arguments.user, "username" ) ).id == arguments.caller.id() ) {
+			throw(
+				type    = "BxAgents.InvalidAccount",
+				message = arguments.what == "reset" ? "Change your own password on your profile" : "You cannot #arguments.what# your own account. Another admin can"
+			)
+		}
+	}
+
+	/**
+	 * @user What was sent
+	 *
+	 * @return { passwordHash } when one was sent, else { password }
+	 */
+	private struct function secretOf( required struct user ) {
+		var hash = text( arguments.user, "passwordHash" )
+		return len( hash ) ? { passwordHash : hash } : { password : text( arguments.user, "password" ) }
+	}
+
+	/**
+	 * @user What was sent
+	 * @key A field
+	 *
+	 * @return Its text, blank when it was not sent
+	 */
+	private string function text( required struct user, required string key ) {
+		var value = arguments.user[ arguments.key ] ?: ""
+		if ( !isSimpleValue( value ) ) {
+			throw( type = "BxAgents.InvalidAccount", message = "#arguments.key# must be text" )
+		}
+		return toString( value )
+	}
+
+	/**
+	 * @user What was sent
+	 * @key A field
+	 *
+	 * @return Its value, false when it was not sent
+	 */
+	private boolean function yes( required struct user, required string key ) {
+		var value = text( arguments.user, arguments.key )
+		if ( len( value ) && !reFindNoCase( "^(true|false)$", value ) ) {
+			throw( type = "BxAgents.InvalidAccount", message = "#arguments.key# must be true or false" )
+		}
+		return value == "true"
 	}
 
 }

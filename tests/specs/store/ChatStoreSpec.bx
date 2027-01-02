@@ -22,7 +22,7 @@ class extends="testbox.system.BaseSpec" {
 				var tables = store.rows( "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name" ).map( r => r.name );
 
 				expect( fileExists( file ) ).toBeTrue();
-				expect( store.schemaVersion() ).toBe( 21 );
+				expect( store.schemaVersion() ).toBe( 22 );
 				expect( store.rows( "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'routines'" ) ).toHaveLength( 1 );
 				expect( tables ).toInclude( "conversations" );
 				expect( tables ).toInclude( "preferences" );
@@ -45,9 +45,9 @@ class extends="testbox.system.BaseSpec" {
 
 				var again = bxagents.models.store.ChatStore::forFile( file );
 
-				expect( again.schemaVersion() ).toBe( 21 );
+				expect( again.schemaVersion() ).toBe( 22 );
 				expect( again.rows( "SELECT prefValue FROM preferences WHERE userId = 'luis'" )[ 1 ].prefValue ).toBe( "dark" );
-				expect( again.rows( "SELECT COUNT(*) AS n FROM bxagents_schema_version" )[ 1 ].n ).toBe( 21 );
+				expect( again.rows( "SELECT COUNT(*) AS n FROM bxagents_schema_version" )[ 1 ].n ).toBe( 22 );
 			} );
 
 			it( "recognises a database the web chat created before the store existed", function() {
@@ -62,7 +62,7 @@ class extends="testbox.system.BaseSpec" {
 
 				var store = new bxagents.models.store.ChatStore( ds );
 
-				expect( store.migrate() ).toBe( 21 );
+				expect( store.migrate() ).toBe( 22 );
 				expect( store.rows( "SELECT title FROM conversations WHERE id = 'c1'" )[ 1 ].title ).toBe( "Old chat" );
 			} );
 
@@ -73,7 +73,7 @@ class extends="testbox.system.BaseSpec" {
 
 				var store = new bxagents.models.store.ChatStore( ds );
 
-				expect( store.migrate() ).toBe( 21 );
+				expect( store.migrate() ).toBe( 22 );
 				expect( store.rows( "SELECT name FROM sqlite_master WHERE name = 'users'" ) ).toHaveLength( 1 );
 			} );
 
@@ -105,8 +105,9 @@ class extends="testbox.system.BaseSpec" {
 				store.exec( "DELETE FROM bxagents_schema_version WHERE version >= 13" );
 				// nor the columns added since, which migrating again would add twice
 				store.exec( "ALTER TABLE routines DROP COLUMN quiet" );
+				withoutAccounts( store );
 
-				expect( store.migrate() ).toBe( 21 );
+				expect( store.migrate() ).toBe( 22 );
 
 				expect( store.rows( "SELECT id, owner FROM notes WHERE scope = 'agent' ORDER BY id" ).map( n => n.id & ":" & n.owner ) ).toBe( [ "a1:agent", "a2:agent" ] );
 				expect( store.rows( "SELECT owner FROM notes WHERE id = 'u1'" )[ 1 ].owner ).toBe( "helper" );
@@ -119,11 +120,41 @@ class extends="testbox.system.BaseSpec" {
 				expect( store.rows( "SELECT agent FROM conversations WHERE id = 'c1'" )[ 1 ].agent ).toBe( "" );
 			} );
 
+			it( "keeps the accounts and tokens of a version 21 database, and lets each owner name their own tokens", function() {
+				var store = bxagents.models.store.ChatStore::forFile( file );
+				store.exec( "DELETE FROM bxagents_schema_version WHERE version >= 22" );
+				withoutAccounts( store );
+				store.exec( "INSERT INTO users ( id, username, passwordHash, isAdmin ) VALUES ( 'u1', 'Ada', 'pbkdf2$1$a$b', 1 )" );
+				store.exec( "INSERT INTO tokens ( id, name, tokenHash, scope ) VALUES ( 't1', 'laptop', 'h', 'admin' )" );
+
+				expect( store.migrate() ).toBe( 22 );
+
+				expect( store.rows( "SELECT username FROM users" )[ 1 ].username ).toBe( "ada" );
+				var token = store.rows( "SELECT owner, name, scope FROM tokens" )[ 1 ];
+				expect( token.owner & "|" & token.name & "|" & token.scope ).toBe( "|laptop|admin" );
+				store.exec( "INSERT INTO tokens ( id, owner, name, tokenHash ) VALUES ( 't2', 'u1', 'laptop', 'h2' )" );
+				expect( () => store.exec( "INSERT INTO tokens ( id, owner, name, tokenHash ) VALUES ( 't3', 'u1', 'laptop', 'h3' )" ) ).toThrow();
+			} );
+
 			it( "reports the newest version it knows", function() {
-				expect( new bxagents.models.store.ChatStore( "ignored" ).latestVersion() ).toBe( 21 );
+				expect( new bxagents.models.store.ChatStore( "ignored" ).latestVersion() ).toBe( 22 );
 			} );
 
 		} );
+	}
+
+	/**
+	 * Takes a database back to before version 22: migrating again would add its columns twice.
+	 *
+	 * @store The ChatStore
+	 */
+	private void function withoutAccounts( required any store ) {
+		for ( var column in [ "mustChange", "failedAttempts", "lockedUntil", "stamp", "lastSignInAt", "passwordChangedAt" ] ) {
+			arguments.store.exec( "ALTER TABLE users DROP COLUMN #column#" );
+		}
+		arguments.store.exec( "ALTER TABLE oauth_records DROP COLUMN owner" );
+		arguments.store.exec( "DROP TABLE tokens" );
+		arguments.store.exec( "CREATE TABLE tokens ( id VARCHAR(64) NOT NULL PRIMARY KEY, name VARCHAR(64) NOT NULL UNIQUE, tokenHash VARCHAR(128) NOT NULL, scope VARCHAR(16) NOT NULL DEFAULT 'chat', createdAt DATETIME, lastUsedAt DATETIME, expiresAt DATETIME, revokedAt DATETIME )" );
 	}
 
 }

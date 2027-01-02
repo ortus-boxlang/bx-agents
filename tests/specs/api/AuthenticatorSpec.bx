@@ -48,12 +48,13 @@ class extends="testbox.system.BaseSpec" {
 				expect( isNull( auth.authenticate( {} ) ) ).toBeTrue();
 			} );
 
-			it( "lets an issued token in as its owner, with its scope, and the surface it says", function() {
+			it( "lets a service token in under its own name, with its scope, and the surface it says", function() {
 				var made = tokens.create( "laptop", "chat" );
 				var auth = new bxagents.models.api.Authenticator( tokens = true, tokenService = tokens );
 
 				var who = auth.authenticate( { "x-bxagents-token" : made.token, "x-bxagents-source" : "terminal" } );
-				expect( who.id() ).toBe( "laptop" );
+				expect( who.id() ).toBe( "token:laptop" );
+				expect( who.isSignedIn() ).toBeFalse();
 				expect( who.isAdmin() ).toBeFalse();
 				expect( who.source() ).toBe( "terminal" );
 			} );
@@ -65,6 +66,24 @@ class extends="testbox.system.BaseSpec" {
 
 				expect( isNull( auth.authenticate( { "x-bxagents-token" : "bxa_nope" } ) ) ).toBeTrue();
 				expect( isNull( auth.authenticate( { "x-bxagents-token" : made.token } ) ) ).toBeTrue();
+			} );
+
+			it( "lets a personal token in as its owner when the page has accounts, without agentApi.tokens", function() {
+				var accounts = new bxagents.models.store.AccountService( store );
+				var ada = accounts.add( username = "ada", secret = { password : "a long password" }, admin = true, mustChange = false );
+				var made = tokens.create( name = "laptop", scope = "chat", owner = ada.id );
+
+				var who = new bxagents.models.api.Authenticator( accounts = true, tokenService = tokens ).authenticate( { "x-bxagents-token" : made.token } );
+				expect( who.id() ).toBe( ada.id );
+				expect( who.isAdmin() ).toBeFalse();
+				// a token speaks for its owner, but it is not them: it cannot touch their account
+				expect( who.isSignedIn() ).toBeFalse();
+
+				// a page that lost its accounts takes none of their tokens
+				expect( isNull( new bxagents.models.api.Authenticator( tokens = true, tokenService = tokens ).authenticate( { "x-bxagents-token" : made.token } ) ) ).toBeTrue();
+				// and a service token needs its own switch
+				var service = tokens.create( "ci" );
+				expect( isNull( new bxagents.models.api.Authenticator( accounts = true, tokenService = tokens ).authenticate( { "x-bxagents-token" : service.token } ) ) ).toBeTrue();
 			} );
 
 			it( "does not look at issued tokens when they are not turned on", function() {
@@ -109,7 +128,7 @@ class extends="testbox.system.BaseSpec" {
 					var auth = new bxagents.models.api.Authenticator( tokens = true, tokenService = tokens );
 
 					expect( auth.guard( event, { "x-bxagents-token" : made.token } ) ).toBeFalse();
-					expect( event.caller().id() ).toBe( "laptop" );
+					expect( event.caller().id() ).toBe( "token:laptop" );
 				} );
 
 				it( "lets a page that is signed in read, as the web user, with its account as the caller", function() {
@@ -119,6 +138,7 @@ class extends="testbox.system.BaseSpec" {
 					expect( auth.guard( event, {} ) ).toBeFalse();
 					expect( event.caller().id() ).toBe( "ada-id" );
 					expect( event.caller().source() ).toBe( "web" );
+					expect( event.caller().isSignedIn() ).toBeTrue();
 				} );
 
 				it( "wants the csrf header from a signed-in page that changes something, and refuses a form from another site", function() {
@@ -131,6 +151,15 @@ class extends="testbox.system.BaseSpec" {
 
 					var withHeader = new FakeEvent( "POST", true );
 					expect( auth.guard( withHeader, { "x-bxagents-csrf" : "1" } ) ).toBeFalse();
+				} );
+
+				it( "answers nothing to somebody who still has to pick a new password", function() {
+					var event = new FakeEvent( "GET", true, "ada-id", true );
+					var auth = new bxagents.models.api.Authenticator( accounts = true, tokenService = tokens );
+
+					expect( auth.guard( event, {} ) ).toBeTrue();
+					expect( event.rendered().statusCode ).toBe( 403 );
+					expect( event.rendered().data.code ).toBe( "password_change_required" );
 				} );
 
 				it( "refuses a page that is not signed in", function() {

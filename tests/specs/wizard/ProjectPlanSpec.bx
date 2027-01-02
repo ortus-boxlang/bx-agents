@@ -237,10 +237,11 @@ class extends="testbox.system.BaseSpec" {
 				expect( keyOf( first ) ).notToBe( keyOf( second ) );
 			} );
 
-			it( "will not take web users from the command line", function() {
-				expect( function() {
-					planner.fromFlags( { model : "openai", channels : "web", "web-auth" : "users" } );
-				} ).toThrow( type = "BxAgents.InvalidNewOption", regex = "passwords" );
+			it( "turns on accounts from the command line, and leaves the admin to the page", function() {
+				var features = planner.toFeatures( planner.fromFlags( { model : "openai", channels : "web", "web-auth" : "accounts" } ) );
+
+				expect( features.webui.accounts ).toBeTrue();
+				expect( features.webui.seedAdmin ).toBeEmpty();
 			} );
 
 			it( "writes memory, checkpointer and the guard", function() {

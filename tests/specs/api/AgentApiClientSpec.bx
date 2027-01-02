@@ -52,7 +52,9 @@ class extends="testbox.system.BaseSpec" {
 
 			it( "has a method for every route of the contract, so a new route cannot go without one", function() {
 				var source = fileRead( expandPath( "/bxagents/models/api/AgentApiClient.bx" ) );
-				for ( var action in ApiContract::actions( { manageTokens : true } ) ) {
+				// a person's own account takes a sign-in, and this client sends a token
+				var routes = ApiContract::operations( { manageTokens : true } ).filter( op => !op.path.startsWith( "/account" ) );
+				for ( var action in routes.map( op => op.action ) ) {
 					expect( source ).toMatch( "function #action#\(", "no client method for the route #action#" );
 				}
 			} );

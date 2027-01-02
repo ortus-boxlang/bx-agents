@@ -32,7 +32,7 @@ class extends="testbox.system.BaseSpec" {
 			variables.project = newProject();
 			new bxagents.models.cli.Build().run( { projectRoot : project, moduleDir : builtModule } );
 			variables.port = freePort();
-			variables.served = new bxagents.models.cli.Serve().run( { projectRoot : project, port : port, moduleDir : builtModule } );
+			variables.served = new bxagents.models.cli.Serve().run( { projectRoot : project, port : port, moduleDir : builtModule, _environment : { ACME_ADA_PASSWORD : "a-layout-test-password" } } );
 			processes.append( served.process );
 			variables.base = "http://127.0.0.1:#port#";
 			waitForHealth( base );
@@ -126,7 +126,7 @@ class extends="testbox.system.BaseSpec" {
 					expect( answer.status ).toBe( 404, path & " answered " & answer.status );
 					expect( answer.body ).notToInclude( "INSTRUCTIONS-MARKER", path );
 					expect( answer.body ).notToInclude( "layout-fixture-agent", path );
-					expect( answer.body ).notToInclude( "pbkdf2$", path );
+					expect( answer.body ).notToInclude( "$2a$", path );
 				}
 			} );
 
@@ -135,7 +135,7 @@ class extends="testbox.system.BaseSpec" {
 					return;
 				}
 				// the server's default executes any .bx or .bxm under the web root, and answered these 200 with an empty body
-				for ( var path in [ "/Application.bx", "/app/Application.bx", "/app/tools/Greeter.bx", "/app/handlers/AgentApi.bx", "/app/config/Router.bx", "/app/models/ChatDb.bx", "/public/Application.bx", "/modules/cbsecurity/ModuleConfig.bx", "/modules/bxagentsui/ModuleConfig.bx", "/app/tools/Greeter.bx?method=sayHello&name=x" ] ) {
+				for ( var path in [ "/Application.bx", "/app/Application.bx", "/app/tools/Greeter.bx", "/app/handlers/AgentApi.bx", "/app/config/Router.bx", "/app/models/UserService.bx", "/public/Application.bx", "/modules/cbsecurity/ModuleConfig.bx", "/modules/bxagentsui/ModuleConfig.bx", "/app/tools/Greeter.bx?method=sayHello&name=x" ] ) {
 					var answer = get( base & path );
 					expect( answer.status ).toBe( 404, path & " answered " & answer.status );
 				}
@@ -294,7 +294,7 @@ class extends="testbox.system.BaseSpec" {
 	private string function newProject() {
 		var dir = createTempDirectory( prefix = "bxagents-layout-project-" );
 		tempDirs.append( dir );
-		directoryCopy( expandPath( "/fixtures" ) & "/gateways-webui-users", dir, true );
+		directoryCopy( expandPath( "/fixtures" ) & "/gateways-webui-accounts", dir, true );
 		directoryCreate( dir & "/tools" );
 		fileCopy( expandPath( "/fixtures" ) & "/e2e-coldbox-route/tools/Greeter.bx", dir & "/tools/Greeter.bx" );
 		fileWrite( dir & "/instructions.md", "INSTRUCTIONS-MARKER: be helpful." );
